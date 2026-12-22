@@ -6,7 +6,6 @@ import {
   ScanHistoryEntry,
   ScanQuota,
   ScanResponse,
-  ScanUploadPayload,
   SearchEntityPage,
   SearchGroupReleases,
   SearchIntent,
@@ -131,26 +130,6 @@ export const resetScanQuota = async (): Promise<ScanQuota> => {
     throw new Error(`Failed to reset scan quota (${res.status})`);
   }
   return res.json();
-};
-
-/**
- * Uploads a confirmed scan result to the server.  The server adds the record
- * to the collection and stores the perceptual hash for future matching.
- */
-export const submitScan = async (payload: ScanUploadPayload): Promise<VinylRecord> => {
-  const res = await apiFetch('/api/scans', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: string };
-    throw new Error(err.error ?? 'Failed to save scan.');
-  }
-
-  const data = await res.json() as { record: VinylRecord };
-  return data.record;
 };
 
 /**

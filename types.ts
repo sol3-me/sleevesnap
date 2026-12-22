@@ -193,31 +193,6 @@ export interface ScanHistoryCreatePayload {
   initialSuggestions?: VinylRecord[];
 }
 
-/** Payload for POST /api/scans (confirmed scan upload) */
-export interface ScanUploadPayload {
-  artist: string;
-  title: string;
-  year?: string;
-  releaseDate?: string;
-  genre?: string;
-  format?: string;
-  country?: string;
-  releaseStatus?: string;
-  edition?: string;
-  musicBrainzId?: string;
-  releaseGroupId?: string;
-  releaseGroupTitle?: string;
-  releaseGroupUrl?: string;
-  releaseUrl?: string;
-  discogsUrl?: string;
-  thumbnailUrl?: string;
-  notes?: string;
-  /** Base64-encoded photo taken by the scanner (optional) */
-  capturedImage?: string;
-  /** Cover art URL from a search result (optional) */
-  coverUrl?: string;
-}
-
 export type CaptureStatus =
   | 'queued'
   | 'waiting_for_scans'
