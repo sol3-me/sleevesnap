@@ -190,8 +190,9 @@ export function groupReleasesByFormatAndYear<
 /** The edition a one-tap choice uses: the first one the list shows. */
 export function firstShownRelease<
   T extends { format?: string; year?: string; country?: string; releaseDate?: string },
->(_releases: T[], _preferences?: RepresentativePreferences): T | undefined {
-  return undefined;
+>(releases: T[], preferences?: RepresentativePreferences): T | undefined {
+  const [firstBucket] = groupReleasesByFormatBucket(releases);
+  return firstBucket && groupReleasesByFormatAndYear(firstBucket.releases, preferences)[0].representative;
 }
 
 // Sparse: only buckets the user has explicitly toggled are stored. Anything

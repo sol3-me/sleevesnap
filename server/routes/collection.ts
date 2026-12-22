@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { db } from '../db.js';
+import { db, fillAlbumYears } from '../db.js';
 import { computeHash } from '../imageHash.js';
 import { createThumbnail } from '../services/thumbnail.js';
 import { createStorageProvider } from '../storage/index.js';
@@ -14,6 +15,7 @@ interface CollectionRow {
   artist: string;
   title: string;
   year: string | null;
+  album_year: string | null;
   release_date: string | null;
   genre: string | null;
   format: string | null;
@@ -40,6 +42,7 @@ function rowToRecord(row: CollectionRow) {
     artist: row.artist,
     title: row.title,
     year: row.year ?? undefined,
+    albumYear: row.album_year ?? undefined,
     releaseDate: row.release_date ?? undefined,
     genre: row.genre ?? undefined,
     format: row.format ?? undefined,
@@ -139,6 +142,147 @@ collectionRouter.patch('/:id/cover', async (req, res) => {
 
   const saved = db.prepare('SELECT * FROM collection WHERE id = ?').get(id) as CollectionRow;
   res.json({ success: true, record: rowToRecord(saved) });
+});
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+const textOrNull = (value: unknown) => (isText(value) ? value : null);
+
+/** The columns that say which edition a row is, from a release sent by the client. Null if it isn't one. */
+function editionColumns(value: unknown) {
+  const edition = (value ?? {}) as Record<string, unknown>;
+  if (!isText(edition.musicBrainzId) || !isText(edition.artist) || !isText(edition.title)) return null;
+  return {
+    musicbrainz_id: edition.musicBrainzId,
+    artist: edition.artist,
+    title: edition.title,
+    year: textOrNull(edition.year),
+    release_date: textOrNull(edition.releaseDate),
+    genre: textOrNull(edition.genre),
+    format: textOrNull(edition.format),
+    country: textOrNull(edition.country),
+    release_status: textOrNull(edition.releaseStatus),
+    edition: textOrNull(edition.edition),
+    release_group_title: textOrNull(edition.releaseGroupTitle),
+    release_group_url: textOrNull(edition.releaseGroupUrl),
+    release_url: textOrNull(edition.releaseUrl),
+    discogs_url: textOrNull(edition.discogsUrl),
+    thumbnail_url: textOrNull(edition.thumbnailUrl),
+    cover_url: textOrNull(edition.coverUrl),
+  };
+}
+
+type RowChanges = Partial<Omit<CollectionRow, 'id'>>;
+
+function insertRow(row: RowChanges & { id: string; user_id: string }): void {
+  const columns = Object.keys(row);
+  db.prepare(
+    `INSERT INTO collection (${columns.join(', ')}) VALUES (${columns.map((column) => `@${column}`).join(', ')})`,
+  ).run(row);
+}
+
+function updateRow(id: string, changes: RowChanges): void {
+  const assignments = Object.keys(changes).map((column) => `${column} = @${column}`);
+  db.prepare(`UPDATE collection SET ${assignments.join(', ')} WHERE id = @id`).run({ ...changes, id });
+}
+
+// PUT /api/collection/albums/:releaseGroupId – make these the owned editions
+// of an album: adds the new ones and removes the rest, all or nothing.
+collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
+  const uid = requireUid(req, res);
+  if (!uid) return;
+
+  const { releaseGroupId } = req.params;
+  const { artist, title, editions, photo } = (req.body ?? {}) as Record<string, unknown>;
+  const parsed = Array.isArray(editions) ? editions.map(editionColumns) : [];
+  const chosen = new Map(parsed.flatMap((edition) => (edition ? [[edition.musicbrainz_id, edition] as const] : [])));
+  if (!isText(artist) || !isText(title) || parsed.length === 0 || parsed.includes(null)) {
+    res.status(400).json({ error: 'artist, title and at least one edition are required' });
+    return;
+  }
+
+  // Older records without an album id match by name, as in lib/ownedAlbum.ts.
+  const normalize = (value: string) => value.trim().toLowerCase();
+  const findOwned = () =>
+    (db.prepare('SELECT * FROM collection WHERE user_id = ? ORDER BY date_added').all(uid) as CollectionRow[]).filter(
+      (row) =>
+        row.release_group_id === releaseGroupId ||
+        (row.musicbrainz_id !== null && chosen.has(row.musicbrainz_id)) ||
+        (row.release_group_id === null &&
+          normalize(row.artist) === normalize(artist) &&
+          normalize(row.title) === normalize(title)),
+    );
+
+  let photoCover: RowChanges | null = null;
+  if (isText(photo) && findOwned().length === 0) {
+    try {
+      const buffer = Buffer.from(photo, 'base64');
+      const phash = await computeHash(buffer);
+      const coverUrl = await storage.put(`scans/${randomUUID()}.jpg`, buffer, 'image/jpeg');
+      photoCover = { cover_url: coverUrl, cover_source: 'user', phash };
+    } catch (err) {
+      console.warn('[collection] Could not keep the scanned photo, saving without it:', err);
+    }
+  }
+
+  const savedIds = db.transaction(() => {
+    const owned = findOwned();
+    const kept = owned.filter((row) => row.musicbrainz_id !== null && chosen.has(row.musicbrainz_id));
+    const dropped = owned.filter((row) => !kept.includes(row));
+    const keptEditions = new Set(kept.map((row) => row.musicbrainz_id));
+    const added = Array.from(chosen.values()).filter((edition) => !keptEditions.has(edition.musicbrainz_id));
+    const ids = kept.map((row) => row.id);
+
+    for (const row of kept) updateRow(row.id, { release_group_id: releaseGroupId });
+
+    for (const edition of added) {
+      // Swapping one edition for another reuses the row, so the date, notes and photo stay.
+      const replaced = dropped.shift();
+      if (replaced) {
+        // Before an edition is chosen, the thumbnail is the user's own photo of the sleeve.
+        const keepThumbnail = replaced.cover_source === 'user' || replaced.musicbrainz_id === null;
+        updateRow(replaced.id, {
+          ...edition,
+          release_group_id: releaseGroupId,
+          cover_url: replaced.cover_source === 'user' ? replaced.cover_url : (edition.cover_url ?? replaced.cover_url),
+          thumbnail_url: keepThumbnail ? (replaced.thumbnail_url ?? edition.thumbnail_url) : edition.thumbnail_url,
+        });
+        ids.push(replaced.id);
+      } else {
+        const id = randomUUID();
+        insertRow({
+          ...edition,
+          cover_source: 'musicbrainz',
+          ...(ids.length === 0 ? photoCover : null),
+          id,
+          user_id: uid,
+          release_group_id: releaseGroupId,
+          date_added: Date.now(),
+        });
+        ids.push(id);
+      }
+    }
+
+    // What the user gave the album outlives the edition it was attached to.
+    for (const row of dropped) {
+      const heir = db.prepare('SELECT * FROM collection WHERE id = ?').get(ids[0]) as CollectionRow;
+      const takesCover = row.cover_source === 'user' && heir.cover_source !== 'user';
+      updateRow(heir.id, {
+        date_added: Math.min(heir.date_added, row.date_added),
+        notes: heir.notes ?? row.notes,
+        phash: takesCover ? row.phash : (heir.phash ?? row.phash),
+        ...(takesCover && { cover_url: row.cover_url, thumbnail_url: row.thumbnail_url, cover_source: 'user' }),
+      });
+      db.prepare('DELETE FROM collection WHERE id = ?').run(row.id);
+    }
+    return ids;
+  })();
+  fillAlbumYears();
+
+  const saved = savedIds.map((id) => db.prepare('SELECT * FROM collection WHERE id = ?').get(id) as CollectionRow);
+  // Lets later scans recognise the sleeve without the AI. Not awaited, so it never delays saving.
+  if (saved.every((row) => !row.phash) && saved[0].cover_url) void computeAndStorePHash(saved[0].id, saved[0].cover_url);
+
+  res.json({ records: saved.map(rowToRecord) });
 });
 
 // POST /api/collection  – add a record. Deduplicates by musicBrainzId when
@@ -241,6 +385,8 @@ collectionRouter.post('/', (req, res) => {
     uid,
   );
 
+  fillAlbumYears();
+
   // Fire-and-forget: compute and store a pHash for this cover so it can be
   // matched by future scans.  We do this after responding so it never blocks.
   if (coverUrl && typeof coverUrl === 'string') {
@@ -321,7 +467,9 @@ collectionRouter.post('/import', (req, res) => {
     return { added, duplicates };
   });
 
-  res.json(importAll(records));
+  const result = importAll(records);
+  fillAlbumYears();
+  res.json(result);
 });
 
 // DELETE /api/collection – clear the entire collection for this user

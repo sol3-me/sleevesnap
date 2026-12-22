@@ -5,21 +5,26 @@ export interface AlbumSelection {
 }
 
 /** What's ticked for an album: the unsaved choice if it's about this album, otherwise what's owned. */
-export function tickedEditions(_selection: AlbumSelection | null, _albumId: string, _ownedIds: string[]): string[] {
-  return [];
+export function tickedEditions(selection: AlbumSelection | null, albumId: string, ownedIds: string[]): string[] {
+  return selection?.albumId === albumId ? selection.editionIds : ownedIds;
 }
 
 /** Ticks or unticks an edition. Choosing from another album starts again from that album. */
 export function toggleEdition(
-  _selection: AlbumSelection | null,
+  selection: AlbumSelection | null,
   albumId: string,
-  _ownedIds: string[],
-  _editionId: string,
+  ownedIds: string[],
+  editionId: string,
 ): AlbumSelection {
-  return { albumId, editionIds: [] };
+  const ticked = tickedEditions(selection, albumId, ownedIds);
+  return {
+    albumId,
+    editionIds: ticked.includes(editionId) ? ticked.filter((id) => id !== editionId) : [...ticked, editionId],
+  };
 }
 
 /** Saving needs at least one edition ticked, and something to have changed. */
-export function canSaveSelection(_selection: AlbumSelection | null, _ownedIds: string[]): boolean {
-  return false;
+export function canSaveSelection(selection: AlbumSelection | null, ownedIds: string[]): boolean {
+  if (!selection || selection.editionIds.length === 0) return false;
+  return selection.editionIds.length !== ownedIds.length || selection.editionIds.some((id) => !ownedIds.includes(id));
 }
