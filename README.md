@@ -67,7 +67,7 @@ Scan limits, admins, the Gemini model and feature rollouts can be changed in the
 | Parameter | Example | If missing |
 |---|---|---|
 | `scan_limits` | `{"default": 5, "adminLimit": 500, "admins": ["you@example.com"], "people": {"tester@example.com": 100}}` | `VISION_DAILY_LIMIT`, no admins |
-| `gemini_model` | `gemini-2.5-flash` | `gemini-2.5-flash` |
+| `gemini_model` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` |
 | `live_lookup` | `off`, `admins` or `everyone` | `off` |
 
 Admin and per-person rules only apply to accounts with a verified email. An invalid value is ignored and the last good one stays in use.

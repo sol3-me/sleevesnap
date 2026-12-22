@@ -255,7 +255,7 @@ test('POST /api/scan omits suggestions when the vision call fails', async () => 
     const res = await postScan(port, TINY_JPEG_BASE64);
 
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(res.json, { matched: false });
+    assert.deepEqual(res.json, { matched: false, aiUnavailable: true });
   } finally {
     await closeServer(server);
   }

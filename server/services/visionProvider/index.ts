@@ -35,6 +35,33 @@ const OPENAI_MODEL = 'gpt-5.4-nano';
 const REQUEST_TIMEOUT_MS = 10000;
 const SCOPE = 'vision';
 
+class ProviderHttpError extends Error {
+  constructor(
+    message: string,
+    readonly reason: string,
+  ) {
+    super(message);
+  }
+}
+
+/** "HTTP 404 NOT_FOUND": the status plus the provider's own short code, never its message, which can quote a key. */
+function httpReason(status: number, bodyText: string): string {
+  try {
+    const { error } = JSON.parse(bodyText) as { error?: { status?: unknown; code?: unknown } };
+    const code = [error?.status, error?.code].find((value) => typeof value === 'string' && /^\w{1,60}$/.test(value));
+    if (code) return `HTTP ${status} ${code}`;
+  } catch {
+    // Not JSON; the status alone will do.
+  }
+  return `HTTP ${status}`;
+}
+
+function failureReason(err: unknown): string {
+  if (err instanceof ProviderHttpError) return err.reason;
+  if (err instanceof Error && err.name === 'TimeoutError') return 'Timed out';
+  return err instanceof TypeError ? 'Network error' : 'Unexpected error';
+}
+
 function clampGuessLimits(rawMin: number, rawMax: number): { min: number; max: number } {
   const max = Math.min(10, Math.max(1, rawMax));
   const min = Math.min(max, Math.max(1, rawMin));
@@ -215,8 +242,9 @@ async function identifyWithGemini(imageBuffer: Buffer, requestId: string): Promi
 
   if (!res.ok) {
     const bodyText = await res.text().catch(() => '<failed to read response body>');
-    throw new Error(
+    throw new ProviderHttpError(
       `Gemini vision request failed: model=${model} status=${res.status} ${res.statusText} body=${bodyText.slice(0, 500)}`,
+      httpReason(res.status, bodyText),
     );
   }
 
@@ -266,8 +294,9 @@ async function identifyWithOpenAI(imageBuffer: Buffer, requestId: string): Promi
 
   if (!res.ok) {
     const bodyText = await res.text().catch(() => '<failed to read response body>');
-    throw new Error(
+    throw new ProviderHttpError(
       `OpenAI vision request failed: model=${OPENAI_MODEL} status=${res.status} ${res.statusText} body=${bodyText.slice(0, 500)}`,
+      httpReason(res.status, bodyText),
     );
   }
 
@@ -299,7 +328,9 @@ async function identifyWithOpenAI(imageBuffer: Buffer, requestId: string): Promi
  */
 export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'): Promise<VisionIdentifyResult> {
   const ambiguous: VisionIdentifyResult = { isAlbumCover: true, guesses: [] };
-  const noAnswer: VisionIdentifyResult = { ...ambiguous, noProviderAnswered: true };
+  const failures: ProviderFailure[] = [];
+  const noAnswer: VisionIdentifyResult = { ...ambiguous, noProviderAnswered: true, failures };
+  const geminiModel = getLiveConfig().geminiModel;
   let answered = false;
 
   let resized: Buffer;
@@ -327,9 +358,11 @@ export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'):
       });
       if (!geminiResult.isAlbumCover || geminiResult.guesses.length > 0) return geminiResult;
     } catch (err) {
+      failures.push({ provider: 'Gemini', model: geminiModel, reason: failureReason(err) });
       logWarn(SCOPE, requestId, 'Gemini call failed', { ms: Date.now() - startedAt, error: String(err) });
     }
   } else {
+    failures.push({ provider: 'Gemini', model: geminiModel, reason: 'No API key' });
     logEvent(SCOPE, requestId, 'Gemini skipped — GEMINI_API_KEY not configured');
   }
 
@@ -346,9 +379,11 @@ export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'):
       });
       if (!openaiResult.isAlbumCover || openaiResult.guesses.length > 0) return openaiResult;
     } catch (err) {
+      failures.push({ provider: 'OpenAI', model: OPENAI_MODEL, reason: failureReason(err) });
       logWarn(SCOPE, requestId, 'OpenAI call failed', { ms: Date.now() - startedAt, error: String(err) });
     }
   } else {
+    failures.push({ provider: 'OpenAI', model: OPENAI_MODEL, reason: 'No API key' });
     logEvent(SCOPE, requestId, 'OpenAI skipped — OPENAI_API_KEY not configured');
   }
 

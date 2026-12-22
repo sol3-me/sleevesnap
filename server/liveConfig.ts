@@ -38,7 +38,7 @@ const SCOPE = 'live-config';
 const REFRESH_INTERVAL_MS = 60_000;
 const FALLBACK_DAILY_LIMIT = 5;
 const FALLBACK_ADMIN_LIMIT = 500;
-const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash';
+const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 let lastGood: LiveConfig | null = null;
 

@@ -23,6 +23,7 @@ import {
   submitScan,
 } from '../services/vinylService';
 import {
+  AiFailure,
   ScanHistoryEntry,
   ScanQuota,
   ScanVisionSuggestion,
@@ -154,6 +155,8 @@ export const Scanner: React.FC<ScannerProps> = ({
 
   const [quota, setQuota] = useState<ScanQuota | null>(null);
   const [limitReached, setLimitReached] = useState(false);
+  /** Null unless the AI couldn't be reached. Admins get the reasons, everyone else an empty list. */
+  const [aiFailures, setAiFailures] = useState<AiFailure[] | null>(null);
   const refreshQuota = useCallback(() => {
     getScanQuota()
       .then(setQuota)
@@ -361,6 +364,7 @@ export const Scanner: React.FC<ScannerProps> = ({
   const analyzeImage = async (base64: string) => {
     setError(null);
     setLimitReached(false);
+    setAiFailures(null);
     setStage('analyzing');
     const startedAt = performance.now();
     try {
@@ -386,6 +390,11 @@ export const Scanner: React.FC<ScannerProps> = ({
         logEvent('scanner', 'Daily AI scan limit reached', { ms });
         setAiGuesses([]);
         setLimitReached(true);
+        setStage('no_match');
+      } else if (result.aiUnavailable) {
+        logWarn('scanner', 'AI unreachable', { ms, failures: result.aiFailures });
+        setAiGuesses([]);
+        setAiFailures(result.aiFailures ?? []);
         setStage('no_match');
       } else if (result.vision?.guesses?.length) {
         const guesses = result.vision.guesses;
@@ -545,6 +554,7 @@ export const Scanner: React.FC<ScannerProps> = ({
     setLoadingGroupIds({});
     setAiGuesses([]);
     setIsSearchFormExpanded(true);
+    setAiFailures(null);
     setError(null);
     setStage('capture');
   };
@@ -944,7 +954,12 @@ export const Scanner: React.FC<ScannerProps> = ({
                   </>
                 ) : (
                   <p className="text-sm text-gray-300">
-                    {limitReached ? 'No AI scans left today.' : "Couldn't identify this record."} Search below to find it.
+                    {limitReached
+                      ? 'No AI scans left today.'
+                      : aiFailures
+                        ? "This photo hasn't been checked yet."
+                        : "Couldn't identify this record."}{' '}
+                    Search below to find it.
                   </p>
                 )}
               </div>
@@ -953,6 +968,24 @@ export const Scanner: React.FC<ScannerProps> = ({
 
           {error && (
             <div className="bg-red-900/80 text-white p-3 rounded text-sm">{error}</div>
+          )}
+
+          {aiFailures && capturedImage && (
+            <div role="alert" className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-sm text-amber-200">
+              <p>The AI couldn't be reached. This didn't use up a scan.</p>
+              {aiFailures.map((failure) => (
+                <p key={failure.provider} className="mt-1 text-xs text-amber-200/80">
+                  {failure.provider} ({failure.model}): {failure.reason}
+                </p>
+              ))}
+              <button
+                type="button"
+                onClick={() => void analyzeImage(capturedImage)}
+                className="mt-2 rounded-full bg-amber-500/20 px-4 py-1.5 text-xs font-semibold hover:bg-amber-500/30 transition-colors"
+              >
+                Try again
+              </button>
+            </div>
           )}
 
           {/* Search fields — a persistent toggle bar (search icon + summary

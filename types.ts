@@ -147,10 +147,24 @@ export interface ScanVisionMetadata {
   suggestedQuery?: string;
 }
 
+export interface AiFailure {
+  provider: string;
+  model: string;
+  reason: string;
+}
+
 /** Response from POST /api/scan */
 export type ScanResponse =
   | { matched: true; record: VinylRecord }
-  | { matched: false; vision?: ScanVisionMetadata; notAlbumCover?: boolean; limitReached?: boolean };
+  | {
+      matched: false;
+      vision?: ScanVisionMetadata;
+      notAlbumCover?: boolean;
+      limitReached?: boolean;
+      aiUnavailable?: boolean;
+      /** Why, for admins only. */
+      aiFailures?: AiFailure[];
+    };
 
 export interface ScanHistorySearchEntry {
   intent: SearchIntent;
