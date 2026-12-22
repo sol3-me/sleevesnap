@@ -14,11 +14,17 @@ export interface KeptPhoto {
 }
 
 /** The user's last photo, kept on this device until it has been identified. */
-export function createKeptPhoto(_store: PhotoStore, _userId: string): KeptPhoto {
-  return { keep: async () => {}, load: async () => null, forget: async () => {} };
+export function createKeptPhoto(store: PhotoStore, userId: string): KeptPhoto {
+  // Storage can be full or blocked. Losing the safety net must never lose the scan.
+  const attempt = <T>(action: () => Promise<T>) => action().catch(() => undefined);
+  return {
+    keep: async (photo) => void (await attempt(() => store.set(userId, photo))),
+    load: async () => (await attempt(() => store.get(userId))) ?? null,
+    forget: async () => void (await attempt(() => store.delete(userId))),
+  };
 }
 
 /** Whether a scan ended with something to show, so the photo needn't be offered again. */
-export function wasIdentified(_result: ScanResponse): boolean {
-  return false;
+export function wasIdentified(result: ScanResponse): boolean {
+  return result.matched || Boolean(result.vision?.guesses.length);
 }

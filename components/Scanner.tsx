@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdvancedSearchFields, AdvancedSearchFieldsValue } from '../components/AdvancedSearchFields';
 import { AiGuessChips } from '../components/AiGuessChips';
 import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
@@ -9,8 +9,12 @@ import { FocusRing } from '../components/FocusRing';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { bestGuess, confidenceTier, confidenceTierLabel, guessToFields } from '../lib/aiGuessFields';
 import { findOwnedAlbum } from '../lib/ownedAlbum';
+import { useAuth } from '../contexts/AuthContext';
 import { openRearCamera } from '../lib/camera';
+import { devicePhotoStore } from '../lib/devicePhotoStore';
+import { createKeptPhoto, wasIdentified } from '../lib/keptPhoto';
 import { triggerImageDownload } from '../lib/downloadImage';
+import { toUploadPhoto } from '../lib/resizePhoto';
 import { SNAP_TEXT_OUTLINE } from '../lib/snapOutline';
 import { videoSquare, viewfinderSquare } from '../lib/viewfinder';
 import { logEvent, logWarn } from '../services/telemetry';
@@ -51,7 +55,10 @@ function hasAnyIntentField(fields: AdvancedSearchFieldsValue): boolean {
   return Boolean(fields.title.trim() || fields.artist.trim() || fields.year.trim() || fields.label.trim());
 }
 
-type CaptureMethod = 'camera' | 'upload' | 'drag-drop' | 'paste';
+type CaptureMethod = 'camera' | 'upload' | 'drag-drop' | 'paste' | 'kept';
+
+/** Matches the stamp-pop animation in index.css. */
+const STAMP_MS = 1100;
 
 interface ScannerProps {
   /** Called when a genuinely new record has just been saved to the collection. */
@@ -118,7 +125,6 @@ export const Scanner: React.FC<ScannerProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const videoContainerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const isMounted = useRef(true);
@@ -133,7 +139,15 @@ export const Scanner: React.FC<ScannerProps> = ({
   // Pixel rect of the square viewfinder within its container — measured so the
   // capture crop matches exactly what the user framed. Also drives the stamp animation.
   const [frameRect, setFrameRect] = useState({ size: 0, left: 0, top: 0 });
-  const [isCapturing, setIsCapturing] = useState(false);
+  // Plays the stamp over the photo just taken, while it's already being analysed.
+  const [isStamping, setIsStamping] = useState(false);
+
+  const { user } = useAuth();
+  const userId = user?.uid ?? '';
+  const keptPhoto = useMemo(() => createKeptPhoto(devicePhotoStore, userId), [userId]);
+  const [photoToRetry, setPhotoToRetry] = useState<string | null>(null);
+  const offerKeptPhoto = useCallback(() => void keptPhoto.load().then(setPhotoToRetry), [keptPhoto]);
+  useEffect(offerKeptPhoto, [offerKeptPhoto]);
 
   // match_found state
   const [matchedRecord, setMatchedRecord] = useState<VinylRecord | null>(null);
@@ -253,38 +267,25 @@ export const Scanner: React.FC<ScannerProps> = ({
   // ── Image capture ───────────────────────────────────────────────────────────
 
   const captureFromCamera = useCallback(() => {
-    if (!videoRef.current || !canvasRef.current || !videoContainerRef.current) return;
     const video = videoRef.current;
+    const container = videoContainerRef.current;
+    if (!video || !container) return;
     if (!isVideoReady || video.videoWidth === 0 || video.videoHeight === 0) {
       setError('Camera is still warming up. Please try again.');
       return;
     }
 
-    // Play the stamp animation first, then grab the frame — the delay is what
-    // makes the capture feel like a deliberate "snap" rather than an instant
-    // cut. Matches the stamp-pop keyframe's duration (index.css) plus a
-    // small buffer so the animation is never cut off mid-flight.
-    setIsCapturing(true);
-    window.setTimeout(() => {
-      const container = videoContainerRef.current;
-      const canvas = canvasRef.current;
-      if (!container || !canvas) return;
-
-      const source = videoSquare(container.getBoundingClientRect(), {
-        width: video.videoWidth,
-        height: video.videoHeight,
-      });
-
-      canvas.width = source.size;
-      canvas.height = source.size;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(video, source.left, source.top, source.size, source.size, 0, 0, source.size, source.size);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-      setIsCapturing(false);
-      stopCamera();
-      processImage(dataUrl, 'camera');
-    }, 1400);
+    // Take the frame before anything else: any delay here is time for the phone
+    // to move and blur the photo. The stamp then plays over the finished photo.
+    const source = videoSquare(container.getBoundingClientRect(), {
+      width: video.videoWidth,
+      height: video.videoHeight,
+    });
+    const photo = toUploadPhoto(video, { left: source.left, top: source.top, width: source.size, height: source.size });
+    setIsStamping(true);
+    window.setTimeout(() => setIsStamping(false), STAMP_MS);
+    stopCamera();
+    processImage(photo, 'camera');
   }, [isVideoReady, stopCamera]);
 
   /** Shared by file-input selection and drag-and-drop. */
@@ -341,7 +342,18 @@ export const Scanner: React.FC<ScannerProps> = ({
     const approxBytes = Math.round((base64.length * 3) / 4);
     logEvent('scanner', 'Image captured', { method, approxKB: Math.round(approxBytes / 1024) });
     setCapturedImage(base64);
-    analyzeImage(base64);
+    void analyzeImage(base64);
+  };
+
+  const retryKeptPhoto = () => {
+    if (!photoToRetry) return;
+    stopCamera();
+    processImage(photoToRetry, 'kept');
+  };
+
+  const discardKeptPhoto = () => {
+    setPhotoToRetry(null);
+    void keptPhoto.forget();
   };
 
   // ── Scan history (persists AI-assisted scans so they can be revisited
@@ -372,11 +384,16 @@ export const Scanner: React.FC<ScannerProps> = ({
     setLimitReached(false);
     setAiFailures(null);
     setStage('analyzing');
+    const kept = keptPhoto.keep(base64);
     const startedAt = performance.now();
     try {
       const result = await scanImage(base64);
       const ms = Math.round(performance.now() - startedAt);
       refreshQuota();
+      if (wasIdentified(result)) {
+        setPhotoToRetry(null);
+        void kept.then(keptPhoto.forget);
+      }
       if (result.matched === true) {
         logEvent('scanner', 'Matched existing collection item', {
           artist: result.record.artist,
@@ -562,6 +579,7 @@ export const Scanner: React.FC<ScannerProps> = ({
     setIsSearchFormExpanded(true);
     setAiFailures(null);
     setError(null);
+    offerKeptPhoto();
     setStage('capture');
   };
 
@@ -695,6 +713,27 @@ export const Scanner: React.FC<ScannerProps> = ({
             </div>
           )}
 
+          {photoToRetry && (
+            <div className="flex w-full max-w-xs items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+              <img src={`data:image/jpeg;base64,${photoToRetry}`} alt="Your last photo" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-gray-200">Your last photo wasn't identified.</p>
+                <div className="mt-2 flex items-center gap-4 text-sm">
+                  <button
+                    type="button"
+                    onClick={retryKeptPhoto}
+                    className="rounded-full bg-vinyl-accent/20 px-4 py-1.5 font-semibold text-vinyl-accent transition-colors hover:bg-vinyl-accent/30"
+                  >
+                    Try it again
+                  </button>
+                  <button type="button" onClick={discardKeptPhoto} className="py-1.5 text-gray-400 transition-colors hover:text-white">
+                    Discard
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col gap-3 w-full max-w-xs">
             {isMobileLayout ? (
               <>
@@ -780,37 +819,8 @@ export const Scanner: React.FC<ScannerProps> = ({
               className="absolute inset-0 w-full h-full object-cover"
             />
 
-            {frameRect.size > 0 && <ViewfinderFrame square={frameRect} isCapturing={isCapturing} />}
+            {frameRect.size > 0 && <ViewfinderFrame square={frameRect} isCapturing={false} />}
             <FocusRing at={ring} />
-
-            {/* Capture flash */}
-            <div
-              className={`absolute inset-0 bg-white pointer-events-none transition-opacity ${isCapturing ? 'opacity-80 duration-75' : 'opacity-0 duration-150'
-                }`}
-            />
-
-            {/* Stamp badge — pops in and settles on capture, reinforcing the "snap". */}
-            {isCapturing && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="relative px-6 py-2 rounded-xl border-4 border-vinyl-accent overflow-hidden animate-stamp-pop shadow-[0_0_0_2px_var(--color-snap-outline),inset_0_0_0_2px_var(--color-snap-outline)]">
-                  {/* Outline via 8-direction text-shadow, a fixed pixel offset
-                      in every direction — unlike scaling a duplicate copy of
-                      the text (which grows the halo in proportion to the
-                      text block's own width/height, spilling out the sides
-                      of a wide tracked-out word far more than top/bottom),
-                      this stays even on all sides regardless of aspect
-                      ratio. Also avoids -webkit-text-stroke, which visibly
-                      artifacts/ghosts when combined with the animated
-                      transform above. */}
-                  <span
-                    className="font-black text-2xl tracking-widest uppercase text-vinyl-accent select-none"
-                    style={{ textShadow: SNAP_TEXT_OUTLINE }}
-                  >
-                    Snap!
-                  </span>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Controls — in normal document flow so they can never be clipped by an
@@ -826,11 +836,11 @@ export const Scanner: React.FC<ScannerProps> = ({
 
             <button
               onClick={captureFromCamera}
-              disabled={!isVideoReady || isCapturing}
+              disabled={!isVideoReady}
               className="w-20 h-20 rounded-full border-4 border-white flex items-center justify-center bg-vinyl-accent/20 hover:bg-vinyl-accent/40 transition-all active:scale-95 disabled:opacity-60"
               aria-label="Capture"
             >
-              <div className={`w-16 h-16 bg-white rounded-full transition-transform duration-150 ${isCapturing ? 'scale-75' : 'scale-100'}`} />
+              <div className="w-16 h-16 bg-white rounded-full" />
             </button>
 
             <div className="w-12" />
@@ -847,15 +857,28 @@ export const Scanner: React.FC<ScannerProps> = ({
               alt="Captured"
               className="absolute inset-0 w-full h-full object-contain"
             />
-            <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center z-10">
-              <div className="w-16 h-16 border-4 border-vinyl-accent border-t-transparent rounded-full animate-spin mb-4" />
-              <p className="text-lg font-bold animate-pulse">Matching sleeve…</p>
-            </div>
+            {isStamping ? (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="relative px-6 py-2 rounded-xl border-4 border-vinyl-accent overflow-hidden animate-stamp-pop shadow-[0_0_0_2px_var(--color-snap-outline),inset_0_0_0_2px_var(--color-snap-outline)]">
+                  {/* Outline via 8-direction text-shadow: a scaled copy grows unevenly around wide
+                      text, and -webkit-text-stroke ghosts while the stamp is animating. */}
+                  <span
+                    className="font-black text-2xl tracking-widest uppercase text-vinyl-accent select-none"
+                    style={{ textShadow: SNAP_TEXT_OUTLINE }}
+                  >
+                    Snap!
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center z-10">
+                <div className="w-16 h-16 border-4 border-vinyl-accent border-t-transparent rounded-full animate-spin mb-4" />
+                <p className="text-lg font-bold animate-pulse">Matching sleeve…</p>
+              </div>
+            )}
           </div>
         </div>
       )}
-
-      <canvas ref={canvasRef} className="hidden" />
 
       {/* ── Match found ── */}
       {stage === 'match_found' && matchedRecord && (
