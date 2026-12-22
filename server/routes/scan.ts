@@ -1,15 +1,15 @@
 import { Router } from 'express';
 import type { AuthenticatedUser } from '../auth.js';
 import {
-  db,
   getUserVisionCallCount,
   incrementUserVisionCallCount,
   refundUserVisionCall,
   resetUserVisionCalls,
 } from '../db.js';
-import { computeHash, hammingDistance } from '../imageHash.js';
+import { computeHash } from '../imageHash.js';
 import { accessFor } from '../liveConfig.js';
 import { logEvent, logWarn, newRequestId } from '../logger.js';
+import { closestOwnedPhoto, PHOTO_MATCH_THRESHOLD } from '../photoMatch.js';
 import { identifyVinyl, VisionScanResult } from '../services/visionProvider/index.js';
 import { visionDateKey } from '../visionQuota.js';
 import { searchGroupsByIntent } from './search.js';
@@ -137,33 +137,15 @@ scanRouter.post('/', async (req, res) => {
     return;
   }
 
-  // Retrieve the requesting user's collection items that have a stored hash —
-  // never match against other users' collections, both for correctness (it's
-  // not *their* copy) and so no other user's metadata can leak into a scan.
-  const rows = db
-    .prepare('SELECT * FROM collection WHERE user_id = ? AND phash IS NOT NULL')
-    .all(uid) as CollectionRow[];
+  const { row: bestMatch, distance: bestDistance, compared } = closestOwnedPhoto<CollectionRow>(uid, scanHash);
 
-  let bestMatch: CollectionRow | null = null;
-  let bestDistance = Infinity;
-
-  for (const row of rows) {
-    if (!row.phash) continue;
-    const dist = hammingDistance(scanHash, row.phash);
-    if (dist < bestDistance) {
-      bestDistance = dist;
-      bestMatch = row;
-    }
-  }
-
-  const MATCH_THRESHOLD = 15; // bits; tuned for real-world photo variation
-  if (bestMatch && bestDistance <= MATCH_THRESHOLD) {
+  if (bestMatch && bestDistance <= PHOTO_MATCH_THRESHOLD) {
     logEvent('scan', requestId, 'Matched existing collection item', {
       recordId: bestMatch.id,
       artist: bestMatch.artist,
       title: bestMatch.title,
       distance: bestDistance,
-      scannedRows: rows.length,
+      scannedRows: compared,
       totalMs: Date.now() - startedAt,
     });
     res.json({ matched: true, record: rowToRecord(bestMatch) });
@@ -171,9 +153,9 @@ scanRouter.post('/', async (req, res) => {
   }
 
   logEvent('scan', requestId, 'No local collection match', {
-    scannedRows: rows.length,
+    scannedRows: compared,
     bestDistance: Number.isFinite(bestDistance) ? bestDistance : null,
-    threshold: MATCH_THRESHOLD,
+    threshold: PHOTO_MATCH_THRESHOLD,
   });
 
   const visionResult = await getVisionSuggestions(imageBuffer, user, requestId);
