@@ -1,12 +1,28 @@
 import { useEffect, useState } from 'react';
 
-/** A square cover that shows a placeholder when there's no artwork. */
-export function AlbumCover({ src, alt = '', className }: { src?: string; alt?: string; className: string }) {
-  const [hasFailed, setHasFailed] = useState(false);
-  useEffect(() => setHasFailed(false), [src]);
+interface AlbumCoverProps {
+  src?: string;
+  /** Tried when `src` is missing or won't load. */
+  fallbackSrc?: string;
+  alt?: string;
+  className: string;
+}
 
-  return src && !hasFailed ? (
-    <img src={src} alt={alt} loading="lazy" onError={() => setHasFailed(true)} className={`shrink-0 rounded-lg object-cover ${className}`} />
+/** A square cover that shows a placeholder when there's no artwork. */
+export function AlbumCover({ src, fallbackSrc, alt = '', className }: AlbumCoverProps) {
+  const candidates = [src, fallbackSrc].filter((url): url is string => Boolean(url));
+  const [failures, setFailures] = useState(0);
+  useEffect(() => setFailures(0), [src, fallbackSrc]);
+
+  const active = candidates[failures];
+  return active ? (
+    <img
+      src={active}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailures((count) => count + 1)}
+      className={`shrink-0 rounded-lg object-cover ${className}`}
+    />
   ) : (
     <span aria-hidden="true" className={`shrink-0 flex items-center justify-center rounded-lg bg-vinyl-700 text-gray-400 ${className}`}>
       ♪

@@ -195,7 +195,7 @@ export function ReviewView() {
           {maybeOwned.map(({ item, record }) => (
             <Row key={item.id} item={item}>
               <div className="mb-3 flex items-center gap-3">
-                <AlbumCover src={record?.coverUrl ?? record?.thumbnailUrl} alt="In your collection" className="w-16 h-16 md:w-20 md:h-20" />
+                <AlbumCover src={record?.coverUrl} fallbackSrc={record?.thumbnailUrl} alt="In your collection" className="w-16 h-16 md:w-20 md:h-20" />
                 <p className="min-w-0 text-sm text-gray-200">
                   {record ? `${record.title} by ${record.artist}` : 'A record no longer in your collection'}
                 </p>
