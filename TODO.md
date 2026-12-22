@@ -4,6 +4,31 @@ Ben's running backlog of next-up ideas — not exhaustively planned, just captur
 
 _Captured 2026-07-16, right after Firebase Authentication merged to main. Reorganized 2026-07-21 by expected implementation effort (was previously grouped by topic — topic is now a bracketed tag per item instead) so the quickest wins are easy to grab first._
 
+## Current direction (2026-12-22)
+
+SleeveSnap is a field guide for records: "do I own this album?", answered in the shop. Albums, not pressings. MusicBrainz is the only source of truth; Discogs is an outbound link. The audience for now is Ben plus a small test group.
+
+1. **Live scan limits and reset**: `docs/superpowers/specs/2026-12-22-live-scan-limits-design.md` (closes #3)
+2. **"Do I own this?" answer when checking one sleeve**: the scanner only recognises an owned album if the photo matches a stored one. Results should also say "Owned" when the album is in the collection.
+3. **Bulk capture and review tray**: `docs/superpowers/specs/2026-12-22-bulk-capture-design.md`
+4. **Real-world test**: Ben and testers capture real crates; try shelf and floor photos through the same tray. Use the phone test page to measure live outline detection on the same records.
+5. **Live lookup**: point the camera at a sleeve and get an instant answer, no AI.
+   - Outline the sleeve live, straighten it to its corners, fingerprint it on the phone and compare with the fingerprints of your collection.
+   - Owned: green outline, tick, "You've got this". Tap for details or "Not this one", which leads to manual search or an AI snap.
+   - Not recognised: neutral outline and a capture button. Never say "you don't own this" from a failed match alone.
+   - Exists on `feature/auto-capture-poc` (merges cleanly into main as of 2026-12-22): live outline, squareness/size/steadiness checks, auto-fire, phone test page.
+   - Ships beside the existing scanner, hidden behind the `live_lookup` rollout setting: Ben only (`admins`) first, then `everyone` when he decides. Needs tests proving other users never see it, and it must not download OpenCV for them.
+   - Missing: straightening and cropping to the corners, on-phone fingerprint and comparison, the owned/unknown display, "Not this one", accuracy figures from real sleeves, and a smaller OpenCV download (9 MB today).
+   - The current match threshold (15 of 64 bits) was set for a suggestion you confirm. Measure false matches on real sleeves before showing a green tick.
+6. **Tick off an artist's albums**: on an artist's page, one tap per album, like saving an album in Spotify. Owned albums show as ticked whichever edition you have. Lead with studio albums; keep live albums and compilations separate. "Add all" may come later, on the artist page only, behind an "Are you sure?" that states how many albums will be added.
+7. **Discover similar artists**: use an existing service, not our own algorithm. Spotify closed related artists and recommendations to new apps in Nov 2024. ListenBrainz has a similar-artists dataset keyed by MusicBrainz id, but its API is unconfirmed. Last.fm and SoundCloud terms still need checking.
+8. **Imports from other services**, then an **admin dashboard** once user numbers justify it.
+
+Ideas for later:
+
+- **Special editions as "foil cards"**: a shiny extra on an album you've ticked off, never a separate thing to complete. Owning either the standard or the special edition counts as having the album.
+- **Spinning record loader**: a cartoon record player instead of the progress bar while scanning and searching. Polish before going live.
+
 ## Recently shipped
 
 - [x] Landing follow-up (b): About page (2026-07-23) — new `/about` route (public router only, same as `/login`/`/signup`), linked from an "About" entry in the landing header nav (next to Sign in/Scan, not the footer). Shares the landing page's cover-wall background (extracted the fetch/tile logic into `hooks/useLandingWall.ts` + `components/LandingWallBackground.tsx` so both views use the same thing); logo/title in the page header now links back home. Covers the record-store use case ("can't remember if I already own this") plus the ownership-ethos paragraph, and explains the project is open source on GitHub, designed/built by sol3uk, with links to both. No em dashes in the copy per Ben's ask. Note: the original cut paragraph text was never committed anywhere (not in the repo, not in this TODO), so the copy is freshly drafted in the established brand voice (see `landing-page-design.md`) — Ben should review/edit it, it's not a recovered original.
@@ -41,11 +66,10 @@ _(none currently outstanding — see Recently shipped below)_
 - [ ] **[Observability]** Telemetry for which accounts are using AI vision tokens (cost/usage attribution per user — the daily vision quota is now per-user, so this is about spend visibility, not fairness) — depends on the general telemetry item above existing first
 - [ ] **[Observability]** Consider adding back a deployment-wide vision-spend ceiling — moving the AI-scan quota to per-user (2026-07-16) removed the old shared counter's hard cap on total vision-API spend; VISION_DAILY_LIMIT now bounds each user individually, so spend scales with active users
 - [ ] **[Observability]** Uptime alerts + health checks (Ben mentioned "pangolin?" as a possible tool to look into)
-- [ ] **[Observability]** User tiers via Firebase Remote Config instead of a DB table (2026-07-16, Ben's call: a `user_limits` DB table + admin page felt like too much machinery for this) — an admin adds/removes emails from a Remote Config parameter (a JSON array, e.g. `admin_tier_emails`) in the Firebase console; the server reads it via firebase-admin's server-side Remote Config SDK (`getRemoteConfig()`/`getServerTemplate()`, Admin SDK v12.1.0+) and evaluates it per-request, so membership changes apply without a restart or redeploy — no client-side Remote Config here, since a quota is exactly the kind of "sensitive control" Firebase's own docs say not to leave to client-evaluated config. Two tiers to start (admins get a higher VISION_DAILY_LIMIT, everyone else gets the default); more tiers later if it's ever needed. Mind Remote Config's fetch/cache interval so console edits don't feel instant-but-actually-lag by a few minutes.
 
 ## Undecided / blocked on other work
 
-- [ ] **[Scan & capture]** Auto-capture the sleeve on detection instead of manual align-and-press (2026-07-23) — research done, see `auto-capture-research.md`. Recommendation: prototype with jscanify against real sleeves first to validate detection reliability, then (if it holds up) replace with a hand-rolled OpenCV.js contour pipeline on a custom-trimmed `core`+`imgproc`-only build to keep bundle size sane; manual shutter stays as a fallback either way. Not started.
+- [ ] **[Scan & capture]** Auto-capture the sleeve on detection instead of manual align-and-press (2026-07-23) — research done, see `auto-capture-research.md`. Recommendation: prototype with jscanify against real sleeves first to validate detection reliability, then (if it holds up) replace with a hand-rolled OpenCV.js contour pipeline on a custom-trimmed `core`+`imgproc`-only build to keep bundle size sane; manual shutter stays as a fallback either way. Now part of **Live lookup** in Current direction above.
 - [ ] **[Growth & onboarding]** Landing follow-up (a): "Try a demo scan" currently scrolls to the looping animation — re-point it at real guest mode when that ships (blocked on guest mode below, not a sizing issue)
 - [ ] **[Growth & onboarding]** Demo/guest-mode-with-transfer-on-signup — agreed direction, needs its own design pass (see `ux-improvement-plan.md`'s Firebase Auth update note)
 - [ ] **[Growth & onboarding]** Import collection in batch *from another source* (format/approach still undecided — Discogs CSV import was floated in `ux-improvement-plan.md` §3.5 as one option). Note: this is distinct from the JSON export/import shipped in the settings page (see Recently Shipped) — that's a sleevesnap-to-sleevesnap backup/restore format, not an ingest path for a Discogs/Spotify/etc. export.
