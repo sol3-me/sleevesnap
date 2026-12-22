@@ -2,7 +2,7 @@ import express from 'express';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { test } from 'node:test';
-import { apiLimiter, scanLimiter } from './rateLimiters.js';
+import { apiLimiter, captureLimiter, scanLimiter } from './rateLimiters.js';
 
 async function startTestServer(limiter: express.RequestHandler): Promise<{ server: http.Server; port: number }> {
   const app = express();
@@ -69,6 +69,20 @@ test('apiLimiter allows up to 100 requests per window and 429s beyond it', async
 
     assert.equal(results.slice(0, 100).every((code) => code !== 429), true);
     assert.equal(results[100], 429);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('captureLimiter allows 60 uploads a minute and 429s beyond it', async () => {
+  const { server, port } = await startTestServer(captureLimiter);
+
+  try {
+    const results: number[] = [];
+    for (let i = 0; i < 61; i++) results.push((await get(port)).statusCode);
+
+    assert.equal(results.slice(0, 60).every((code) => code !== 429), true);
+    assert.equal(results[60], 429);
   } finally {
     await closeServer(server);
   }

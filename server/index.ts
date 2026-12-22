@@ -9,7 +9,7 @@ import { createFirebaseVerifier } from './firebaseVerifier.js';
 import { collectionRouter } from './routes/collection.js';
 import { settingsRouter } from './routes/settings.js';
 import { scanRouter } from './routes/scan.js';
-import { searchRouter } from './routes/search.js';
+import { searchGroupsByIntent, searchRouter } from './routes/search.js';
 import { createCoversRouter } from './routes/covers.js';
 import { createScansRouter } from './routes/scans.js';
 import { createScanHistoryRouter } from './routes/scanHistory.js';
@@ -19,7 +19,10 @@ import { createFirebaseConfigSource } from './firebaseConfigSource.js';
 import { startLiveConfig } from './liveConfig.js';
 import { startLandingWarmup } from './services/landingCovers.js';
 import { createStorageProvider } from './storage/index.js';
-import { apiLimiter, scanLimiter } from './rateLimiters.js';
+import { createCapturesRouter } from './routes/captures.js';
+import { createCaptureWorker } from './services/captures/captureWorker.js';
+import { identifyVinyl } from './services/visionProvider/index.js';
+import { apiLimiter, captureLimiter, scanLimiter } from './rateLimiters.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,15 +71,26 @@ const requireAuth = createAuthMiddleware(createFirebaseVerifier(FIREBASE_PROJECT
 
 // Live limits and feature rollouts, editable in the Firebase console without
 // a redeploy. Optional: without a key the app runs on its built-in defaults.
+let liveConfigLoaded: Promise<void> = Promise.resolve();
 const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_B64?.trim();
 if (serviceAccountKey) {
   try {
-    void startLiveConfig(createFirebaseConfigSource(serviceAccountKey));
+    liveConfigLoaded = startLiveConfig(createFirebaseConfigSource(serviceAccountKey));
   } catch {
     // The error could quote part of the key, so it isn't logged.
     console.error('[server] FIREBASE_SERVICE_ACCOUNT_B64 is not a valid base64 service-account key; using default limits.');
   }
 }
+
+// Enough results to notice two albums sharing a name, which need a person to choose.
+const CAPTURE_SEARCH_LIMIT = 10;
+const captureWorker = createCaptureWorker({
+  storage,
+  identify: identifyVinyl,
+  searchGroups: async (intent) => (await searchGroupsByIntent(intent, CAPTURE_SEARCH_LIMIT)).groups,
+});
+// Resumes unfinished photos once everyone's real limits are known.
+void liveConfigLoaded.finally(() => captureWorker.start());
 
 // API routes
 app.use('/api/collection', apiLimiter, requireAuth, collectionRouter);
@@ -86,6 +100,12 @@ app.use('/api/scans', apiLimiter, requireAuth, createScansRouter(storage));
 app.use('/api/scan-history', apiLimiter, requireAuth, createScanHistoryRouter(storage));
 app.use('/api/search', apiLimiter, requireAuth, searchRouter);
 app.use('/api/features', apiLimiter, requireAuth, featuresRouter);
+app.use(
+  '/api/captures',
+  (req, res, next) => (req.method === 'POST' && req.path === '/' ? captureLimiter : apiLimiter)(req, res, next),
+  requireAuth,
+  createCapturesRouter(storage, captureWorker),
+);
 app.use('/api/covers', apiLimiter, requireAuth, createCoversRouter(storage));
 
 // Deliberately public: the logged-out landing page's cover wall. Serves
