@@ -6,8 +6,7 @@ import { FilterDropdown } from '../components/FilterDropdown';
 import { Icons } from '../components/Icons';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { useAddToCollectionMutation, useCollectionQuery } from '../hooks/useCollection';
-import { useSettingsQuery } from '../hooks/useSettings';
-import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detectRegionFromLocale';
+import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import {
   FilterState,
   loadStoredFilterState,
@@ -73,14 +72,7 @@ export function DiscoverView() {
   const navigate = routeApi.useNavigate();
   const { data: collection } = useCollectionQuery();
   const addMutation = useAddToCollectionMutation();
-  const { data: settings } = useSettingsQuery();
-  const representativePreferences = useMemo(
-    () => ({
-      preferredFormat: settings.preferredFormat,
-      preferredRegion: resolveEffectivePreferredRegion(settings.preferredRegion, getBrowserLocales()),
-    }),
-    [settings.preferredFormat, settings.preferredRegion],
-  );
+  const representativePreferences = useRepresentativePreferences();
 
   const [searchMode, setSearchMode] = useState<'simple' | 'advanced'>(search.m ?? 'simple');
   const [simpleSearchType, setSimpleSearchType] = useState<DiscoverSearchType>(search.st ?? 'title');
