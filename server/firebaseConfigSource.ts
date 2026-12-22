@@ -2,7 +2,12 @@ import { cert, initializeApp } from 'firebase-admin/app';
 import { getRemoteConfig } from 'firebase-admin/remote-config';
 import type { LiveConfigSource, RawLiveConfig } from './liveConfig.js';
 
-const PARAMETERS = ['scan_limits', 'gemini_model', 'live_lookup'] as const satisfies readonly (keyof RawLiveConfig)[];
+const PARAMETERS = [
+  'scan_limits',
+  'gemini_model',
+  'openrouter_model',
+  'live_lookup',
+] as const satisfies readonly (keyof RawLiveConfig)[];
 
 /**
  * Reads the *server* Remote Config template (the console keeps it separate

@@ -12,7 +12,7 @@ export interface VisionScanResult {
 
 /** Why a provider gave no answer. Safe to show an admin: never holds a key or a raw response. */
 export interface ProviderFailure {
-  provider: 'Gemini' | 'OpenAI';
+  provider: 'Gemini' | 'OpenRouter';
   model: string;
   reason: string;
 }
@@ -31,7 +31,6 @@ export interface VisionIdentifyResult {
 const MAX_WIDTH = 1024;
 const DEFAULT_MAX_GUESSES = 5;
 const DEFAULT_MIN_GUESSES = 3;
-const OPENAI_MODEL = 'gpt-5.4-nano';
 const REQUEST_TIMEOUT_MS = 10000;
 const SCOPE = 'vision';
 
@@ -47,8 +46,10 @@ class ProviderHttpError extends Error {
 /** "HTTP 404 NOT_FOUND": the status plus the provider's own short code, never its message, which can quote a key. */
 function httpReason(status: number, bodyText: string): string {
   try {
-    const { error } = JSON.parse(bodyText) as { error?: { status?: unknown; code?: unknown } };
-    const code = [error?.status, error?.code].find((value) => typeof value === 'string' && /^\w{1,60}$/.test(value));
+    const { error } = JSON.parse(bodyText) as {
+      error?: { status?: unknown; code?: unknown; metadata?: { error_type?: unknown } };
+    };
+    const code = [error?.status, error?.code, error?.metadata?.error_type].find((value) => typeof value === 'string' && /^\w{1,60}$/.test(value));
     if (code) return `HTTP ${status} ${code}`;
   } catch {
     // Not JSON; the status alone will do.
@@ -254,61 +255,91 @@ async function identifyWithGemini(imageBuffer: Buffer, requestId: string): Promi
   return parseResults(data.candidates?.[0]?.content?.parts?.[0]?.text, requestId, 'Gemini', max);
 }
 
-async function identifyWithOpenAI(imageBuffer: Buffer, requestId: string): Promise<VisionIdentifyResult> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return { isAlbumCover: true, guesses: [] };
-  const { min, max } = getGuessLimits();
-  const prompt = buildPrompt(min, max);
-  const resultSchema = buildResultSchema(max);
+/** Strict mode needs every field listed and nothing extra, so optional fields may be null instead. */
+function strictResultSchema(maxGuesses: number) {
+  const schema = buildResultSchema(maxGuesses);
+  const guess = schema.properties.guesses.items;
+  const optionalText = { type: ['string', 'null'] };
+  return {
+    ...schema,
+    additionalProperties: false,
+    properties: {
+      ...schema.properties,
+      guesses: {
+        ...schema.properties.guesses,
+        items: {
+          ...guess,
+          properties: { ...guess.properties, year: optionalText, genre: optionalText },
+          required: Object.keys(guess.properties),
+          additionalProperties: false,
+        },
+      },
+    },
+  };
+}
 
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+interface OpenRouterError {
+  code?: number;
+}
+
+async function identifyWithOpenRouter(imageBuffer: Buffer, requestId: string, model: string): Promise<VisionIdentifyResult> {
+  const { min, max } = getGuessLimits();
+
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
+      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
     },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
-      model: OPENAI_MODEL,
+      model,
       messages: [
         {
           role: 'user',
           content: [
-            { type: 'text', text: prompt },
+            { type: 'text', text: buildPrompt(min, max) },
             {
               type: 'image_url',
-              image_url: {
-                url: `data:image/jpeg;base64,${imageBuffer.toString('base64')}`,
-                detail: 'high',
-              },
+              image_url: { url: `data:image/jpeg;base64,${imageBuffer.toString('base64')}`, detail: 'high' },
             },
           ],
         },
       ],
       response_format: {
         type: 'json_schema',
-        json_schema: { name: 'vinyl_identification', schema: resultSchema },
+        json_schema: { name: 'vinyl_identification', strict: true, schema: strictResultSchema(max) },
       },
+      // Not "none": some models insist on a little reasoning and would reject the request.
+      reasoning: { effort: 'low' },
+      // Only providers that honour the schema and don't collect the photos.
+      provider: { require_parameters: true, data_collection: 'deny' },
     }),
   });
 
-  if (!res.ok) {
-    const bodyText = await res.text().catch(() => '<failed to read response body>');
-    throw new ProviderHttpError(
-      `OpenAI vision request failed: model=${OPENAI_MODEL} status=${res.status} ${res.statusText} body=${bodyText.slice(0, 500)}`,
-      httpReason(res.status, bodyText),
+  const bodyText = await res.text();
+  const fail = (reason: string) =>
+    new ProviderHttpError(
+      `OpenRouter vision request failed: model=${model} status=${res.status} ${res.statusText} body=${bodyText.slice(0, 500)}`,
+      reason,
     );
-  }
+  if (!res.ok) throw fail(httpReason(res.status, bodyText));
 
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+  const data = JSON.parse(bodyText) as {
+    error?: OpenRouterError;
+    choices?: Array<{ error?: OpenRouterError; message?: { content?: string } }>;
   };
-  return parseResults(data.choices?.[0]?.message?.content, requestId, 'OpenAI', max);
+  const choice = data.choices?.[0];
+  // OpenRouter reports failures that happen mid-answer inside a 200 response.
+  const error = data.error ?? choice?.error;
+  if (error) throw fail(httpReason(error.code ?? res.status, JSON.stringify({ error })));
+  if (!choice?.message?.content) throw fail('Empty answer');
+  return parseResults(choice.message.content, requestId, 'OpenRouter', max);
 }
 
 /**
  * Identifies the single vinyl sleeve in `imageBuffer` using an AI vision
- * provider. Tries Gemini first, falls back to OpenAI when Gemini merely
+ * provider. Tries Gemini first, falls back to OpenRouter when Gemini merely
  * fails or comes back ambiguous (isAlbumCover true but no guesses) — but
  * NOT when Gemini gives a definitive "this isn't a record sleeve" answer,
  * since that's a useful result in its own right, not a failure to recover
@@ -330,7 +361,7 @@ export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'):
   const ambiguous: VisionIdentifyResult = { isAlbumCover: true, guesses: [] };
   const failures: ProviderFailure[] = [];
   const noAnswer: VisionIdentifyResult = { ...ambiguous, noProviderAnswered: true, failures };
-  const geminiModel = getLiveConfig().geminiModel;
+  const { geminiModel, openRouterModel } = getLiveConfig();
   let answered = false;
 
   let resized: Buffer;
@@ -366,25 +397,25 @@ export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'):
     logEvent(SCOPE, requestId, 'Gemini skipped — GEMINI_API_KEY not configured');
   }
 
-  if (process.env.OPENAI_API_KEY) {
+  if (process.env.OPENROUTER_API_KEY) {
     const startedAt = Date.now();
     try {
-      const openaiResult = await identifyWithOpenAI(resized, requestId);
+      const openRouterResult = await identifyWithOpenRouter(resized, requestId, openRouterModel);
       answered = true;
-      logEvent(SCOPE, requestId, 'OpenAI call complete', {
+      logEvent(SCOPE, requestId, 'OpenRouter call complete', {
         ms: Date.now() - startedAt,
-        isAlbumCover: openaiResult.isAlbumCover,
-        resultCount: openaiResult.guesses.length,
-        top: openaiResult.guesses[0],
+        isAlbumCover: openRouterResult.isAlbumCover,
+        resultCount: openRouterResult.guesses.length,
+        top: openRouterResult.guesses[0],
       });
-      if (!openaiResult.isAlbumCover || openaiResult.guesses.length > 0) return openaiResult;
+      if (!openRouterResult.isAlbumCover || openRouterResult.guesses.length > 0) return openRouterResult;
     } catch (err) {
-      failures.push({ provider: 'OpenAI', model: OPENAI_MODEL, reason: failureReason(err) });
-      logWarn(SCOPE, requestId, 'OpenAI call failed', { ms: Date.now() - startedAt, error: String(err) });
+      failures.push({ provider: 'OpenRouter', model: openRouterModel, reason: failureReason(err) });
+      logWarn(SCOPE, requestId, 'OpenRouter call failed', { ms: Date.now() - startedAt, error: String(err) });
     }
   } else {
-    failures.push({ provider: 'OpenAI', model: OPENAI_MODEL, reason: 'No API key' });
-    logEvent(SCOPE, requestId, 'OpenAI skipped — OPENAI_API_KEY not configured');
+    failures.push({ provider: 'OpenRouter', model: openRouterModel, reason: 'No API key' });
+    logEvent(SCOPE, requestId, 'OpenRouter skipped — OPENROUTER_API_KEY not configured');
   }
 
   logEvent(SCOPE, requestId, 'No provider produced a usable result');

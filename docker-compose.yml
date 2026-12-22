@@ -38,7 +38,7 @@ services:
 
       # AI Vision (optional; leave blank to disable)
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
-      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
       VISION_DAILY_LIMIT: "${VISION_DAILY_LIMIT:-5}"
       # Live limits and feature rollouts (optional)
       FIREBASE_SERVICE_ACCOUNT_B64: "${FIREBASE_SERVICE_ACCOUNT_B64:-}"
