@@ -14,6 +14,9 @@ import { createCoversRouter } from './routes/covers.js';
 import { createScansRouter } from './routes/scans.js';
 import { createScanHistoryRouter } from './routes/scanHistory.js';
 import { createLandingRouter } from './routes/landing.js';
+import { featuresRouter } from './routes/features.js';
+import { createFirebaseConfigSource } from './firebaseConfigSource.js';
+import { startLiveConfig } from './liveConfig.js';
 import { startLandingWarmup } from './services/landingCovers.js';
 import { createStorageProvider } from './storage/index.js';
 import { apiLimiter, scanLimiter } from './rateLimiters.js';
@@ -63,6 +66,18 @@ if (!FIREBASE_PROJECT_ID) {
 }
 const requireAuth = createAuthMiddleware(createFirebaseVerifier(FIREBASE_PROJECT_ID));
 
+// Live limits and feature rollouts, editable in the Firebase console without
+// a redeploy. Optional: without a key the app runs on its built-in defaults.
+const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_B64?.trim();
+if (serviceAccountKey) {
+  try {
+    void startLiveConfig(createFirebaseConfigSource(serviceAccountKey));
+  } catch {
+    // The error could quote part of the key, so it isn't logged.
+    console.error('[server] FIREBASE_SERVICE_ACCOUNT_B64 is not a valid base64 service-account key; using default limits.');
+  }
+}
+
 // API routes
 app.use('/api/collection', apiLimiter, requireAuth, collectionRouter);
 app.use('/api/settings', apiLimiter, requireAuth, settingsRouter);
@@ -70,6 +85,7 @@ app.use('/api/scan', scanLimiter, requireAuth, scanRouter);
 app.use('/api/scans', apiLimiter, requireAuth, createScansRouter(storage));
 app.use('/api/scan-history', apiLimiter, requireAuth, createScanHistoryRouter(storage));
 app.use('/api/search', apiLimiter, requireAuth, searchRouter);
+app.use('/api/features', apiLimiter, requireAuth, featuresRouter);
 app.use('/api/covers', apiLimiter, requireAuth, createCoversRouter(storage));
 
 // Deliberately public: the logged-out landing page's cover wall. Serves

@@ -138,6 +138,8 @@ export interface ScanQuota {
   used: number;
   limit: number;
   remaining: number;
+  /** True for admins, who can clear their own usage from Settings. */
+  canReset: boolean;
 }
 
 export interface ScanVisionMetadata {
@@ -148,7 +150,7 @@ export interface ScanVisionMetadata {
 /** Response from POST /api/scan */
 export type ScanResponse =
   | { matched: true; record: VinylRecord }
-  | { matched: false; vision?: ScanVisionMetadata; notAlbumCover?: boolean };
+  | { matched: false; vision?: ScanVisionMetadata; notAlbumCover?: boolean; limitReached?: boolean };
 
 export interface ScanHistorySearchEntry {
   intent: SearchIntent;

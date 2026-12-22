@@ -82,7 +82,7 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          VISION_ADMIN_KEY: ${{ secrets.VISION_ADMIN_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_B64: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_B64 }}
         run: |
           ENV_FILE="$RUNNER_TEMP/sleevesnap.env"
           printf '%s\n' \
@@ -97,7 +97,7 @@ jobs:
             "GEMINI_API_KEY=$GEMINI_API_KEY" \
             "OPENAI_API_KEY=$OPENAI_API_KEY" \
             "VISION_DAILY_LIMIT=$VISION_DAILY_LIMIT" \
-            "VISION_ADMIN_KEY=$VISION_ADMIN_KEY" > "$ENV_FILE"
+            "FIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64" > "$ENV_FILE"
           chmod 600 "$ENV_FILE"
           echo "ENV_FILE=$ENV_FILE" >> "$GITHUB_ENV"
 

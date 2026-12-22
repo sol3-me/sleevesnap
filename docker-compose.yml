@@ -40,7 +40,8 @@ services:
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       VISION_DAILY_LIMIT: "${VISION_DAILY_LIMIT:-5}"
-      VISION_ADMIN_KEY: "${VISION_ADMIN_KEY:-}"
+      # Live limits and feature rollouts (optional)
+      FIREBASE_SERVICE_ACCOUNT_B64: "${FIREBASE_SERVICE_ACCOUNT_B64:-}"
     volumes:
       - sleevesnap_data:/data
     healthcheck:

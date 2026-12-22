@@ -11,18 +11,21 @@ import { afterEach, test } from 'node:test';
 const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sleevesnap-scan-test-'));
 process.env.CACHE_DB_PATH = path.join(scratchDir, 'cache.db');
 
-const { initDb, db } = await import('../db.js');
+const { initDb, db, getUserVisionCallCount } = await import('../db.js');
 const { computeHash } = await import('../imageHash.js');
 const { createAuthMiddleware } = await import('../auth.js');
+const { refreshLiveConfig, resetLiveConfig } = await import('../liveConfig.js');
 const { scanRouter } = await import('./scan.js');
 
 initDb();
 
 // Two fixed identities so tests can exercise cross-user isolation of the
 // pHash matcher. The middleware itself is covered by auth.test.ts.
-const USERS: Record<string, { uid: string; email: string }> = {
+const USERS: Record<string, { uid: string; email: string; emailVerified?: boolean }> = {
   'token-a': { uid: 'user-a', email: 'a@example.com' },
   'token-b': { uid: 'user-b', email: 'b@example.com' },
+  'token-admin': { uid: 'user-admin', email: 'owner@example.com', emailVerified: true },
+  'token-impostor': { uid: 'user-impostor', email: 'owner@example.com', emailVerified: false },
 };
 
 const originalFetch = globalThis.fetch;
@@ -164,7 +167,7 @@ async function postScan(
         res.setEncoding('utf8');
         res.on('data', (chunk) => (data += chunk));
         res.on('end', () => {
-          resolve({ statusCode: res.statusCode ?? 0, json: data ? JSON.parse(data) : undefined });
+          resolve({ statusCode: res.statusCode ?? 0, json: parseJson(data) });
         });
       },
     );
@@ -177,7 +180,7 @@ async function postScan(
 async function requestJson(
   port: number,
   path: string,
-  method: 'GET',
+  method: 'GET' | 'POST',
   token = 'token-a',
 ): Promise<{ statusCode: number; json: any }> {
   return await new Promise((resolve, reject) => {
@@ -188,13 +191,22 @@ async function requestJson(
         res.setEncoding('utf8');
         res.on('data', (chunk) => (data += chunk));
         res.on('end', () => {
-          resolve({ statusCode: res.statusCode ?? 0, json: data ? JSON.parse(data) : undefined });
+          resolve({ statusCode: res.statusCode ?? 0, json: parseJson(data) });
         });
       },
     );
     req.on('error', reject);
     req.end();
   });
+}
+
+/** Undefined for a non-JSON body (e.g. Express's 404 page), so a missing route fails an assertion instead of hanging. */
+function parseJson(data: string): any {
+  try {
+    return JSON.parse(data);
+  } catch {
+    return undefined;
+  }
 }
 
 function todayKey(): string {
@@ -206,7 +218,7 @@ afterEach(() => {
   delete process.env.GEMINI_API_KEY;
   delete process.env.OPENAI_API_KEY;
   delete process.env.VISION_DAILY_LIMIT;
-  delete process.env.VISION_ADMIN_KEY;
+  resetLiveConfig();
   db.exec('DELETE FROM collection');
   db.exec('DELETE FROM user_vision_call_tracker');
 });
@@ -269,57 +281,9 @@ test('POST /api/scan skips the vision call when the daily cap is already exceede
   try {
     const res = await postScan(port, TINY_JPEG_BASE64);
 
-    assert.deepEqual(res.json, { matched: false });
+    assert.deepEqual(res.json, { matched: false, limitReached: true });
     assert.equal(visionCalled, false);
-  } finally {
-    await closeServer(server);
-  }
-});
-
-test('POST /api/scan bypasses the daily cap when X-Vision-Admin-Key matches VISION_ADMIN_KEY', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
-  process.env.VISION_DAILY_LIMIT = '2';
-  process.env.VISION_ADMIN_KEY = 'test-secret';
-  db.prepare(
-    'INSERT INTO user_vision_call_tracker (date, user_id, call_count) VALUES (?, ?, ?)',
-  ).run(todayKey(), 'user-a', 2);
-  globalThis.fetch = successfulVisionMock();
-
-  const { server, port } = await startTestServer();
-  try {
-    const res = await postScan(port, TINY_JPEG_BASE64, { 'X-Vision-Admin-Key': 'test-secret' });
-
-    assert.equal(res.json.matched, false);
-    assert.equal(res.json.vision?.guesses?.length > 0, true);
-    assert.equal(res.json.vision?.guesses[0]?.validated, true);
-  } finally {
-    await closeServer(server);
-  }
-});
-
-test('POST /api/scan still enforces the cap when X-Vision-Admin-Key does not match', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
-  process.env.VISION_DAILY_LIMIT = '2';
-  process.env.VISION_ADMIN_KEY = 'test-secret';
-  db.prepare(
-    'INSERT INTO user_vision_call_tracker (date, user_id, call_count) VALUES (?, ?, ?)',
-  ).run(todayKey(), 'user-a', 2);
-
-  let visionCalled = false;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com') || url.includes('api.openai.com')) {
-      visionCalled = true;
-    }
-    return jsonResponse({ error: 'should not be called' }, 500);
-  }) as typeof fetch;
-
-  const { server, port } = await startTestServer();
-  try {
-    const res = await postScan(port, TINY_JPEG_BASE64, { 'X-Vision-Admin-Key': 'wrong-value' });
-
-    assert.deepEqual(res.json, { matched: false });
-    assert.equal(visionCalled, false);
+    assert.equal(getUserVisionCallCount(todayKey(), 'user-a'), 2, 'a blocked scan must not add to the count');
   } finally {
     await closeServer(server);
   }
@@ -522,7 +486,7 @@ test('GET /api/scan/quota reports the default limit and 0 used when no scans hav
   try {
     const res = await requestJson(port, '/api/scan/quota', 'GET');
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(res.json, { used: 0, limit: 5, remaining: 5 });
+    assert.deepEqual(res.json, { used: 0, limit: 5, remaining: 5, canReset: false });
   } finally {
     await closeServer(server);
   }
@@ -539,22 +503,19 @@ test('GET /api/scan/quota respects VISION_DAILY_LIMIT and reflects prior vision-
 
     const res = await requestJson(port, '/api/scan/quota', 'GET');
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(res.json, { used: 1, limit: 2, remaining: 1 });
+    assert.deepEqual(res.json, { used: 1, limit: 2, remaining: 1, canReset: false });
   } finally {
     await closeServer(server);
   }
 });
 
 test('GET /api/scan/quota never reports negative remaining once usage exceeds the limit', async () => {
+  // Reachable when a limit is lowered after the scans were made.
   process.env.VISION_DAILY_LIMIT = '1';
-  process.env.GEMINI_API_KEY = 'test-key';
-  globalThis.fetch = successfulVisionMock();
+  setUsed('user-a', 2);
 
   const { server, port } = await startTestServer();
   try {
-    await postScan(port, TINY_JPEG_BASE64);
-    await postScan(port, TINY_JPEG_BASE64);
-
     const res = await requestJson(port, '/api/scan/quota', 'GET');
     assert.equal(res.json.used, 2);
     assert.equal(res.json.remaining, 0);
@@ -629,6 +590,91 @@ test('POST /api/scan degrades a guess to unvalidated when its validation search 
     assert.equal(res.json.vision?.guesses.length, 3);
     assert.equal(res.json.vision?.guesses[0]?.validated, false);
     assert.equal(res.json.vision?.guesses[1]?.validated, true);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+const setUsed = (uid: string, count: number) =>
+  db.prepare('INSERT INTO user_vision_call_tracker (date, user_id, call_count) VALUES (?, ?, ?)').run(todayKey(), uid, count);
+
+const makeOwnerAdmin = () =>
+  refreshLiveConfig({
+    load: async () => ({ scan_limits: JSON.stringify({ default: 2, adminLimit: 50, admins: ['owner@example.com'] }) }),
+  });
+
+test('POST /api/scan refunds the scan when no AI provider answers', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENAI_API_KEY = 'test-key';
+  globalThis.fetch = (async () => jsonResponse({ error: 'boom' }, 500)) as typeof fetch;
+
+  const { server, port } = await startTestServer();
+  try {
+    await postScan(port, TINY_JPEG_BASE64);
+    assert.equal(getUserVisionCallCount(todayKey(), 'user-a'), 0);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('POST /api/scan counts a scan the AI answered', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  globalThis.fetch = successfulVisionMock();
+
+  const { server, port } = await startTestServer();
+  try {
+    await postScan(port, TINY_JPEG_BASE64);
+    assert.equal(getUserVisionCallCount(todayKey(), 'user-a'), 1);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('GET /api/scan/quota uses the live per-user limit and says who can reset', async () => {
+  await makeOwnerAdmin();
+  setUsed('user-admin', 3);
+  setUsed('user-a', 9);
+
+  const { server, port } = await startTestServer();
+  try {
+    assert.deepEqual((await requestJson(port, '/api/scan/quota', 'GET', 'token-admin')).json, {
+      used: 3, limit: 50, remaining: 47, canReset: true,
+    });
+    assert.deepEqual((await requestJson(port, '/api/scan/quota', 'GET')).json, {
+      used: 9, limit: 2, remaining: 0, canReset: false,
+    });
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('POST /api/scan/quota/reset clears only the calling admin\'s usage for today', async () => {
+  await makeOwnerAdmin();
+  setUsed('user-admin', 50);
+  setUsed('user-a', 2);
+
+  const { server, port } = await startTestServer();
+  try {
+    const res = await requestJson(port, '/api/scan/quota/reset', 'POST', 'token-admin');
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.json, { used: 0, limit: 50, remaining: 50, canReset: true });
+    assert.equal(getUserVisionCallCount(todayKey(), 'user-a'), 2);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('POST /api/scan/quota/reset refuses non-admins and unverified admin emails', async () => {
+  await makeOwnerAdmin();
+  setUsed('user-a', 2);
+  setUsed('user-impostor', 2);
+
+  const { server, port } = await startTestServer();
+  try {
+    assert.equal((await requestJson(port, '/api/scan/quota/reset', 'POST')).statusCode, 403);
+    assert.equal((await requestJson(port, '/api/scan/quota/reset', 'POST', 'token-impostor')).statusCode, 403);
+    assert.equal(getUserVisionCallCount(todayKey(), 'user-a'), 2);
+    assert.equal(getUserVisionCallCount(todayKey(), 'user-impostor'), 2);
   } finally {
     await closeServer(server);
   }

@@ -57,6 +57,21 @@ npm run dev:emulators   # Auth emulator on :9099, Emulator UI on :4000 (its own 
 
 Then set `VITE_USE_FIREBASE_EMULATOR=true` and `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099` in `.env` and restart `dev`/`dev:server`. Google and GitHub sign-in both fall back to a local fake account picker in emulator mode — no real OAuth credentials needed. User data persists across restarts in `.firebase-emulator-data/` (gitignored); delete that directory to start fresh.
 
+### Live config (optional)
+
+Scan limits, admins, the Gemini model and feature rollouts can be changed in the Firebase console and take effect within about a minute, with no redeploy.
+
+1. Create a service account with only the **Firebase Remote Config Viewer** role, download its JSON key, and set `FIREBASE_SERVICE_ACCOUNT_B64` to the base64 of that file.
+2. In Remote Config, switch to the **Server** template (it's separate from the client one) and add any of these string or JSON parameters:
+
+| Parameter | Example | If missing |
+|---|---|---|
+| `scan_limits` | `{"default": 5, "adminLimit": 500, "admins": ["you@example.com"], "people": {"tester@example.com": 100}}` | `VISION_DAILY_LIMIT`, no admins |
+| `gemini_model` | `gemini-2.5-flash` | `gemini-2.5-flash` |
+| `live_lookup` | `off`, `admins` or `everyone` | `off` |
+
+Admin and per-person rules only apply to accounts with a verified email. An invalid value is ignored and the last good one stays in use.
+
 ### Production Build
 
 ```bash

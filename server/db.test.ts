@@ -9,7 +9,7 @@ import { test } from 'node:test';
 const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sleevesnap-db-test-'));
 process.env.CACHE_DB_PATH = path.join(scratchDir, 'cache.db');
 
-const { initDb, incrementUserVisionCallCount, getUserVisionCallCount } = await import('./db.js');
+const { initDb, incrementUserVisionCallCount, getUserVisionCallCount, refundUserVisionCall, resetUserVisionCalls } = await import('./db.js');
 
 initDb();
 
@@ -60,4 +60,26 @@ test('getUserVisionCallCount does not mix counts between users', () => {
 
   assert.equal(getUserVisionCallCount(date, 'user-a'), 2);
   assert.equal(getUserVisionCallCount(date, 'user-b'), 1);
+});
+
+test('a refund after a reset never takes the count below zero', () => {
+  const date = '2026-03-01';
+  incrementUserVisionCallCount(date, 'user-a');
+  resetUserVisionCalls(date, 'user-a');
+  refundUserVisionCall(date, 'user-a');
+  assert.equal(getUserVisionCallCount(date, 'user-a'), 0);
+  assert.equal(incrementUserVisionCallCount(date, 'user-a'), 1);
+});
+
+test('refunds and resets touch only that user and date', () => {
+  incrementUserVisionCallCount('2026-03-02', 'user-a');
+  incrementUserVisionCallCount('2026-03-02', 'user-a');
+  incrementUserVisionCallCount('2026-03-02', 'user-b');
+  incrementUserVisionCallCount('2026-03-03', 'user-a');
+  refundUserVisionCall('2026-03-02', 'user-a');
+  assert.equal(getUserVisionCallCount('2026-03-02', 'user-a'), 1);
+  resetUserVisionCalls('2026-03-02', 'user-a');
+  assert.equal(getUserVisionCallCount('2026-03-02', 'user-a'), 0);
+  assert.equal(getUserVisionCallCount('2026-03-02', 'user-b'), 1);
+  assert.equal(getUserVisionCallCount('2026-03-03', 'user-a'), 1);
 });
