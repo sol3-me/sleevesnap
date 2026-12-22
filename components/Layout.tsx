@@ -2,8 +2,11 @@ import { Link, Outlet, useLocation } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
+import { CaptureUploadProvider } from '../contexts/CaptureUploadContext';
 import { ScanProvider } from '../contexts/ScanContext';
+import { useCapturesQuery } from '../hooks/useCaptures';
 import { useSettingsQuery } from '../hooks/useSettings';
+import { reviewCount } from '../lib/captureTray';
 import { getProviderLabel } from '../lib/authProviderLabel';
 import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detectRegionFromLocale';
 import { getRegionLabel } from '../lib/regionLabel';
@@ -117,6 +120,23 @@ function MobileSignOutButton() {
   );
 }
 
+/** Links to photos waiting to be reviewed. Shows nothing when there are none. */
+function ReviewBadge({ className }: { className: string }) {
+  const { data: tray } = useCapturesQuery();
+  const count = reviewCount(tray?.items ?? []);
+  if (count === 0) return null;
+
+  return (
+    <Link
+      to="/review"
+      aria-label={`Review ${count} ${count === 1 ? 'photo' : 'photos'}`}
+      className={`flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-1.5 text-xs font-bold text-vinyl-950 ${className}`}
+    >
+      {count > 99 ? '99+' : count}
+    </Link>
+  );
+}
+
 interface LatestRelease {
   tag_name?: string;
   html_url?: string;
@@ -178,6 +198,7 @@ export function RootLayout() {
   const isScanRoute = location.pathname === '/scan';
 
   return (
+    <CaptureUploadProvider>
     <ScanProvider>
       <div className="flex h-dvh bg-vinyl-950 text-white overflow-hidden">
         {/* Sidebar (Desktop) */}
@@ -192,9 +213,12 @@ export function RootLayout() {
             <Link to="/discover" className={navLinkClassName} activeProps={{ className: navLinkActiveClassName }}>
               <Icons.Search /> Discover
             </Link>
-            <Link to="/scan" className={navLinkClassName} activeProps={{ className: navLinkActiveClassName }}>
-              <Icons.Camera /> Scan
-            </Link>
+            <div className="relative">
+              <Link to="/scan" className={navLinkClassName} activeProps={{ className: navLinkActiveClassName }}>
+                <Icons.Camera /> Scan
+              </Link>
+              <ReviewBadge className="absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
           </nav>
           <AccountSection />
           <div className={creditClassName}>
@@ -260,11 +284,14 @@ export function RootLayout() {
                   <Icons.Home />
                   <span>Collection</span>
                 </Link>
-                <Link to="/scan" aria-label="Scan a record" className="flex flex-col items-center -mt-6 pb-1">
-                  <span className="flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 text-white shadow-lg shadow-vinyl-accent/30 ring-4 ring-vinyl-950 active:scale-95 transition-transform">
-                    <Icons.Camera />
-                  </span>
-                </Link>
+                <div className="relative -mt-6">
+                  <Link to="/scan" aria-label="Scan a record" className="flex flex-col items-center pb-1">
+                    <span className="flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 text-white shadow-lg shadow-vinyl-accent/30 ring-4 ring-vinyl-950 active:scale-95 transition-transform">
+                      <Icons.Camera />
+                    </span>
+                  </Link>
+                  <ReviewBadge className="absolute -right-2 -top-1 h-7 min-w-7 ring-4 ring-vinyl-950" />
+                </div>
                 <Link to="/discover" className={mobileNavLinkClassName} activeProps={{ className: mobileNavLinkActiveClassName }}>
                   <Icons.Search />
                   <span>Discover</span>
@@ -276,5 +303,6 @@ export function RootLayout() {
         <Toaster theme="dark" position="top-center" richColors />
       </div>
     </ScanProvider>
+    </CaptureUploadProvider>
   );
 }
