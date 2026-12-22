@@ -5,6 +5,7 @@ import { ArtistDetailView } from './views/ArtistDetailView';
 import { CollectionView } from './views/CollectionView';
 import { DiscoverView } from './views/DiscoverView';
 import { LabelDetailView } from './views/LabelDetailView';
+import { ReviewView } from './views/ReviewView';
 import { ScanView } from './views/ScanView';
 import { SettingsView } from './views/SettingsView';
 
@@ -66,6 +67,15 @@ const scanRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/scan',
   component: ScanView,
+  validateSearch: (search: Record<string, unknown>): { mode?: 'many' } => ({
+    mode: search.mode === 'many' ? 'many' : undefined,
+  }),
+});
+
+const reviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/review',
+  component: ReviewView,
 });
 
 const artistDetailRoute = createRoute({
@@ -98,6 +108,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   discoverRoute,
   scanRoute,
+  reviewRoute,
   artistDetailRoute,
   labelDetailRoute,
   settingsRoute,

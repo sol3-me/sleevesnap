@@ -201,3 +201,41 @@ export interface ScanUploadPayload {
   /** Cover art URL from a search result (optional) */
   coverUrl?: string;
 }
+
+export type CaptureStatus =
+  | 'queued'
+  | 'waiting_for_scans'
+  | 'identified'
+  | 'ready'
+  | 'needs_choice'
+  | 'possibly_owned'
+  | 'unrecognised'
+  | 'failed';
+
+/** One photo from "Add many", saved on the server until it's added or discarded. */
+export interface CaptureItem {
+  id: string;
+  photoUrl: string;
+  createdAt: number;
+  status: CaptureStatus;
+  guesses: ScanVisionSuggestion[];
+  matchedGroups: SearchResultGroup[];
+  chosenGroup: SearchResultGroup | null;
+  /** The collection record this photo resembles. */
+  possibleOwnedId: string | null;
+  error: string | null;
+}
+
+/** Response from GET /api/captures */
+export interface CaptureTray {
+  items: CaptureItem[];
+  /** True while photos are still being identified. */
+  isRunning: boolean;
+}
+
+/** Response from POST /api/captures/add, as lists of item ids. */
+export interface AddCapturesResult {
+  added: string[];
+  alreadyOwned: string[];
+  skipped: string[];
+}
