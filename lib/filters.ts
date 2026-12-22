@@ -187,6 +187,13 @@ export function groupReleasesByFormatAndYear<
   });
 }
 
+/** The edition a one-tap choice uses: the first one the list shows. */
+export function firstShownRelease<
+  T extends { format?: string; year?: string; country?: string; releaseDate?: string },
+>(_releases: T[], _preferences?: RepresentativePreferences): T | undefined {
+  return undefined;
+}
+
 // Sparse: only buckets the user has explicitly toggled are stored. Anything
 // absent (including a bucket never seen before) defaults to checked/visible
 // — the goal is to extract as much signal from MusicBrainz as possible

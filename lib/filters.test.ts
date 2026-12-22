@@ -11,6 +11,7 @@ import {
   sortFormatBuckets,
   sortTypeBuckets,
   typeBucketForGroup,
+  firstShownRelease,
 } from './filters.js';
 import { SearchResultGroup } from '../types.js';
 
@@ -353,4 +354,14 @@ test('loadStoredFilterState returns {} for missing keys or invalid JSON', () => 
   } finally {
     delete (globalThis as { window?: unknown }).window;
   }
+});
+
+test('a one-tap choice uses the first edition the list shows, which is vinyl when there is any', () => {
+  const cd = { id: 'cd', format: 'CD', year: '1997', country: 'GB' };
+  const lpJapan = { id: 'lp-jp', format: '12" Vinyl', year: '1997', country: 'JP', releaseDate: '1997-05-21' };
+  const lpBritain = { id: 'lp-gb', format: '12" Vinyl', year: '1997', country: 'GB', releaseDate: '1997-06-16' };
+  assert.equal(firstShownRelease([cd, lpJapan, lpBritain])?.id, 'lp-jp');
+  assert.equal(firstShownRelease([cd, lpJapan, lpBritain], { preferredRegion: 'GB' })?.id, 'lp-gb');
+  assert.equal(firstShownRelease([cd])?.id, 'cd');
+  assert.equal(firstShownRelease([]), undefined);
 });

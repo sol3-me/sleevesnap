@@ -1,4 +1,5 @@
 import express from 'express';
+import { Jimp } from 'jimp';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,7 +13,7 @@ const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sleevesnap-collection-
 process.env.CACHE_DB_PATH = path.join(scratchDir, 'cache.db');
 process.env.STORAGE_LOCAL_PATH = path.join(scratchDir, 'covers');
 
-const { initDb } = await import('../db.js');
+const { db, initDb } = await import('../db.js');
 const { createAuthMiddleware } = await import('../auth.js');
 const { collectionRouter } = await import('./collection.js');
 
@@ -65,7 +66,7 @@ async function closeServer(server: http.Server): Promise<void> {
 async function requestJson(
   port: number,
   path: string,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   token: string | undefined,
   body?: unknown,
 ): Promise<{ statusCode: number; json: any }> {
@@ -584,4 +585,148 @@ test('PATCH /api/collection/:id/cover rejects data that is not a decodable image
   } finally {
     await closeServer(server);
   }
+});
+
+// ── Saving an album with the editions the user ticked ──────────────────────
+
+const GROUP = 'group-ok-computer';
+const edition = (id: string, fields: Record<string, unknown> = {}) => ({
+  artist: 'Radiohead',
+  title: 'OK Computer',
+  musicBrainzId: id,
+  releaseGroupId: GROUP,
+  releaseGroupTitle: 'OK Computer',
+  format: '12" Vinyl',
+  ...fields,
+});
+const photo = async () => (await new Jimp({ width: 90, height: 90, color: 0x336699ff }).getBuffer('image/jpeg')).toString('base64');
+
+async function withCollection(
+  run: (api: {
+    save: (editions: unknown, extra?: Record<string, unknown>, token?: string) => ReturnType<typeof requestJson>;
+    list: (token?: string) => Promise<any[]>;
+    port: number;
+  }) => Promise<void>,
+): Promise<void> {
+  db.exec('DELETE FROM collection');
+  const { server, port } = await startTestServer();
+  try {
+    await run({
+      port,
+      save: (editions, extra = {}, token = 'token-a') =>
+        requestJson(port, `/api/collection/albums/${GROUP}`, 'PUT', token, {
+          artist: 'Radiohead',
+          title: 'OK Computer',
+          editions,
+          ...extra,
+        }),
+      list: async (token = 'token-a') => (await requestJson(port, '/api/collection', 'GET', token)).json,
+    });
+  } finally {
+    await closeServer(server);
+  }
+}
+
+const insertRow = (fields: Record<string, unknown>) => {
+  const row = { user_id: 'user-a', artist: 'Radiohead', title: 'OK Computer', date_added: 100, cover_source: 'musicbrainz', ...fields };
+  const names = Object.keys(row);
+  db.prepare(`INSERT INTO collection (${names.join(', ')}) VALUES (${names.map((n) => `@${n}`).join(', ')})`).run(row);
+};
+const mbids = (records: any[]) => records.map((r) => r.musicBrainzId).sort();
+
+test('saving an album adds every ticked edition and drops the unticked ones', async () => {
+  await withCollection(async ({ save, list }) => {
+    assert.equal((await save([edition('lp'), edition('reissue')])).statusCode, 200);
+    assert.deepEqual(mbids(await list()), ['lp', 'reissue']);
+    const kept = (await list()).find((r) => r.musicBrainzId === 'lp');
+
+    assert.equal((await save([edition('lp'), edition('cd')])).statusCode, 200);
+    assert.deepEqual(mbids(await list()), ['cd', 'lp']);
+    assert.equal((await list()).find((r) => r.musicBrainzId === 'lp').id, kept.id);
+  });
+});
+
+test('choosing the edition of an album added from a photo keeps its photo and date', async () => {
+  await withCollection(async ({ save, list }) => {
+    insertRow({ id: 'from-tray', release_group_id: GROUP, thumbnail_url: '/covers/captures/1.jpg', phash: 'abc', date_added: 5 });
+    assert.equal((await save([edition('lp')])).statusCode, 200);
+    const records = await list();
+    assert.equal(records.length, 1);
+    assert.deepEqual(
+      [records[0].id, records[0].musicBrainzId, records[0].format, records[0].thumbnailUrl, records[0].dateAdded],
+      ['from-tray', 'lp', '12" Vinyl', '/covers/captures/1.jpg', 5],
+    );
+    assert.equal((db.prepare('SELECT phash FROM collection').get() as { phash: string }).phash, 'abc');
+  });
+});
+
+test("unticking the edition that has the user's photo and notes moves them to one that stays", async () => {
+  await withCollection(async ({ save, list }) => {
+    insertRow({ id: 'keep', release_group_id: GROUP, musicbrainz_id: 'lp', date_added: 50 });
+    insertRow({ id: 'drop', release_group_id: GROUP, musicbrainz_id: 'cd', date_added: 5, cover_source: 'user', cover_url: '/covers/mine.jpg', phash: 'abc', notes: 'signed' });
+    assert.equal((await save([edition('lp')])).statusCode, 200);
+    const records = await list();
+    assert.equal(records.length, 1);
+    assert.deepEqual(
+      [records[0].id, records[0].coverUrl, records[0].coverSource, records[0].notes, records[0].dateAdded],
+      ['keep', '/covers/mine.jpg', 'user', 'signed', 5],
+    );
+  });
+});
+
+test('the scanned photo becomes the cover of a new album, but never replaces one already there', async () => {
+  await withCollection(async ({ save, list }) => {
+    await save([edition('lp')], { photo: await photo() });
+    const [first] = await list();
+    assert.equal(first?.coverSource, 'user');
+    await save([edition('lp'), edition('cd')], { photo: await photo() });
+    const records = await list();
+    assert.equal(records.find((r) => r.musicBrainzId === 'lp').coverUrl, first.coverUrl);
+    assert.equal(records.find((r) => r.musicBrainzId === 'cd').coverSource, 'musicbrainz');
+  });
+});
+
+test('an older record with no album id is taken over, not duplicated', async () => {
+  await withCollection(async ({ save, list }) => {
+    insertRow({ id: 'old', title: 'ok computer' });
+    await save([edition('lp')]);
+    const records = await list();
+    assert.deepEqual(records.map((r) => [r.id, r.releaseGroupId, r.musicBrainzId]), [['old', GROUP, 'lp']]);
+  });
+});
+
+test("saving an album never touches other albums or anyone else's records", async () => {
+  await withCollection(async ({ save, list }) => {
+    insertRow({ id: 'other-album', title: 'Kid A', release_group_id: 'group-kid-a', musicbrainz_id: 'kid' });
+    insertRow({ id: 'other-user', user_id: 'user-b', release_group_id: GROUP, musicbrainz_id: 'cd' });
+    await save([edition('lp')]);
+    assert.deepEqual(mbids(await list()), ['kid', 'lp']);
+    assert.deepEqual(mbids(await list('token-b')), ['cd']);
+  });
+});
+
+test('saving nothing, or something that is not an edition, is refused and changes nothing', async () => {
+  await withCollection(async ({ save, list }) => {
+    insertRow({ id: 'mine', release_group_id: GROUP, musicbrainz_id: 'lp' });
+    for (const editions of [[], undefined, 'lp', [null], [{ title: 'No id', artist: 'x' }]]) {
+      assert.equal((await save(editions)).statusCode, 400);
+    }
+    assert.deepEqual(mbids(await list()), ['lp']);
+    assert.equal((await save([edition('lp')], {}, 'nobody')).statusCode, 401);
+  });
+});
+
+test('a reissue still knows the year the album first came out', async () => {
+  await withCollection(async ({ save, list, port }) => {
+    db.prepare(
+      `INSERT OR REPLACE INTO release_group_cache (release_group_id, available_formats, raw_releases, fetched_at)
+       VALUES (?, '[]', ?, 0)`,
+    ).run(GROUP, JSON.stringify([{ id: 'reissue', date: '2017-06-23' }, { id: 'lp', date: '1997-05-21' }, { id: 'x' }, { id: 'y', date: '' }]));
+    await save([edition('reissue', { year: '2017' })]);
+    assert.deepEqual((await list()).map((r) => [r.year, r.albumYear]), [['2017', '1997']]);
+
+    await requestJson(port, '/api/collection', 'DELETE', 'token-a');
+    await requestJson(port, '/api/collection', 'POST', 'token-a', { id: 'quick', ...edition('reissue', { year: '2017' }) });
+    assert.deepEqual((await list()).map((r) => r.albumYear), ['1997']);
+  });
 });

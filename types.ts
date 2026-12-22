@@ -3,6 +3,8 @@ export interface VinylRecord {
   artist: string;
   title: string;
   year?: string;
+  /** When the album first came out. `year` is this edition's. */
+  albumYear?: string;
   releaseDate?: string;
   genre?: string;
   format?: string;
