@@ -133,7 +133,7 @@ export function CollectionView() {
         </div>
       ) : (
         <>
-          <div className="mb-5 flex flex-wrap gap-2">
+          <div className="mb-5 flex gap-2">
             <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={setSort} />
             <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={setGrouping} />
           </div>
@@ -184,12 +184,12 @@ function ChoiceMenu<Choice extends string>({
   onChange: (choice: Choice) => void;
 }) {
   return (
-    <label className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1.5 pl-3.5 pr-2 text-xs font-medium text-gray-500">
+    <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1.5 pl-3.5 pr-2 md:flex-none text-xs font-medium text-gray-500">
       {label}
       <select
         value={value}
         onChange={(event: { target: { value: string } }) => onChange(event.target.value as Choice)}
-        className="bg-transparent text-sm text-gray-200 focus:outline-none [&>option]:bg-vinyl-900"
+        className="min-w-0 flex-1 truncate bg-transparent text-sm text-gray-200 focus:outline-none [&>option]:bg-vinyl-900"
       >
         {(Object.entries(options) as Array<[Choice, string]>).map(([choice, name]) => (
           <option key={choice} value={choice}>
