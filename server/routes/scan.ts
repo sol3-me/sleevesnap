@@ -11,6 +11,7 @@ import { computeHash, hammingDistance } from '../imageHash.js';
 import { accessFor } from '../liveConfig.js';
 import { logEvent, logWarn, newRequestId } from '../logger.js';
 import { identifyVinyl, VisionScanResult } from '../services/visionProvider/index.js';
+import { visionDateKey } from '../visionQuota.js';
 import { searchGroupsByIntent } from './search.js';
 
 export const scanRouter = Router();
@@ -198,10 +199,8 @@ scanRouter.post('/', async (req, res) => {
 const VALIDATION_GROUP_LIMIT = 3;
 const DEFAULT_VALIDATION_GUESSES = 3;
 
-const todayKey = () => new Date().toISOString().slice(0, 10);
-
 function quotaFor(user: AuthenticatedUser) {
-  const used = getUserVisionCallCount(todayKey(), user.uid);
+  const used = getUserVisionCallCount(visionDateKey(), user.uid);
   const { limit, isAdmin } = accessFor(user);
   return { used, limit, remaining: Math.max(0, limit - used), canReset: isAdmin };
 }
@@ -230,7 +229,7 @@ scanRouter.post('/quota/reset', (req, res) => {
     res.status(403).json({ error: 'Only admins can reset AI scans' });
     return;
   }
-  resetUserVisionCalls(todayKey(), req.user.uid);
+  resetUserVisionCalls(visionDateKey(), req.user.uid);
   res.json(quotaFor(req.user));
 });
 
@@ -249,7 +248,7 @@ async function getVisionSuggestions(
   requestId: string,
 ): Promise<VisionSuggestionsResult> {
   const { uid } = user;
-  const dateKey = todayKey();
+  const dateKey = visionDateKey();
   const { limit } = accessFor(user);
   const used = getUserVisionCallCount(dateKey, uid);
 
