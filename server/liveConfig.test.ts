@@ -25,7 +25,7 @@ test('before anything loads, everyone gets the env limit and nobody is an admin'
 
 test('falls back to 5 scans and the built-in model when nothing is configured', () => {
   assert.equal(accessFor(user('a@example.com')).limit, 5);
-  assert.equal(getLiveConfig().geminiModel, 'gemini-2.5-flash');
+  assert.equal(getLiveConfig().geminiModel, 'gemini-3.5-flash-lite');
 });
 
 test('limits resolve per person, then admin, then default, ignoring email case', async () => {
@@ -74,7 +74,7 @@ test('a parameter removed from the dashboard returns to its default', async () =
   assert.equal(getLiveConfig().geminiModel, 'model-x');
   await load({});
   assert.equal(accessFor(user('owner@example.com')).isAdmin, false);
-  assert.equal(getLiveConfig().geminiModel, 'gemini-2.5-flash');
+  assert.equal(getLiveConfig().geminiModel, 'gemini-3.5-flash-lite');
 });
 
 test('live lookup rollout: off hides it from admins, admins shows only them, everyone shows all', async () => {
@@ -85,4 +85,14 @@ test('live lookup rollout: off hides it from admins, admins shows only them, eve
   assert.deepEqual([seenBy('owner@example.com'), seenBy('tester@example.com')], [true, false]);
   await load({ scan_limits: LIMITS, live_lookup: 'everyone' });
   assert.deepEqual([seenBy('owner@example.com'), seenBy('tester@example.com')], [true, true]);
+});
+
+test('the OpenRouter model can be changed live, and only to a plain vendor/model name', async () => {
+  assert.equal(getLiveConfig().openRouterModel, 'openai/gpt-6-luna');
+  await load({ openrouter_model: 'anthropic/claude-haiku-5.5' });
+  assert.equal(getLiveConfig().openRouterModel, 'anthropic/claude-haiku-5.5');
+  for (const bad of ['gpt-6-luna', 'a/b/c', 'a/b c', '']) {
+    await load({ openrouter_model: bad });
+    assert.equal(getLiveConfig().openRouterModel, 'anthropic/claude-haiku-5.5', `kept the last good model for "${bad}"`);
+  }
 });

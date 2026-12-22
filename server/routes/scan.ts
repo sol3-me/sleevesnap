@@ -10,7 +10,7 @@ import { computeHash } from '../imageHash.js';
 import { accessFor } from '../liveConfig.js';
 import { logEvent, logWarn, newRequestId } from '../logger.js';
 import { closestOwnedPhoto, PHOTO_MATCH_THRESHOLD } from '../photoMatch.js';
-import { identifyVinyl, VisionScanResult } from '../services/visionProvider/index.js';
+import { identifyVinyl, ProviderFailure, VisionScanResult } from '../services/visionProvider/index.js';
 import { visionDateKey } from '../visionQuota.js';
 import { searchGroupsByIntent } from './search.js';
 
@@ -58,6 +58,8 @@ interface VisionSuggestionsResult {
   notAlbumCover?: boolean;
   /** True when the user had no AI scans left today, so no provider was called. */
   limitReached?: boolean;
+  /** Set when no AI provider answered, so the photo was never checked. */
+  aiFailures?: ProviderFailure[];
 }
 
 function rowToRecord(row: CollectionRow) {
@@ -171,6 +173,13 @@ scanRouter.post('/', async (req, res) => {
     res.json({ matched: false, notAlbumCover: true });
   } else if (visionResult.limitReached) {
     res.json({ matched: false, limitReached: true });
+  } else if (visionResult.aiFailures) {
+    // Provider details help an admin fix it and mean nothing to anyone else.
+    res.json({
+      matched: false,
+      aiUnavailable: true,
+      ...(accessFor(user).isAdmin && { aiFailures: visionResult.aiFailures }),
+    });
   } else if (visionResult.vision) {
     res.json({ matched: false, vision: visionResult.vision });
   } else {
@@ -246,7 +255,10 @@ async function getVisionSuggestions(
   try {
     const visionStartedAt = Date.now();
     const identifyResult = await identifyVinyl(imageBuffer, requestId);
-    if (identifyResult.noProviderAnswered) refundUserVisionCall(dateKey, uid);
+    if (identifyResult.noProviderAnswered) {
+      refundUserVisionCall(dateKey, uid);
+      return { aiFailures: identifyResult.failures ?? [] };
+    }
     logEvent('scan', requestId, 'Vision guesses received', {
       isAlbumCover: identifyResult.isAlbumCover,
       guessCount: identifyResult.guesses.length,

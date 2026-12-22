@@ -252,6 +252,13 @@ export function ReviewView() {
         <Section title={`${failed.length} couldn't be checked`} hint="Something went wrong on our side. Your photos are safe.">
           {failed.map((item) => (
             <Row key={item.id} item={item}>
+              <p className="mb-2 text-xs text-gray-400">
+                {item.error === 'ai_unavailable'
+                  ? "The AI couldn't be reached. This didn't use up a scan."
+                  : item.error === 'lookup_failed'
+                    ? "MusicBrainz couldn't be reached. Trying again won't use another scan."
+                    : "This photo couldn't be processed."}
+              </p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={smallButton} disabled={isBusy(item)} onClick={() => change(item, { action: 'retry' })}>
                   Try again

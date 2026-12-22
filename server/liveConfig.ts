@@ -7,6 +7,7 @@ export type FeatureRollout = 'off' | 'admins' | 'everyone';
 export interface RawLiveConfig {
   scan_limits?: string;
   gemini_model?: string;
+  openrouter_model?: string;
   live_lookup?: string;
 }
 
@@ -25,6 +26,7 @@ interface ScanLimits {
 
 export interface LiveConfig extends ScanLimits {
   geminiModel: string;
+  openRouterModel: string;
   liveLookup: FeatureRollout;
 }
 
@@ -38,7 +40,8 @@ const SCOPE = 'live-config';
 const REFRESH_INTERVAL_MS = 60_000;
 const FALLBACK_DAILY_LIMIT = 5;
 const FALLBACK_ADMIN_LIMIT = 500;
-const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash';
+const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_OPENROUTER_MODEL = 'openai/gpt-6-luna';
 
 let lastGood: LiveConfig | null = null;
 
@@ -54,6 +57,7 @@ function fallbackConfig(): LiveConfig {
     admins: [],
     people: {},
     geminiModel: FALLBACK_GEMINI_MODEL,
+    openRouterModel: FALLBACK_OPENROUTER_MODEL,
     liveLookup: 'off',
   };
 }
@@ -93,6 +97,9 @@ const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 // The model name goes into a request URL, so only plain names are accepted.
 const parseModel = (raw: string) => (/^[a-z0-9][a-z0-9.-]*$/i.test(raw.trim()) ? raw.trim() : null);
+
+const parseOpenRouterModel = (raw: string) =>
+  /^[a-z0-9][a-z0-9.-]*\/[a-z0-9][a-z0-9.:-]*$/i.test(raw.trim()) ? raw.trim() : null;
 
 const parseRollout = (raw: string): FeatureRollout | null =>
   raw === 'off' || raw === 'admins' || raw === 'everyone' ? raw : null;
@@ -140,6 +147,12 @@ export async function refreshLiveConfig(source: LiveConfigSource): Promise<void>
   lastGood = {
     ...resolve('scan_limits', (value) => parseScanLimits(value, fallback), scanLimits(current), scanLimits(fallback)),
     geminiModel: resolve('gemini_model', parseModel, current.geminiModel, fallback.geminiModel),
+    openRouterModel: resolve(
+      'openrouter_model',
+      parseOpenRouterModel,
+      current.openRouterModel,
+      fallback.openRouterModel,
+    ),
     liveLookup: resolve('live_lookup', parseRollout, current.liveLookup, fallback.liveLookup),
   };
 }
