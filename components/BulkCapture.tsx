@@ -3,9 +3,12 @@ import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useCaptureUploads } from '../contexts/CaptureUploadContext';
 import { useCapturesQuery } from '../hooks/useCaptures';
+import { useTapToFocus } from '../hooks/useTapToFocus';
+import { openRearCamera } from '../lib/camera';
 import { reviewCount } from '../lib/captureTray';
 import { fileToUploadPhoto, toUploadPhoto } from '../lib/resizePhoto';
 import { Square, videoSquare, viewfinderSquare } from '../lib/viewfinder';
+import { FocusRing } from './FocusRing';
 import { Icons } from './Icons';
 import { ViewfinderFrame } from './ViewfinderFrame';
 
@@ -25,20 +28,13 @@ export function BulkCapture() {
   const [square, setSquare] = useState<Square | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isMounted = useRef(true);
+  const { ring, onPointerDown } = useTapToFocus(videoRef);
 
   const openCamera = async () => {
     setError(null);
     setIsOpening(true);
     try {
-      const opened = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'environment',
-          // Without a size, browsers may pick 640x480, too coarse to read a sleeve.
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-          advanced: [{ focusMode: 'continuous' }],
-        } as unknown as MediaTrackConstraints,
-      });
+      const opened = await openRearCamera(navigator.mediaDevices);
       if (isMounted.current) setStream(opened);
       else opened.getTracks().forEach((track) => track.stop());
     } catch {
@@ -98,7 +94,7 @@ export function BulkCapture() {
   return (
     <div className="flex flex-col h-full min-h-0 p-4 md:p-8 pt-0 md:pt-0 text-white">
       {stream ? (
-        <div ref={containerRef} className="flex-1 min-h-0 relative overflow-hidden rounded-3xl bg-vinyl-900 border border-white/10">
+        <div ref={containerRef} onPointerDown={onPointerDown} className="flex-1 min-h-0 relative overflow-hidden rounded-3xl bg-vinyl-900 border border-white/10">
           <video
             ref={videoRef}
             autoPlay
@@ -108,6 +104,7 @@ export function BulkCapture() {
             className="absolute inset-0 w-full h-full object-cover"
           />
           {square && <ViewfinderFrame square={square} isCapturing={isFlashing} />}
+          <FocusRing at={ring} />
           <div
             className={`absolute inset-0 bg-white pointer-events-none transition-opacity ${isFlashing ? 'opacity-80 duration-75' : 'opacity-0 duration-150'}`}
           />
