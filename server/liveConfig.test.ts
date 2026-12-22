@@ -25,7 +25,7 @@ test('before anything loads, everyone gets the env limit and nobody is an admin'
 
 test('falls back to 5 scans and the built-in model when nothing is configured', () => {
   assert.equal(accessFor(user('a@example.com')).limit, 5);
-  assert.equal(getLiveConfig().geminiModel, 'gemini-2.5-flash');
+  assert.equal(getLiveConfig().geminiModel, 'gemini-3.5-flash-lite');
 });
 
 test('limits resolve per person, then admin, then default, ignoring email case', async () => {
@@ -74,7 +74,7 @@ test('a parameter removed from the dashboard returns to its default', async () =
   assert.equal(getLiveConfig().geminiModel, 'model-x');
   await load({});
   assert.equal(accessFor(user('owner@example.com')).isAdmin, false);
-  assert.equal(getLiveConfig().geminiModel, 'gemini-2.5-flash');
+  assert.equal(getLiveConfig().geminiModel, 'gemini-3.5-flash-lite');
 });
 
 test('live lookup rollout: off hides it from admins, admins shows only them, everyone shows all', async () => {

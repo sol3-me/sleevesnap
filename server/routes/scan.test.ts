@@ -617,6 +617,25 @@ test('POST /api/scan refunds the scan when no AI provider answers', async () => 
   }
 });
 
+test('POST /api/scan says when the AI is unreachable, and tells only admins why', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENAI_API_KEY = 'test-key';
+  globalThis.fetch = (async () => jsonResponse({ error: { status: 'NOT_FOUND' } }, 404)) as typeof fetch;
+  await makeOwnerAdmin();
+
+  const { server, port } = await startTestServer();
+  try {
+    const ordinary = await postScan(port, TINY_JPEG_BASE64);
+    assert.deepEqual(ordinary.json, { matched: false, aiUnavailable: true });
+
+    const admin = await postScan(port, TINY_JPEG_BASE64, {}, 'token-admin');
+    assert.equal(admin.json.aiUnavailable, true);
+    assert.deepEqual(admin.json.aiFailures.map((f: { reason: string }) => f.reason), ['HTTP 404 NOT_FOUND', 'HTTP 404 NOT_FOUND']);
+  } finally {
+    await closeServer(server);
+  }
+});
+
 test('POST /api/scan counts a scan the AI answered', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
   globalThis.fetch = successfulVisionMock();

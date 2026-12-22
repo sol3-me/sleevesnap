@@ -10,6 +10,13 @@ export interface VisionScanResult {
   confidence: number;
 }
 
+/** Why a provider gave no answer. Safe to show an admin: never holds a key or a raw response. */
+export interface ProviderFailure {
+  provider: 'Gemini' | 'OpenAI';
+  model: string;
+  reason: string;
+}
+
 export interface VisionIdentifyResult {
   /** False when the AI determined the photo does not show a record sleeve at all. */
   isAlbumCover: boolean;
@@ -17,6 +24,8 @@ export interface VisionIdentifyResult {
   guesses: VisionScanResult[];
   /** True when no AI provider replied at all, so the scan shouldn't cost the user anything. */
   noProviderAnswered?: true;
+  /** Set alongside noProviderAnswered. */
+  failures?: ProviderFailure[];
 }
 
 const MAX_WIDTH = 1024;

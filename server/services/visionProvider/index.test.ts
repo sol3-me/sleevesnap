@@ -97,7 +97,33 @@ test('returns an ambiguous (isAlbumCover true, no guesses) result when both prov
 
   const result = await identifyVinyl(fixtureBuffer);
 
-  assert.deepEqual(result, { isAlbumCover: true, guesses: [], noProviderAnswered: true });
+  assert.equal(result.isAlbumCover, true);
+  assert.deepEqual(result.guesses, []);
+  assert.equal(result.noProviderAnswered, true);
+});
+
+test('says which provider failed and why, without repeating anything secret', async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) =>
+    urlOf(input).includes('googleapis')
+      ? jsonResponse({ error: { code: 404, status: 'NOT_FOUND', message: 'model gone' } }, 404)
+      : jsonResponse({ error: { code: 'invalid_api_key', message: 'Incorrect API key provided: sk-abc' } }, 401)) as typeof fetch;
+
+  const { failures } = await identifyVinyl(fixtureBuffer);
+
+  assert.deepEqual(failures, [
+    { provider: 'Gemini', model: 'gemini-3.5-flash-lite', reason: 'HTTP 404 NOT_FOUND' },
+    { provider: 'OpenAI', model: 'gpt-5.4-nano', reason: 'HTTP 401 invalid_api_key' },
+  ]);
+});
+
+test('tells a timeout and a network failure apart', async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (urlOf(input).includes('googleapis')) throw new DOMException('timed out', 'TimeoutError');
+    throw new TypeError('fetch failed');
+  }) as typeof fetch;
+
+  const { failures } = await identifyVinyl(fixtureBuffer);
+  assert.deepEqual(failures?.map((f) => f.reason), ['Timed out', 'Network error']);
 });
 
 test('logs the response status and body when a provider returns a non-2xx status', async () => {
@@ -145,7 +171,8 @@ test('returns an ambiguous result and makes no network calls when no API keys ar
 
   const result = await identifyVinyl(fixtureBuffer);
 
-  assert.deepEqual(result, { isAlbumCover: true, guesses: [], noProviderAnswered: true });
+  assert.equal(result.noProviderAnswered, true);
+  assert.deepEqual(result.failures?.map((f) => f.reason), ['No API key', 'No API key']);
   assert.equal(fetchCalled, false);
 });
 
