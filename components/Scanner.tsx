@@ -529,12 +529,8 @@ export const Scanner: React.FC<ScannerProps> = ({
   };
 
   const chooseAlbum = async (group: SearchResultGroup) => {
-    const release = firstShownRelease((await loadReleases(group.releaseGroupId)).releases, preferences);
-    if (!release?.musicBrainzId) {
-      setError(`Couldn't load the editions of "${group.title}". Please try again.`);
-      return;
-    }
-    setError(null);
+    const release = firstShownRelease(await loadReleases(group), preferences);
+    if (!release?.musicBrainzId) return;
     setSelection({ albumId: group.releaseGroupId, editionIds: [release.musicBrainzId] });
   };
 
@@ -650,14 +646,20 @@ export const Scanner: React.FC<ScannerProps> = ({
     }
   };
 
-  const loadReleases = async (groupId: string): Promise<SearchGroupReleases> => {
-    if (groupReleases[groupId]?.releases.length) return groupReleases[groupId];
+  /** Every album has at least one edition, so none means they couldn't be loaded. */
+  const loadReleases = async ({ releaseGroupId: groupId, title }: SearchResultGroup): Promise<SearchRelease[]> => {
+    if (groupReleases[groupId]) return groupReleases[groupId].releases;
 
     setLoadingGroupIds((prev) => ({ ...prev, [groupId]: true }));
     try {
       const details = await getReleaseGroupReleases(groupId);
-      setGroupReleases((prev) => ({ ...prev, [groupId]: details }));
-      return details;
+      if (details.releases.length === 0) {
+        setError(`MusicBrainz is busy, so the editions of "${title}" didn't load. Please try again.`);
+      } else {
+        setError(null);
+        setGroupReleases((prev) => ({ ...prev, [groupId]: details }));
+      }
+      return details.releases;
     } finally {
       setLoadingGroupIds((prev) => {
         const next = { ...prev };
@@ -667,10 +669,13 @@ export const Scanner: React.FC<ScannerProps> = ({
     }
   };
 
-  const toggleGroupExpanded = async ({ releaseGroupId }: SearchResultGroup) => {
+  const toggleGroupExpanded = async (group: SearchResultGroup) => {
+    const { releaseGroupId } = group;
     const willOpen = !expandedGroups[releaseGroupId];
     setExpandedGroups((prev) => ({ ...prev, [releaseGroupId]: willOpen }));
-    if (willOpen && !loadingGroupIds[releaseGroupId]) await loadReleases(releaseGroupId);
+    if (willOpen && !loadingGroupIds[releaseGroupId] && (await loadReleases(group)).length === 0) {
+      setExpandedGroups((prev) => ({ ...prev, [releaseGroupId]: false }));
+    }
   };
 
   const renderAlbumAction = (group: SearchResultGroup) => {
