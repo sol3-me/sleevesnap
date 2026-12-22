@@ -716,6 +716,23 @@ test('saving nothing, or something that is not an edition, is refused and change
   });
 });
 
+test('an album can be saved before its edition is known', async () => {
+  await withCollection(async ({ save, list }) => {
+    const res = await save([], { releaseDate: '1997-05-21', photo: await photo() });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json.records.length, 1);
+    const [album] = await list();
+    assert.deepEqual(
+      [album.title, album.year, album.releaseGroupId, album.musicBrainzId, album.coverSource],
+      ['OK Computer', '1997', GROUP, undefined, 'user'],
+    );
+
+    await save([edition('lp')]);
+    const records = await list();
+    assert.deepEqual(records.map((r) => [r.id, r.musicBrainzId, r.coverUrl]), [[album.id, 'lp', album.coverUrl]]);
+  });
+});
+
 test('a reissue still knows the year the album first came out', async () => {
   await withCollection(async ({ save, list, port }) => {
     db.prepare(

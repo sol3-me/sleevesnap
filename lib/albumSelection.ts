@@ -38,3 +38,16 @@ export function editionsToSave(selection: AlbumSelection, releases: VinylRecord[
     return releases.find(isEdition) ?? owned.find(isEdition) ?? [];
   });
 }
+
+export function isAlbumSelected(_selection: AlbumSelection | null, _albumId: string): boolean {
+  return false;
+}
+
+export async function selectAlbum(
+  _albumId: string,
+  _edition: Promise<string | undefined>,
+  _update: (change: (current: AlbumSelection | null) => AlbumSelection | null) => void,
+  _waitMs?: number,
+): Promise<void> {
+  await _edition.catch(() => undefined);
+}
