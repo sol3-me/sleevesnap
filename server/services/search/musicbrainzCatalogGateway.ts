@@ -7,11 +7,12 @@ const RELEASE_LIMIT_PER_GROUP = 100;
 const FLAT_SEARCH_LIMIT = 15;
 const ENTITY_SEARCH_DEFAULT_PAGE_SIZE = 10;
 const ENTITY_SEARCH_MAX_PAGE_SIZE = 25;
-const MAX_FETCH_ATTEMPTS = 3;
-// MusicBrainz's own retry-after guidance for a 503 is measured in whole
-// seconds, not milliseconds — a 300ms/600ms backoff (the old values here)
-// recovers nothing against their real ~1 req/sec-per-IP cap.
-const RETRY_BASE_DELAY_MS = 1000;
+// When MusicBrainz is overloaded it turns away most requests for seconds at a
+// time and asks clients to pause and retry, so giving up early fails often.
+const MAX_FETCH_ATTEMPTS = 6;
+const MAX_RETRY_AFTER_MS = 5000;
+// A big reissued classic has a couple of hundred editions; stop somewhere sensible.
+const MAX_RELEASES_PER_GROUP = 300;
 
 // MusicBrainz allows ~1 request/sec per IP (see their Rate Limiting docs).
 // This app had zero outbound concurrency control — a single search page
@@ -40,6 +41,11 @@ interface MusicBrainzArtistCredit {
 interface MusicBrainzSearchResponse {
     count?: number;
     offset?: number;
+    releases?: MusicBrainzRelease[];
+}
+
+interface MusicBrainzReleaseBrowseResponse {
+    'release-count'?: number;
     releases?: MusicBrainzRelease[];
 }
 
@@ -528,41 +534,35 @@ function sleep(ms: number): Promise<void> {
 // happening anywhere in the app. Internal retries (below) are already
 // delayed by their own backoff and don't re-enter the limiter — they're a
 // follow-up to a call that already took its turn, not new concurrent load.
-function fetchMusicBrainz(url: string, appName: string): Promise<Response> {
-    return musicBrainzRateLimiter.schedule(() => fetchMusicBrainzOnce(url, appName));
+/** How long the server asked us to wait, on top of the limiter's own spacing. */
+function retryAfterMs(res: Response): number {
+    const seconds = Number(res.headers.get('retry-after'));
+    return Number.isFinite(seconds) ? Math.min(Math.max(seconds * 1000, 0), MAX_RETRY_AFTER_MS) : 0;
 }
 
-async function fetchMusicBrainzOnce(url: string, appName: string): Promise<Response> {
-    let lastError: unknown;
-
-    for (let attempt = 1; attempt <= MAX_FETCH_ATTEMPTS; attempt++) {
+/** Every attempt takes its own turn in the rate limiter, so retries never push us over the limit. */
+async function fetchMusicBrainz(url: string, appName: string, maxAttempts = MAX_FETCH_ATTEMPTS): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+        const isLastAttempt = attempt === maxAttempts;
         try {
-            const res = await fetch(url, {
-                headers: {
-                    'User-Agent': `${appName}/1.0 (https://github.com/sol3uk/sleevesnap)`,
-                    Accept: 'application/json',
-                },
-                signal: AbortSignal.timeout(8000),
-            });
-
-            if (res.ok || !isRetryableStatus(res.status) || attempt === MAX_FETCH_ATTEMPTS) {
-                return res;
-            }
+            const res = await musicBrainzRateLimiter.schedule(() =>
+                fetch(url, {
+                    headers: {
+                        'User-Agent': `${appName}/1.0 (https://github.com/sol3uk/sleevesnap)`,
+                        Accept: 'application/json',
+                    },
+                    signal: AbortSignal.timeout(8000),
+                }),
+            );
+            if (res.ok || !isRetryableStatus(res.status) || isLastAttempt) return res;
 
             console.warn(`[search] MusicBrainz request retrying after status ${res.status} (attempt ${attempt}): ${url}`);
+            await sleep(retryAfterMs(res));
         } catch (err) {
-            if (!isRetryableFetchError(err) || attempt === MAX_FETCH_ATTEMPTS) {
-                throw err;
-            }
-
-            lastError = err;
+            if (!isRetryableFetchError(err) || isLastAttempt) throw err;
             console.warn(`[search] MusicBrainz request retrying after error (attempt ${attempt}): ${url} — ${String(err)}`);
         }
-
-        await sleep(RETRY_BASE_DELAY_MS * attempt);
     }
-
-    throw lastError ?? new Error(`MusicBrainz request failed after ${MAX_FETCH_ATTEMPTS} attempts: ${url}`);
 }
 
 async function fetchReleasesByText(
@@ -813,31 +813,40 @@ function toListItem(candidate: CandidateReleaseGroup): ReleaseGroupListItem {
     };
 }
 
+/**
+ * Lists an album's editions with a direct lookup, not a search: MusicBrainz
+ * turns searches away first when it's busy.
+ */
 async function fetchReleasesByGroupId(
     releaseGroupId: string,
     appName: string,
 ): Promise<MusicBrainzRelease[]> {
-    const url = new URL('https://musicbrainz.org/ws/2/release');
-    url.searchParams.set('query', `rgid:${releaseGroupId}`);
-    url.searchParams.set('fmt', 'json');
-    url.searchParams.set('inc', 'media');
-    url.searchParams.set('limit', String(RELEASE_LIMIT_PER_GROUP));
+    const releases: MusicBrainzRelease[] = [];
 
-    const res = await fetchMusicBrainz(url.toString(), appName);
+    while (releases.length < MAX_RELEASES_PER_GROUP) {
+        const url = new URL('https://musicbrainz.org/ws/2/release');
+        url.searchParams.set('release-group', releaseGroupId);
+        url.searchParams.set('fmt', 'json');
+        url.searchParams.set('inc', 'media artist-credits release-groups');
+        url.searchParams.set('limit', String(RELEASE_LIMIT_PER_GROUP));
+        url.searchParams.set('offset', String(releases.length));
 
-    // A failure here (e.g. MusicBrainz rate-limiting after retries are
-    // exhausted) must throw, not silently return []. This function's result
-    // gets cached — client-side for hours, and server-side once a real
-    // cache exists (see enrichCandidate for how the search-listing path
-    // degrades a single candidate instead of failing the whole batch).
-    // Swallowing a failure into an empty array makes a real 29-release
-    // album look permanently empty.
-    if (!res.ok) {
-        throw new Error(`MusicBrainz release lookup failed for release-group ${releaseGroupId}: ${res.status}`);
+        const res = await fetchMusicBrainz(url.toString(), appName);
+
+        // Must throw rather than return []: the result is cached, so a real
+        // 29-release album would look permanently empty.
+        if (!res.ok) {
+            throw new Error(`MusicBrainz release lookup failed for release-group ${releaseGroupId}: ${res.status}`);
+        }
+
+        const page = (await res.json()) as MusicBrainzReleaseBrowseResponse;
+        const found = page.releases ?? [];
+        releases.push(...found);
+        // Pages can be shorter than the limit, so only the total says when it's done.
+        if (found.length === 0 || releases.length >= (page['release-count'] ?? 0)) break;
     }
 
-    const data = (await res.json()) as MusicBrainzSearchResponse;
-    return data.releases ?? [];
+    return releases;
 }
 
 async function fetchReleaseGroupDiscogsMasterUrl(
@@ -849,7 +858,8 @@ async function fetchReleaseGroupDiscogsMasterUrl(
     url.searchParams.set('inc', 'url-rels');
 
     try {
-        const res = await fetchMusicBrainz(url.toString(), appName);
+        // Only a nicer Discogs link, so it isn't worth keeping the user waiting.
+        const res = await fetchMusicBrainz(url.toString(), appName, 2);
 
         if (!res.ok) {
             return undefined;
