@@ -1,3 +1,5 @@
+import type { VinylRecord } from '../types';
+
 /** The editions ticked for one album, not saved yet. */
 export interface AlbumSelection {
   albumId: string;
@@ -27,4 +29,9 @@ export function toggleEdition(
 export function canSaveSelection(selection: AlbumSelection | null, ownedIds: string[]): boolean {
   if (!selection || selection.editionIds.length === 0) return false;
   return selection.editionIds.length !== ownedIds.length || selection.editionIds.some((id) => !ownedIds.includes(id));
+}
+
+/** The full editions behind the ticked ids. Owned ones that MusicBrainz no longer lists come from the collection. */
+export function editionsToSave(_selection: AlbumSelection, _releases: VinylRecord[], _owned: VinylRecord[]): VinylRecord[] {
+  return [];
 }

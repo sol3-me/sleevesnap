@@ -1,7 +1,7 @@
 export type CardSize = 'S' | 'M' | 'L';
 
-/** How much a card shows: artwork only, artwork + title/artist, or everything. */
-export type CardDensity = 'cover' | 'compact' | 'full';
+/** How much a card shows. Every size says which album it is; only 'full' adds the year and format. */
+export type CardDensity = 'small' | 'compact' | 'full';
 
 export interface CollectionGrid {
   gridTemplateColumns: string;
@@ -14,7 +14,7 @@ const DESKTOP_CARD_WIDTH_PX: Record<CardSize, number> = { S: 180, M: 240, L: 360
 // one column), so there the size picks the number of records per row, and
 // cards shed detail as they get narrower.
 const MOBILE_GRID: Record<CardSize, { perRow: number; density: CardDensity }> = {
-  S: { perRow: 4, density: 'cover' },
+  S: { perRow: 4, density: 'small' },
   M: { perRow: 3, density: 'compact' },
   L: { perRow: 2, density: 'full' },
 };
