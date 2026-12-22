@@ -18,6 +18,7 @@ SleeveSnap is a field guide for records: stand in a shop, look at a sleeve, know
 
 - **Ben's:** albums, not pressings. MusicBrainz is the only source of truth; Discogs is an outbound link. The tray is saved on the server. Rapid-fire first; spines and floor photos feed the same tray later.
 - **Album = MusicBrainz release group.** The app already stores `release_group_id`.
+- **Live lookup comes after this.** It can only recognise albums that already have a fingerprint, and bulk capture is what creates them.
 - **Special editions:** later, and only where MusicBrainz lists them. Picking a specific release by hand in Discover keeps working.
 
 ## Approaches
@@ -96,7 +97,7 @@ All routes need sign-in and only touch the caller's rows.
 
 - Saves artist, title, year, cover and release group, with no pressing.
 - An album counts as owned if any record in the collection has the same release group. Adding it again reports "already owned".
-- The cover is the official artwork, with your photo as the fallback. Your photo's fingerprint is stored so later scans recognise your copy for free.
+- The cover is the official artwork, with your photo as the fallback. Your photo's fingerprint is stored so later scans recognise your copy for free. The photo itself is kept too, so fingerprints can be recalculated if live lookup needs a better one, without rescanning.
 
 ## Known limit
 

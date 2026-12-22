@@ -11,10 +11,22 @@ SleeveSnap is a field guide for records: "do I own this album?", answered in the
 1. **Live scan limits and reset**: `docs/superpowers/specs/2026-12-22-live-scan-limits-design.md` (closes #3)
 2. **"Do I own this?" answer when checking one sleeve**: the scanner only recognises an owned album if the photo matches a stored one. Results should also say "Owned" when the album is in the collection.
 3. **Bulk capture and review tray**: `docs/superpowers/specs/2026-12-22-bulk-capture-design.md`
-4. **Real-world test**: Ben and testers capture real crates; try shelf and floor photos through the same tray.
-5. **Complete the artist**: show the albums you don't have by artists you collect, one tap to tick each off. Uses MusicBrainz discographies, so no recommendation service is needed.
-6. **Discover similar artists**: use an existing service, not our own algorithm. Spotify closed related artists and recommendations to new apps in Nov 2024. ListenBrainz has a similar-artists dataset keyed by MusicBrainz id, but its API is unconfirmed. Last.fm and SoundCloud terms still need checking.
-7. **Imports from other services**, then an **admin dashboard** once user numbers justify it.
+4. **Real-world test**: Ben and testers capture real crates; try shelf and floor photos through the same tray. Use the phone test page to measure live outline detection on the same records.
+5. **Live lookup**: point the camera at a sleeve and get an instant answer, no AI.
+   - Outline the sleeve live, straighten it to its corners, fingerprint it on the phone and compare with the fingerprints of your collection.
+   - Owned: green outline, tick, "You've got this". Tap for details or "Not this one", which leads to manual search or an AI snap.
+   - Not recognised: neutral outline and a capture button. Never say "you don't own this" from a failed match alone.
+   - Exists on `feature/auto-capture-poc` (merges cleanly into main as of 2026-12-22): live outline, squareness/size/steadiness checks, auto-fire, phone test page.
+   - Missing: straightening and cropping to the corners, on-phone fingerprint and comparison, the owned/unknown display, "Not this one", accuracy figures from real sleeves, and a smaller OpenCV download (9 MB today).
+   - The current match threshold (15 of 64 bits) was set for a suggestion you confirm. Measure false matches on real sleeves before showing a green tick.
+6. **Tick off an artist's albums**: on an artist's page, one tap per album, like saving an album in Spotify. Owned albums show as ticked whichever edition you have. Lead with studio albums; keep live albums and compilations separate. "Add all" may come later, on the artist page only, behind an "Are you sure?" that states how many albums will be added.
+7. **Discover similar artists**: use an existing service, not our own algorithm. Spotify closed related artists and recommendations to new apps in Nov 2024. ListenBrainz has a similar-artists dataset keyed by MusicBrainz id, but its API is unconfirmed. Last.fm and SoundCloud terms still need checking.
+8. **Imports from other services**, then an **admin dashboard** once user numbers justify it.
+
+Ideas for later:
+
+- **Special editions as "foil cards"**: a shiny extra on an album you've ticked off, never a separate thing to complete. Owning either the standard or the special edition counts as having the album.
+- **Spinning record loader**: a cartoon record player instead of the progress bar while scanning and searching. Polish before going live.
 
 ## Recently shipped
 
@@ -56,7 +68,7 @@ _(none currently outstanding — see Recently shipped below)_
 
 ## Undecided / blocked on other work
 
-- [ ] **[Scan & capture]** Auto-capture the sleeve on detection instead of manual align-and-press (2026-07-23) — research done, see `auto-capture-research.md`. Recommendation: prototype with jscanify against real sleeves first to validate detection reliability, then (if it holds up) replace with a hand-rolled OpenCV.js contour pipeline on a custom-trimmed `core`+`imgproc`-only build to keep bundle size sane; manual shutter stays as a fallback either way. A prototype and a phone test page exist on `feature/auto-capture-poc` (unmerged); no results from real sleeves recorded. Lower priority than bulk capture, since it only saves the shutter press.
+- [ ] **[Scan & capture]** Auto-capture the sleeve on detection instead of manual align-and-press (2026-07-23) — research done, see `auto-capture-research.md`. Recommendation: prototype with jscanify against real sleeves first to validate detection reliability, then (if it holds up) replace with a hand-rolled OpenCV.js contour pipeline on a custom-trimmed `core`+`imgproc`-only build to keep bundle size sane; manual shutter stays as a fallback either way. Now part of **Live lookup** in Current direction above.
 - [ ] **[Growth & onboarding]** Landing follow-up (a): "Try a demo scan" currently scrolls to the looping animation — re-point it at real guest mode when that ships (blocked on guest mode below, not a sizing issue)
 - [ ] **[Growth & onboarding]** Demo/guest-mode-with-transfer-on-signup — agreed direction, needs its own design pass (see `ux-improvement-plan.md`'s Firebase Auth update note)
 - [ ] **[Growth & onboarding]** Import collection in batch *from another source* (format/approach still undecided — Discogs CSV import was floated in `ux-improvement-plan.md` §3.5 as one option). Note: this is distinct from the JSON export/import shipped in the settings page (see Recently Shipped) — that's a sleevesnap-to-sleevesnap backup/restore format, not an ingest path for a Discogs/Spotify/etc. export.
