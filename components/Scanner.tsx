@@ -4,10 +4,12 @@ import { AiGuessChips } from '../components/AiGuessChips';
 import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
+import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { bestGuess, confidenceTier, confidenceTierLabel, guessToFields } from '../lib/aiGuessFields';
 import { findOwnedAlbum } from '../lib/ownedAlbum';
 import { triggerImageDownload } from '../lib/downloadImage';
 import { SNAP_TEXT_OUTLINE } from '../lib/snapOutline';
+import { videoSquare, viewfinderSquare } from '../lib/viewfinder';
 import { logEvent, logWarn } from '../services/telemetry';
 import {
   appendScanHistorySearch,
@@ -90,9 +92,6 @@ const ChevronDownIcon = ({ className }: { className?: string }) => (
 const HistoryIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 3" /></svg>
 );
-
-/** Fraction of the shorter viewfinder dimension the square capture frame occupies. */
-const FRAME_RATIO = 0.82;
 
 type Stage =
   | 'capture'           // camera / file-upload view
@@ -233,9 +232,7 @@ export const Scanner: React.FC<ScannerProps> = ({
     if (!container) return;
 
     const updateFrameRect = () => {
-      const rect = container.getBoundingClientRect();
-      const size = Math.min(rect.width, rect.height) * FRAME_RATIO;
-      setFrameRect({ size, left: (rect.width - size) / 2, top: (rect.height - size) / 2 });
+      setFrameRect(viewfinderSquare(container.getBoundingClientRect()));
     };
 
     updateFrameRect();
@@ -264,27 +261,16 @@ export const Scanner: React.FC<ScannerProps> = ({
       const canvas = canvasRef.current;
       if (!container || !canvas) return;
 
-      // object-cover math: the video is scaled uniformly to cover the container,
-      // then centered and cropped. Reverse that to find the on-screen viewfinder
-      // square in source-video pixel coordinates.
-      const rect = container.getBoundingClientRect();
-      const coverScale = Math.max(rect.width / video.videoWidth, rect.height / video.videoHeight);
-      const offsetX = (video.videoWidth * coverScale - rect.width) / 2;
-      const offsetY = (video.videoHeight * coverScale - rect.height) / 2;
+      const source = videoSquare(container.getBoundingClientRect(), {
+        width: video.videoWidth,
+        height: video.videoHeight,
+      });
 
-      const size = Math.min(rect.width, rect.height) * FRAME_RATIO;
-      const left = (rect.width - size) / 2;
-      const top = (rect.height - size) / 2;
-
-      const sourceX = (left + offsetX) / coverScale;
-      const sourceY = (top + offsetY) / coverScale;
-      const sourceSize = size / coverScale;
-
-      canvas.width = sourceSize;
-      canvas.height = sourceSize;
+      canvas.width = source.size;
+      canvas.height = source.size;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.drawImage(video, sourceX, sourceY, sourceSize, sourceSize, 0, 0, sourceSize, sourceSize);
+      ctx.drawImage(video, source.left, source.top, source.size, source.size, 0, 0, source.size, source.size);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
       setIsCapturing(false);
       stopCamera();
@@ -777,49 +763,7 @@ export const Scanner: React.FC<ScannerProps> = ({
               className="absolute inset-0 w-full h-full object-cover"
             />
 
-            {frameRect.size > 0 && (
-              <>
-                {/* Dim everything outside the square using a giant box-shadow "cutout". */}
-                <div
-                  className="absolute rounded-2xl pointer-events-none transition-transform duration-200 ease-out"
-                  style={{
-                    left: frameRect.left,
-                    top: frameRect.top,
-                    width: frameRect.size,
-                    height: frameRect.size,
-                    boxShadow: '0 0 0 9999px rgba(0,0,0,0.55)',
-                    transform: isCapturing ? 'scale(0.92)' : 'scale(1)',
-                  }}
-                />
-                {/* Frame border + corner brackets, like a scan/viewfinder reticle. */}
-                <div
-                  className={`absolute rounded-2xl pointer-events-none border-2 transition-all duration-200 ease-out ${isCapturing ? 'border-vinyl-accent' : 'border-white/60'
-                    }`}
-                  style={{
-                    left: frameRect.left,
-                    top: frameRect.top,
-                    width: frameRect.size,
-                    height: frameRect.size,
-                    transform: isCapturing ? 'scale(0.92)' : 'scale(1)',
-                  }}
-                >
-                  {[
-                    'top-[-2px] left-[-2px] border-t-4 border-l-4 rounded-tl-2xl',
-                    'top-[-2px] right-[-2px] border-t-4 border-r-4 rounded-tr-2xl',
-                    'bottom-[-2px] left-[-2px] border-b-4 border-l-4 rounded-bl-2xl',
-                    'bottom-[-2px] right-[-2px] border-b-4 border-r-4 rounded-br-2xl',
-                  ].map((cornerClass) => (
-                    <div
-                      key={cornerClass}
-                      className={`absolute w-7 h-7 border-vinyl-accent ${cornerClass}`}
-                    />
-                  ))}
-                </div>
-                <p className="absolute left-0 right-0 text-center text-xs text-white/70" style={{ top: frameRect.top - 28 }}>
-                  Frame the sleeve in the square
-                </p>
-              </>
-            )}
+            {frameRect.size > 0 && <ViewfinderFrame square={frameRect} isCapturing={isCapturing} />}
 
             {/* Capture flash */}
             <div
