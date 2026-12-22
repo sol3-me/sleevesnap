@@ -1,6 +1,14 @@
 import { Router } from 'express';
-import { db, getUserVisionCallCount, incrementUserVisionCallCount } from '../db.js';
+import type { AuthenticatedUser } from '../auth.js';
+import {
+  db,
+  getUserVisionCallCount,
+  incrementUserVisionCallCount,
+  refundUserVisionCall,
+  resetUserVisionCalls,
+} from '../db.js';
 import { computeHash, hammingDistance } from '../imageHash.js';
+import { accessFor } from '../liveConfig.js';
 import { logEvent, logWarn, newRequestId } from '../logger.js';
 import { identifyVinyl, VisionScanResult } from '../services/visionProvider/index.js';
 import { searchGroupsByIntent } from './search.js';
@@ -47,6 +55,8 @@ interface VisionSuggestionsResult {
   };
   /** True when the AI determined the photo does not show a record sleeve at all. */
   notAlbumCover?: boolean;
+  /** True when the user had no AI scans left today, so no provider was called. */
+  limitReached?: boolean;
 }
 
 function rowToRecord(row: CollectionRow) {
@@ -89,11 +99,12 @@ function rowToRecord(row: CollectionRow) {
 scanRouter.post('/', async (req, res) => {
   const requestId = newRequestId();
   const startedAt = Date.now();
-  const uid = req.user?.uid;
-  if (!uid) {
+  const user = req.user;
+  if (!user) {
     res.status(401).json({ error: 'Authentication required' });
     return;
   }
+  const { uid } = user;
   const { base64Image } = req.body;
 
   if (!base64Image || typeof base64Image !== 'string') {
@@ -164,7 +175,7 @@ scanRouter.post('/', async (req, res) => {
     threshold: MATCH_THRESHOLD,
   });
 
-  const visionResult = await getVisionSuggestions(imageBuffer, uid, req.header('x-vision-admin-key'), requestId);
+  const visionResult = await getVisionSuggestions(imageBuffer, user, requestId);
 
   logEvent('scan', requestId, 'Request complete', {
     matched: false,
@@ -175,6 +186,8 @@ scanRouter.post('/', async (req, res) => {
   });
   if (visionResult.notAlbumCover) {
     res.json({ matched: false, notAlbumCover: true });
+  } else if (visionResult.limitReached) {
+    res.json({ matched: false, limitReached: true });
   } else if (visionResult.vision) {
     res.json({ matched: false, vision: visionResult.vision });
   } else {
@@ -182,9 +195,16 @@ scanRouter.post('/', async (req, res) => {
   }
 });
 
-const DEFAULT_VISION_DAILY_LIMIT = 5;
 const VALIDATION_GROUP_LIMIT = 3;
 const DEFAULT_VALIDATION_GUESSES = 3;
+
+const todayKey = () => new Date().toISOString().slice(0, 10);
+
+function quotaFor(user: AuthenticatedUser) {
+  const used = getUserVisionCallCount(todayKey(), user.uid);
+  const { limit, isAdmin } = accessFor(user);
+  return { used, limit, remaining: Math.max(0, limit - used), canReset: isAdmin };
+}
 
 /**
  * GET /api/scan/quota
@@ -193,50 +213,59 @@ const DEFAULT_VALIDATION_GUESSES = 3;
  * user how many scans they have left — never increments the counter.
  */
 scanRouter.get('/quota', (req, res) => {
-  const uid = req.user?.uid;
-  if (!uid) {
+  if (!req.user) {
     res.status(401).json({ error: 'Authentication required' });
     return;
   }
-  const dateKey = new Date().toISOString().slice(0, 10);
-  const used = getUserVisionCallCount(dateKey, uid);
-  const limit = Number(process.env.VISION_DAILY_LIMIT ?? DEFAULT_VISION_DAILY_LIMIT);
-  const remaining = Math.max(0, limit - used);
-  res.json({ used, limit, remaining });
+  res.json(quotaFor(req.user));
+});
+
+/** POST /api/scan/quota/reset – an admin clears their own usage for today. */
+scanRouter.post('/quota/reset', (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  if (!accessFor(req.user).isAdmin) {
+    res.status(403).json({ error: 'Only admins can reset AI scans' });
+    return;
+  }
+  resetUserVisionCalls(todayKey(), req.user.uid);
+  res.json(quotaFor(req.user));
 });
 
 /**
  * Runs the vision-assisted identification + MusicBrainz validation flow for
  * a photo that didn't match anything in the collection. Enforces a per-user
- * daily cap on vision-provider calls (each user gets their own allowance,
- * configured by the same VISION_DAILY_LIMIT for everyone) with an optional
- * admin bypass. Never throws — any failure degrades to "no suggestions",
+ * daily cap on vision-provider calls, set live per user (see liveConfig.ts).
+ * A blocked scan isn't counted, and one no provider answered is refunded.
+ * Never throws — any failure degrades to "no suggestions",
  * which the client already treats identically to today's plain no-match
  * state.
  */
 async function getVisionSuggestions(
   imageBuffer: Buffer,
-  uid: string,
-  adminHeaderValue: string | undefined,
+  user: AuthenticatedUser,
   requestId: string,
 ): Promise<VisionSuggestionsResult> {
-  const dateKey = new Date().toISOString().slice(0, 10);
-  const adminKey = process.env.VISION_ADMIN_KEY;
-  const isAdminBypass = Boolean(adminKey) && adminHeaderValue === adminKey;
+  const { uid } = user;
+  const dateKey = todayKey();
+  const { limit } = accessFor(user);
+  const used = getUserVisionCallCount(dateKey, uid);
 
-  const count = incrementUserVisionCallCount(dateKey, uid);
-  const limit = Number(process.env.VISION_DAILY_LIMIT ?? DEFAULT_VISION_DAILY_LIMIT);
+  logEvent('scan', requestId, 'Vision daily cap check', { used, limit, dateKey });
 
-  logEvent('scan', requestId, 'Vision daily cap check', { count, limit, dateKey, adminBypass: isAdminBypass });
-
-  if (!isAdminBypass && count > limit) {
+  if (used >= limit) {
     logEvent('scan', requestId, 'Vision call skipped — daily cap reached');
-    return {};
+    return { limitReached: true };
   }
+  // Counted before the first await, so parallel scans can't slip past the cap.
+  incrementUserVisionCallCount(dateKey, uid);
 
   try {
     const visionStartedAt = Date.now();
     const identifyResult = await identifyVinyl(imageBuffer, requestId);
+    if (identifyResult.noProviderAnswered) refundUserVisionCall(dateKey, uid);
     logEvent('scan', requestId, 'Vision guesses received', {
       isAlbumCover: identifyResult.isAlbumCover,
       guessCount: identifyResult.guesses.length,

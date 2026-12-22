@@ -198,6 +198,14 @@ export function pruneScanHistory(keep: number, userId: string): string[] {
   return rows.map((r) => r.id);
 }
 
-export function refundUserVisionCall(_date: string, _userId: string): void {}
+/** Gives back one vision call that never got an answer. Never goes below zero, even after a reset. */
+export function refundUserVisionCall(date: string, userId: string): void {
+  db.prepare(
+    'UPDATE user_vision_call_tracker SET call_count = MAX(0, call_count - 1) WHERE date = ? AND user_id = ?',
+  ).run(date, userId);
+}
 
-export function resetUserVisionCalls(_date: string, _userId: string): void {}
+/** Clears a user's vision-call counter for `date`. */
+export function resetUserVisionCalls(date: string, userId: string): void {
+  db.prepare('DELETE FROM user_vision_call_tracker WHERE date = ? AND user_id = ?').run(date, userId);
+}

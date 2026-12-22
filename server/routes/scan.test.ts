@@ -486,7 +486,7 @@ test('GET /api/scan/quota reports the default limit and 0 used when no scans hav
   try {
     const res = await requestJson(port, '/api/scan/quota', 'GET');
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(res.json, { used: 0, limit: 5, remaining: 5 });
+    assert.deepEqual(res.json, { used: 0, limit: 5, remaining: 5, canReset: false });
   } finally {
     await closeServer(server);
   }
@@ -503,22 +503,19 @@ test('GET /api/scan/quota respects VISION_DAILY_LIMIT and reflects prior vision-
 
     const res = await requestJson(port, '/api/scan/quota', 'GET');
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(res.json, { used: 1, limit: 2, remaining: 1 });
+    assert.deepEqual(res.json, { used: 1, limit: 2, remaining: 1, canReset: false });
   } finally {
     await closeServer(server);
   }
 });
 
 test('GET /api/scan/quota never reports negative remaining once usage exceeds the limit', async () => {
+  // Reachable when a limit is lowered after the scans were made.
   process.env.VISION_DAILY_LIMIT = '1';
-  process.env.GEMINI_API_KEY = 'test-key';
-  globalThis.fetch = successfulVisionMock();
+  setUsed('user-a', 2);
 
   const { server, port } = await startTestServer();
   try {
-    await postScan(port, TINY_JPEG_BASE64);
-    await postScan(port, TINY_JPEG_BASE64);
-
     const res = await requestJson(port, '/api/scan/quota', 'GET');
     assert.equal(res.json.used, 2);
     assert.equal(res.json.remaining, 0);

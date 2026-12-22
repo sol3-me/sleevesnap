@@ -97,7 +97,7 @@ test('returns an ambiguous (isAlbumCover true, no guesses) result when both prov
 
   const result = await identifyVinyl(fixtureBuffer);
 
-  assert.deepEqual(result, { isAlbumCover: true, guesses: [] });
+  assert.deepEqual(result, { isAlbumCover: true, guesses: [], noProviderAnswered: true });
 });
 
 test('logs the response status and body when a provider returns a non-2xx status', async () => {
@@ -145,7 +145,7 @@ test('returns an ambiguous result and makes no network calls when no API keys ar
 
   const result = await identifyVinyl(fixtureBuffer);
 
-  assert.deepEqual(result, { isAlbumCover: true, guesses: [] });
+  assert.deepEqual(result, { isAlbumCover: true, guesses: [], noProviderAnswered: true });
   assert.equal(fetchCalled, false);
 });
 

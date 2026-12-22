@@ -1,4 +1,5 @@
 import { Jimp } from 'jimp';
+import { getLiveConfig } from '../../liveConfig.js';
 import { logEvent, logWarn } from '../../logger.js';
 
 export interface VisionScanResult {
@@ -14,12 +15,13 @@ export interface VisionIdentifyResult {
   isAlbumCover: boolean;
   /** Candidate identifications, sorted by confidence descending. Empty when isAlbumCover is false. */
   guesses: VisionScanResult[];
+  /** True when no AI provider replied at all, so the scan shouldn't cost the user anything. */
+  noProviderAnswered?: true;
 }
 
 const MAX_WIDTH = 1024;
 const DEFAULT_MAX_GUESSES = 5;
 const DEFAULT_MIN_GUESSES = 3;
-const GEMINI_MODEL = 'gemini-2.5-flash';
 const OPENAI_MODEL = 'gpt-5.4-nano';
 const REQUEST_TIMEOUT_MS = 10000;
 const SCOPE = 'vision';
@@ -177,7 +179,8 @@ async function identifyWithGemini(imageBuffer: Buffer, requestId: string): Promi
   const prompt = buildPrompt(min, max);
   const resultSchema = buildResultSchema(max);
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const model = getLiveConfig().geminiModel;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const res = await fetch(url, {
     method: 'POST',
     headers: {
@@ -204,7 +207,7 @@ async function identifyWithGemini(imageBuffer: Buffer, requestId: string): Promi
   if (!res.ok) {
     const bodyText = await res.text().catch(() => '<failed to read response body>');
     throw new Error(
-      `Gemini vision request failed: model=${GEMINI_MODEL} status=${res.status} ${res.statusText} body=${bodyText.slice(0, 500)}`,
+      `Gemini vision request failed: model=${model} status=${res.status} ${res.statusText} body=${bodyText.slice(0, 500)}`,
     );
   }
 
@@ -287,6 +290,8 @@ async function identifyWithOpenAI(imageBuffer: Buffer, requestId: string): Promi
  */
 export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'): Promise<VisionIdentifyResult> {
   const ambiguous: VisionIdentifyResult = { isAlbumCover: true, guesses: [] };
+  const noAnswer: VisionIdentifyResult = { ...ambiguous, noProviderAnswered: true };
+  let answered = false;
 
   let resized: Buffer;
   try {
@@ -297,13 +302,14 @@ export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'):
     });
   } catch (err) {
     logWarn(SCOPE, requestId, 'Failed to resize image for vision providers', { error: String(err) });
-    return ambiguous;
+    return noAnswer;
   }
 
   if (process.env.GEMINI_API_KEY) {
     const startedAt = Date.now();
     try {
       const geminiResult = await identifyWithGemini(resized, requestId);
+      answered = true;
       logEvent(SCOPE, requestId, 'Gemini call complete', {
         ms: Date.now() - startedAt,
         isAlbumCover: geminiResult.isAlbumCover,
@@ -322,6 +328,7 @@ export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'):
     const startedAt = Date.now();
     try {
       const openaiResult = await identifyWithOpenAI(resized, requestId);
+      answered = true;
       logEvent(SCOPE, requestId, 'OpenAI call complete', {
         ms: Date.now() - startedAt,
         isAlbumCover: openaiResult.isAlbumCover,
@@ -337,5 +344,5 @@ export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'):
   }
 
   logEvent(SCOPE, requestId, 'No provider produced a usable result');
-  return ambiguous;
+  return answered ? ambiguous : noAnswer;
 }
