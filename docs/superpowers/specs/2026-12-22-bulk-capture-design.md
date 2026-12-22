@@ -1,6 +1,6 @@
 # Bulk capture and review tray
 
-**Status:** awaiting Ben's approval. Depends on live scan limits.
+**Status:** approved by Ben 2026-12-22. Depends on live scan limits.
 
 ## Why
 

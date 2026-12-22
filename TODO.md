@@ -17,6 +17,7 @@ SleeveSnap is a field guide for records: "do I own this album?", answered in the
    - Owned: green outline, tick, "You've got this". Tap for details or "Not this one", which leads to manual search or an AI snap.
    - Not recognised: neutral outline and a capture button. Never say "you don't own this" from a failed match alone.
    - Exists on `feature/auto-capture-poc` (merges cleanly into main as of 2026-12-22): live outline, squareness/size/steadiness checks, auto-fire, phone test page.
+   - Ships beside the existing scanner, hidden behind the `live_lookup` rollout setting: Ben only (`admins`) first, then `everyone` when he decides. Needs tests proving other users never see it, and it must not download OpenCV for them.
    - Missing: straightening and cropping to the corners, on-phone fingerprint and comparison, the owned/unknown display, "Not this one", accuracy figures from real sleeves, and a smaller OpenCV download (9 MB today).
    - The current match threshold (15 of 64 bits) was set for a suggestion you confirm. Measure false matches on real sleeves before showing a green tick.
 6. **Tick off an artist's albums**: on an artist's page, one tap per album, like saving an album in Spotify. Owned albums show as ticked whichever edition you have. Lead with studio albums; keep live albums and compilations separate. "Add all" may come later, on the artist page only, behind an "Are you sure?" that states how many albums will be added.

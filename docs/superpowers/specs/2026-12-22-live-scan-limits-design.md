@@ -1,6 +1,6 @@
 # Live scan limits and reset
 
-**Status:** awaiting Ben's approval.
+**Status:** approved by Ben 2026-12-22.
 
 ## Why
 
@@ -14,7 +14,7 @@ Production allows every account 5 AI scans a day. That blocks bulk capture, and 
 
 | Option | For | Against |
 |---|---|---|
-| **Firebase Remote Config (chosen, pending approval)** | Same console and SDK we already use; free up to 100,000 fetches a day; has a publish button and defaults for outages | Server support is labelled Preview; needs a service-account key; the server polls rather than being pushed changes |
+| **Firebase Remote Config (chosen)** | Same console and SDK we already use; free up to 100,000 fetches a day; has a publish button and defaults for outages | Server support is labelled Preview; needs a service-account key; the server polls rather than being pushed changes |
 | Hosted flag service (ConfigCat, PostHog, Statsig) | Built for this; free tiers | Another vendor and account for a handful of values |
 | Self-hosted flags (Unleash, Flagsmith, GrowthBook) | Full control | Another service to run and update |
 | GitHub variables/secrets | Already there | Needs a redeploy, which rules it out |
@@ -23,10 +23,11 @@ A `getConfig()` wrapper is the only code that knows about Firebase, so switching
 
 ## Behaviour
 
-Remote Config holds two parameters:
+Remote Config holds three parameters:
 
 - `scan_limits` (JSON): `{ "default": 5, "admins": ["…"], "adminLimit": 500, "people": { "tester@example.com": 100 } }`
 - `gemini_model` (string): the vision model name. `gemini-2.5-flash` is hardcoded today and reportedly retired on 1 Dec 2026; this makes the next change a config edit.
+- `live_lookup` (string): `off`, `admins` or `everyone`. Who sees the live capture prototype. Missing or never loaded means `off`. The client reads it from `GET /api/features`.
 
 Rules:
 
@@ -43,9 +44,9 @@ Rules:
 
 ## Setup Ben does
 
-1. Create a service account that can only read Remote Config, and download its key. The docs don't name the role, so confirm it in the console during setup.
+1. Create a service account that can only read Remote Config, and download its key. The role is **Firebase Remote Config Viewer** (`roles/cloudconfig.viewer`).
 2. Save the key, base64-encoded, as the GitHub secret `FIREBASE_SERVICE_ACCOUNT_B64`. Base64 because the deploy writes a one-line-per-value env file. This needs one last deploy.
-3. Create the two parameters in the Firebase console.
+3. Create the parameters in the Firebase console, in the **Server** template (it's separate from the client one).
 
 Without the key, for example in local dev, the app runs on defaults.
 
