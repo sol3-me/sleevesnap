@@ -38,7 +38,7 @@ function Section({ title, hint, action, children }: { title: string; hint?: stri
 
 const Row: React.FC<{ item: CaptureItem; children: ReactNode }> = ({ item, children }) => (
   <li className="flex gap-3 rounded-2xl border border-white/5 bg-vinyl-900 p-3">
-    <AlbumCover src={item.photoUrl} alt="Your photo" className="w-20 h-20" />
+    <AlbumCover src={item.photoUrl} alt="Your photo" className="w-16 h-16 md:w-20 md:h-20" />
     <div className="min-w-0 flex-1">{children}</div>
   </li>
 );
@@ -147,12 +147,11 @@ export function ReviewView() {
           {ready.map((item) => (
             <Row key={item.id} item={item}>
               <div className="flex items-center gap-3">
-                <AlbumCover src={item.chosenGroup?.thumbnailUrl} alt="Official cover" className="w-20 h-20" />
+                <AlbumCover src={item.chosenGroup?.thumbnailUrl} alt="Official cover" className="w-16 h-16 md:w-20 md:h-20" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white line-clamp-2">{item.chosenGroup?.title}</p>
-                  <p className="truncate text-xs text-gray-400">
-                    {[item.chosenGroup?.artist, item.chosenGroup?.firstReleaseDate?.slice(0, 4)].filter(Boolean).join(' · ')}
-                  </p>
+                  <p className="truncate text-xs text-gray-400">{item.chosenGroup?.artist}</p>
+                  <p className="text-xs text-gray-500">{item.chosenGroup?.firstReleaseDate?.slice(0, 4)}</p>
                   <button
                     type="button"
                     className="mt-1 text-xs text-gray-400 underline underline-offset-2 hover:text-white"
@@ -196,7 +195,7 @@ export function ReviewView() {
           {maybeOwned.map(({ item, record }) => (
             <Row key={item.id} item={item}>
               <div className="mb-3 flex items-center gap-3">
-                <AlbumCover src={record?.coverUrl ?? record?.thumbnailUrl} alt="In your collection" className="w-20 h-20" />
+                <AlbumCover src={record?.coverUrl ?? record?.thumbnailUrl} alt="In your collection" className="w-16 h-16 md:w-20 md:h-20" />
                 <p className="min-w-0 text-sm text-gray-200">
                   {record ? `${record.title} by ${record.artist}` : 'A record no longer in your collection'}
                 </p>
