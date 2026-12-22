@@ -5,6 +5,7 @@ import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
 import { bestGuess, confidenceTier, confidenceTierLabel, guessToFields } from '../lib/aiGuessFields';
+import { findOwnedAlbum } from '../lib/ownedAlbum';
 import { triggerImageDownload } from '../lib/downloadImage';
 import { SNAP_TEXT_OUTLINE } from '../lib/snapOutline';
 import { logEvent, logWarn } from '../services/telemetry';
@@ -52,6 +53,8 @@ interface ScannerProps {
   /** Called when the scanned/selected record was already in the collection — no save occurred, so no API call is needed here. */
   onAlreadyInCollection: (record: VinylRecord) => void;
   onCancel: () => void;
+  /** The user's records, or null while they're still loading (so nothing is wrongly called "not owned"). */
+  collection: VinylRecord[] | null;
   /** True on narrow/touch layouts — flips which capture method is primary. */
   isMobileLayout?: boolean;
   /** A data URL supplied from outside (e.g. a global clipboard paste). Processed immediately on receipt. */
@@ -105,6 +108,7 @@ export const Scanner: React.FC<ScannerProps> = ({
   onScanComplete,
   onAlreadyInCollection,
   onCancel,
+  collection,
   isMobileLayout = false,
   initialImage,
   onInitialImageConsumed,
@@ -633,6 +637,8 @@ export const Scanner: React.FC<ScannerProps> = ({
     }
   };
 
+  const isAlbumOwned = (group: SearchResultGroup) => Boolean(collection && findOwnedAlbum(collection, group));
+
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
@@ -971,6 +977,11 @@ export const Scanner: React.FC<ScannerProps> = ({
                       {searchGroups[0]!.artist}
                       {searchGroups[0]!.firstReleaseDate ? ` · ${searchGroups[0]!.firstReleaseDate.slice(0, 4)}` : ''}
                     </p>
+                    {collection && (
+                      <p className={`mt-0.5 text-xs font-semibold ${isAlbumOwned(searchGroups[0]!) ? 'text-green-400' : 'text-gray-300'}`}>
+                        {isAlbumOwned(searchGroups[0]!) ? '✓ In your collection' : 'Not in your collection'}
+                      </p>
+                    )}
                   </>
                 ) : aiGuesses.length > 0 && bestGuess(aiGuesses) ? (
                   <>
@@ -1075,6 +1086,8 @@ export const Scanner: React.FC<ScannerProps> = ({
               getReleaseActionLabel={(_, disabled) => (disabled ? '…' : 'Use this')}
               getReleaseActionClassName={(_, disabled) =>
                 `self-end text-xs font-semibold bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-3.5 py-1.5 rounded-full transition-colors ${disabled ? 'opacity-50' : ''}`}
+              isGroupOwned={(releaseGroupId) =>
+                searchGroups.some((group) => group.releaseGroupId === releaseGroupId && isAlbumOwned(group))}
               showGroupLinks={false}
               groupContainerClassName="bg-vinyl-900/70 rounded-xl border border-white/5"
               compact
