@@ -80,6 +80,26 @@ export function initDb(): void {
       initial_suggestions TEXT,
       searches            TEXT NOT NULL DEFAULT '[]'
     );
+
+    CREATE TABLE IF NOT EXISTS capture_items (
+      id                TEXT PRIMARY KEY,
+      user_id           TEXT NOT NULL,
+      user_email        TEXT,
+      photo_id          TEXT NOT NULL,
+      photo_url         TEXT NOT NULL,
+      created_at        INTEGER NOT NULL,
+      updated_at        INTEGER NOT NULL,
+      status            TEXT NOT NULL,
+      guesses           TEXT NOT NULL DEFAULT '[]',
+      matched_groups    TEXT NOT NULL DEFAULT '[]',
+      chosen_group      TEXT,
+      possible_owned_id TEXT,
+      phash             TEXT,
+      attempts          INTEGER NOT NULL DEFAULT 0,
+      error             TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS capture_items_by_user ON capture_items (user_id, created_at);
   `);
 
   // Incremental migration: add phash column if it doesn't exist yet
