@@ -186,17 +186,18 @@ function updateRow(id: string, changes: RowChanges): void {
 }
 
 // PUT /api/collection/albums/:releaseGroupId – make these the owned editions
-// of an album: adds the new ones and removes the rest, all or nothing.
+// of an album: adds the new ones and removes the rest, all or nothing. An
+// album that isn't owned yet can be saved with none, to choose one later.
 collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
   const uid = requireUid(req, res);
   if (!uid) return;
 
   const { releaseGroupId } = req.params;
-  const { artist, title, editions, photo } = (req.body ?? {}) as Record<string, unknown>;
+  const { artist, title, editions, releaseDate, photo } = (req.body ?? {}) as Record<string, unknown>;
   const parsed = Array.isArray(editions) ? editions.map(editionColumns) : [];
   const chosen = new Map(parsed.flatMap((edition) => (edition ? [[edition.musicbrainz_id, edition] as const] : [])));
-  if (!isText(artist) || !isText(title) || parsed.length === 0 || parsed.includes(null)) {
-    res.status(400).json({ error: 'artist, title and at least one edition are required' });
+  if (!isText(artist) || !isText(title) || !Array.isArray(editions) || parsed.includes(null)) {
+    res.status(400).json({ error: 'artist, title and valid editions are required' });
     return;
   }
 
@@ -212,6 +213,11 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
           normalize(row.title) === normalize(title)),
     );
 
+  if (chosen.size === 0 && findOwned().length > 0) {
+    res.status(400).json({ error: 'at least one edition is required for an album you own' });
+    return;
+  }
+
   let photoCover: RowChanges | null = null;
   if (isText(photo) && findOwned().length === 0) {
     try {
@@ -224,8 +230,34 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
     }
   }
 
+  const newRow = () => ({
+    cover_source: 'musicbrainz',
+    id: randomUUID(),
+    user_id: uid,
+    release_group_id: releaseGroupId,
+    date_added: Date.now(),
+  });
+
   const savedIds = db.transaction(() => {
     const owned = findOwned();
+    if (chosen.size === 0) {
+      // It may have been added by another request while the photo was being stored.
+      if (owned.length > 0) return owned.map((row) => row.id);
+      const row = {
+        ...newRow(),
+        artist,
+        title,
+        year: textOrNull(releaseDate)?.slice(0, 4) ?? null,
+        release_date: textOrNull(releaseDate),
+        release_group_title: title,
+        release_group_url: `https://musicbrainz.org/release-group/${releaseGroupId}`,
+        cover_url: `https://coverartarchive.org/release-group/${releaseGroupId}/front-500`,
+        ...photoCover,
+      };
+      insertRow(row);
+      return [row.id];
+    }
+
     const kept = owned.filter((row) => row.musicbrainz_id !== null && chosen.has(row.musicbrainz_id));
     const dropped = owned.filter((row) => !kept.includes(row));
     const keptEditions = new Set(kept.map((row) => row.musicbrainz_id));
@@ -248,17 +280,9 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
         });
         ids.push(replaced.id);
       } else {
-        const id = randomUUID();
-        insertRow({
-          ...edition,
-          cover_source: 'musicbrainz',
-          ...(ids.length === 0 ? photoCover : null),
-          id,
-          user_id: uid,
-          release_group_id: releaseGroupId,
-          date_added: Date.now(),
-        });
-        ids.push(id);
+        const row = { ...edition, ...newRow(), ...(ids.length === 0 ? photoCover : null) };
+        insertRow(row);
+        ids.push(row.id);
       }
     }
 

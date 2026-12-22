@@ -4,6 +4,8 @@ import type { VinylRecord } from '../types';
 export interface AlbumSelection {
   albumId: string;
   editionIds: string[];
+  /** Set when the album was chosen as a whole and its edition isn't known (yet). */
+  edition?: 'finding' | 'unknown';
 }
 
 /** What's ticked for an album: the unsaved choice if it's about this album, otherwise what's owned. */
@@ -25,9 +27,10 @@ export function toggleEdition(
   };
 }
 
-/** Saving needs at least one edition ticked, and something to have changed. */
+/** Saving needs an edition ticked, or a new album whose edition couldn't be found, and something to have changed. */
 export function canSaveSelection(selection: AlbumSelection | null, ownedIds: string[]): boolean {
-  if (!selection || selection.editionIds.length === 0) return false;
+  if (!selection) return false;
+  if (selection.editionIds.length === 0) return selection.edition === 'unknown' && ownedIds.length === 0;
   return selection.editionIds.length !== ownedIds.length || selection.editionIds.some((id) => !ownedIds.includes(id));
 }
 
@@ -39,15 +42,33 @@ export function editionsToSave(selection: AlbumSelection, releases: VinylRecord[
   });
 }
 
-export function isAlbumSelected(_selection: AlbumSelection | null, _albumId: string): boolean {
-  return false;
+/** Whether an album is chosen, even if its edition isn't known yet. */
+export function isAlbumSelected(selection: AlbumSelection | null, albumId: string): boolean {
+  return selection?.albumId === albumId && (selection.editionIds.length > 0 || selection.edition !== undefined);
 }
 
+const EDITION_WAIT_MS = 4_000;
+
+/**
+ * Chooses an album straight away and fills in its edition once that's known.
+ * If the edition can't be found, or takes too long, the album can be saved
+ * without one. Never overrides anything the user chooses in the meantime.
+ */
 export async function selectAlbum(
-  _albumId: string,
-  _edition: Promise<string | undefined>,
-  _update: (change: (current: AlbumSelection | null) => AlbumSelection | null) => void,
-  _waitMs?: number,
+  albumId: string,
+  edition: Promise<string | undefined>,
+  update: (change: (current: AlbumSelection | null) => AlbumSelection | null) => void,
+  waitMs = EDITION_WAIT_MS,
 ): Promise<void> {
-  await _edition.catch(() => undefined);
+  const finding: AlbumSelection = { albumId, editionIds: [], edition: 'finding' };
+  const unknown: AlbumSelection = { albumId, editionIds: [], edition: 'unknown' };
+  update(() => finding);
+
+  const stopWaiting = () => update((current) => (current === finding ? unknown : current));
+  const timer = setTimeout(stopWaiting, waitMs);
+  const editionId = await edition.catch(() => undefined);
+  clearTimeout(timer);
+
+  if (!editionId) return stopWaiting();
+  update((current) => (current === finding || current === unknown ? { albumId, editionIds: [editionId] } : current));
 }

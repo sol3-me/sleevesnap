@@ -25,8 +25,10 @@ export interface SaveAlbumRequest {
   albumId: string;
   artist: string;
   title: string;
-  /** Every edition owned from now on. Any other edition of this album is removed. */
+  /** Every edition owned from now on. Any other edition of this album is removed. Empty only for a new album. */
   editions: VinylRecord[];
+  /** When the album first came out. Used when there's no edition to take it from. */
+  releaseDate?: string;
   /** Bare base64. Becomes the cover if the album is new. */
   photo?: string;
 }

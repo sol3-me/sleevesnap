@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { AdvancedSearchFields, AdvancedSearchFieldsValue } from '../components/AdvancedSearchFields';
 import { AiGuessChips } from '../components/AiGuessChips';
 import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
@@ -13,7 +14,15 @@ import { useSaveAlbumMutation } from '../hooks/useCollection';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { bestGuess, confidenceTier, confidenceTierLabel, guessToFields } from '../lib/aiGuessFields';
-import { AlbumSelection, canSaveSelection, editionsToSave, tickedEditions, toggleEdition } from '../lib/albumSelection';
+import {
+  AlbumSelection,
+  canSaveSelection,
+  editionsToSave,
+  isAlbumSelected,
+  selectAlbum,
+  tickedEditions,
+  toggleEdition,
+} from '../lib/albumSelection';
 import { findAlbum, ownedEditionIds, toAlbums } from '../lib/albums';
 import { firstShownRelease } from '../lib/filters';
 import { findOwnedAlbum } from '../lib/ownedAlbum';
@@ -525,13 +534,14 @@ export const Scanner: React.FC<ScannerProps> = ({
 
   const toggleRelease = (release: SearchRelease, group: SearchResultGroup) => {
     if (!release.musicBrainzId) return;
+    setError(null);
     setSelection(toggleEdition(selection, group.releaseGroupId, ownedEditionIds(ownedAlbumFor(group)), release.musicBrainzId));
   };
 
-  const chooseAlbum = async (group: SearchResultGroup) => {
-    const release = firstShownRelease(await loadReleases(group), preferences);
-    if (!release?.musicBrainzId) return;
-    setSelection({ albumId: group.releaseGroupId, editionIds: [release.musicBrainzId] });
+  const chooseAlbum = (group: SearchResultGroup) => {
+    setError(null);
+    const edition = loadReleases(group).then((releases) => firstShownRelease(releases, preferences)?.musicBrainzId);
+    void selectAlbum(group.releaseGroupId, edition, setSelection);
   };
 
   const selectedGroup = searchGroups.find((group) => group.releaseGroupId === selection?.albumId);
@@ -542,9 +552,11 @@ export const Scanner: React.FC<ScannerProps> = ({
   const canSave = collection !== null && canSaveSelection(selection, ownedEditionIds(selectedAlbum));
 
   const selectionSummary = () => {
-    if (!selectedGroup || editions.length === 0) return 'Choose an album or edition above.';
+    if (!selectedGroup || !isAlbumSelected(selection, selectedGroup.releaseGroupId)) return 'Choose an album or edition above.';
+    if (selection?.edition === 'finding') return `${selectedGroup.title} · finding an edition…`;
     if (collection === null) return "Your collection hasn't loaded yet.";
     if (!canSave) return 'No changes to save.';
+    if (editions.length === 0) return `${selectedGroup.title} · you can choose your edition later`;
     const [first] = editions;
     const chosen = editions.length === 1 ? [first.format, first.year].filter(Boolean).join(', ') : `${editions.length} editions`;
     return [selectedGroup.title, chosen].filter(Boolean).join(' · ');
@@ -559,6 +571,7 @@ export const Scanner: React.FC<ScannerProps> = ({
         artist: selectedGroup.artist,
         title: selectedGroup.title,
         editions,
+        releaseDate: selectedGroup.firstReleaseDate,
         photo: capturedImage ?? undefined,
       });
       logEvent('scanner', 'Saved to collection', { artist: saved.artist, title: saved.title, editions: editions.length });
@@ -647,19 +660,17 @@ export const Scanner: React.FC<ScannerProps> = ({
   };
 
   /** Every album has at least one edition, so none means they couldn't be loaded. */
-  const loadReleases = async ({ releaseGroupId: groupId, title }: SearchResultGroup): Promise<SearchRelease[]> => {
+  const loadReleases = async ({ releaseGroupId: groupId }: SearchResultGroup): Promise<SearchRelease[]> => {
     if (groupReleases[groupId]) return groupReleases[groupId].releases;
 
     setLoadingGroupIds((prev) => ({ ...prev, [groupId]: true }));
     try {
       const details = await getReleaseGroupReleases(groupId);
-      if (details.releases.length === 0) {
-        setError(`MusicBrainz is busy, so the editions of "${title}" didn't load. Please try again.`);
-      } else {
-        setError(null);
-        setGroupReleases((prev) => ({ ...prev, [groupId]: details }));
-      }
+      if (details.releases.length > 0) setGroupReleases((prev) => ({ ...prev, [groupId]: details }));
       return details.releases;
+    } catch (err) {
+      logWarn('scanner', 'Failed to load editions', { error: err instanceof Error ? err.message : String(err) });
+      return [];
     } finally {
       setLoadingGroupIds((prev) => {
         const next = { ...prev };
@@ -675,6 +686,7 @@ export const Scanner: React.FC<ScannerProps> = ({
     setExpandedGroups((prev) => ({ ...prev, [releaseGroupId]: willOpen }));
     if (willOpen && !loadingGroupIds[releaseGroupId] && (await loadReleases(group)).length === 0) {
       setExpandedGroups((prev) => ({ ...prev, [releaseGroupId]: false }));
+      toast.error(`The editions of "${group.title}" couldn't be loaded. Please try again in a moment.`);
     }
   };
 
@@ -691,14 +703,13 @@ export const Scanner: React.FC<ScannerProps> = ({
         </Link>
       );
     }
-    const isSelected = selection?.albumId === group.releaseGroupId && selection.editionIds.length > 0;
-    const isLoading = Boolean(loadingGroupIds[group.releaseGroupId]);
+    const isSelected = isAlbumSelected(selection, group.releaseGroupId);
     return (
       <button
         type="button"
         aria-pressed={isSelected}
-        disabled={isLoading || saveAlbum.isPending}
-        onClick={() => (isSelected ? setSelection(null) : void chooseAlbum(group))}
+        disabled={saveAlbum.isPending}
+        onClick={() => (isSelected ? setSelection(null) : chooseAlbum(group))}
         className={`flex w-full items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-60 sm:min-w-[130px] ${
           isSelected
             ? 'border-green-500/40 bg-green-500/15 text-green-400'
@@ -706,7 +717,7 @@ export const Scanner: React.FC<ScannerProps> = ({
         }`}
       >
         {isSelected && <Icons.Check />}
-        {isSelected ? 'Selected' : isLoading ? 'Loading…' : 'Use this'}
+        {isSelected ? 'Selected' : 'Use this'}
       </button>
     );
   };
