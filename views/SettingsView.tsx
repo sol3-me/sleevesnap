@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icons } from '../components/Icons';
 import { useAuth } from '../contexts/AuthContext';
 import { useClearCollectionMutation, useCollectionQuery, useImportCollectionMutation } from '../hooks/useCollection';
+import { useResetScanQuotaMutation, useScanQuotaQuery } from '../hooks/useScanQuota';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../hooks/useSettings';
 import { getProviderLabel } from '../lib/authProviderLabel';
 import { serializeCollectionExport } from '../lib/collectionExport';
@@ -118,6 +119,40 @@ function AccountInfoSection() {
   );
 }
 
+function AiScansSection() {
+  const { data: quota } = useScanQuotaQuery();
+  const resetMutation = useResetScanQuotaMutation();
+  if (!quota) return null;
+
+  const handleReset = async () => {
+    try {
+      await resetMutation.mutateAsync();
+      toast.success('AI scans reset');
+    } catch {
+      toast.error('Failed to reset AI scans. Please try again.');
+    }
+  };
+
+  return (
+    <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 mb-4">
+      <h3 className="text-sm font-semibold text-white mb-1">AI scans</h3>
+      <p className="text-sm text-gray-400">
+        {quota.used} of {quota.limit} used today.
+      </p>
+      {quota.canReset && (
+        <button
+          type="button"
+          disabled={quota.used === 0 || resetMutation.isPending}
+          onClick={() => void handleReset()}
+          className="mt-4 px-4 py-2 rounded-full border border-white/10 bg-white/5 text-sm font-medium text-gray-200 hover:bg-white/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/5"
+        >
+          {resetMutation.isPending ? 'Resetting…' : 'Reset my AI scans'}
+        </button>
+      )}
+    </section>
+  );
+}
+
 function DataSection() {
   const { data: collection } = useCollectionQuery();
   const importMutation = useImportCollectionMutation();
@@ -212,6 +247,8 @@ export function SettingsView() {
       <AccountInfoSection />
 
       <PreferencesSection />
+
+      <AiScansSection />
 
       <DataSection />
 

@@ -150,6 +150,7 @@ export const Scanner: React.FC<ScannerProps> = ({
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   const [quota, setQuota] = useState<ScanQuota | null>(null);
+  const [limitReached, setLimitReached] = useState(false);
   const refreshQuota = useCallback(() => {
     getScanQuota()
       .then(setQuota)
@@ -369,6 +370,7 @@ export const Scanner: React.FC<ScannerProps> = ({
 
   const analyzeImage = async (base64: string) => {
     setError(null);
+    setLimitReached(false);
     setStage('analyzing');
     const startedAt = performance.now();
     try {
@@ -389,6 +391,11 @@ export const Scanner: React.FC<ScannerProps> = ({
         logEvent('scanner', 'AI declined — photo does not look like a record sleeve', { ms });
         setAiGuesses([]);
         setError("That doesn't look like a record sleeve. Fill the frame with just the album cover and try again.");
+        setStage('no_match');
+      } else if (result.limitReached) {
+        logEvent('scanner', 'Daily AI scan limit reached', { ms });
+        setAiGuesses([]);
+        setLimitReached(true);
         setStage('no_match');
       } else if (result.vision?.guesses?.length) {
         const guesses = result.vision.guesses;
@@ -981,7 +988,9 @@ export const Scanner: React.FC<ScannerProps> = ({
                     <p className="text-xs text-gray-400 truncate">{bestGuess(aiGuesses)!.artist}</p>
                   </>
                 ) : (
-                  <p className="text-sm text-gray-300">Couldn't identify this record. Search below to find it.</p>
+                  <p className="text-sm text-gray-300">
+                    {limitReached ? 'No AI scans left today.' : "Couldn't identify this record."} Search below to find it.
+                  </p>
                 )}
               </div>
             </div>

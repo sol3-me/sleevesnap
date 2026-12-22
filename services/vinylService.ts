@@ -124,6 +124,15 @@ export const getScanQuota = async (): Promise<ScanQuota> => {
   return res.json();
 };
 
+/** Admins only: clears the caller's own AI-scan usage for today. */
+export const resetScanQuota = async (): Promise<ScanQuota> => {
+  const res = await apiFetch('/api/scan/quota/reset', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`Failed to reset scan quota (${res.status})`);
+  }
+  return res.json();
+};
+
 /**
  * Uploads a confirmed scan result to the server.  The server adds the record
  * to the collection and stores the perceptual hash for future matching.

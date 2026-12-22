@@ -1,4 +1,5 @@
 import React from 'react';
+import { scanLimitMessage } from '../lib/scanLimitMessage';
 import { ScanQuota } from '../types';
 
 export type QuotaTone = 'exhausted' | 'low' | 'normal';
@@ -36,11 +37,12 @@ export const ScanQuotaBanner: React.FC<ScanQuotaBannerProps> = ({ quota, onViewH
 
   return (
     <div className={`text-xs rounded-xl px-3 py-2 mb-4 border ${toneClasses}`}>
+      {tone === 'exhausted' && <p className="mb-1">{scanLimitMessage(new Date())}</p>}
       <button
         onClick={onViewHistory}
         className="underline underline-offset-2 hover:opacity-80 transition-opacity text-left"
       >
-        {tone === 'exhausted' ? 'Reuse a past scan or search manually instead' : 'Running low — reuse a past scan or search manually'}
+        {tone === 'exhausted' ? 'Reuse a past scan' : 'Running low — reuse a past scan or search manually'}
       </button>
     </div>
   );
