@@ -26,19 +26,19 @@ function geminiTextResponse(text: string): Response {
   return jsonResponse({ candidates: [{ content: { parts: [{ text }] } }] });
 }
 
-function openaiTextResponse(content: string): Response {
+function openRouterTextResponse(content: string): Response {
   return jsonResponse({ choices: [{ message: { content } }] });
 }
 
 beforeEach(() => {
   process.env.GEMINI_API_KEY = 'test-gemini-key';
-  process.env.OPENAI_API_KEY = 'test-openai-key';
+  process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   delete process.env.GEMINI_API_KEY;
-  delete process.env.OPENAI_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
   delete process.env.VISION_MAX_GUESSES;
 });
 
@@ -63,21 +63,21 @@ test('returns Gemini result when Gemini call succeeds', async () => {
   assert.equal(result.guesses[0]?.artist, 'Pink Floyd');
   assert.equal(result.guesses[0]?.title, 'The Dark Side of the Moon');
   assert.equal(
-    calledUrls.some((url) => url.includes('api.openai.com')),
+    calledUrls.some((url) => url.includes('openrouter.ai')),
     false,
   );
 });
 
-test('falls back to OpenAI when Gemini errors', async () => {
-  let openaiCalled = false;
+test('falls back to OpenRouter when Gemini errors', async () => {
+  let openRouterCalled = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
     if (url.includes('generativelanguage.googleapis.com')) {
       return jsonResponse({ error: 'boom' }, 500);
     }
-    if (url.includes('api.openai.com')) {
-      openaiCalled = true;
-      return openaiTextResponse(JSON.stringify({
+    if (url.includes('openrouter.ai')) {
+      openRouterCalled = true;
+      return openRouterTextResponse(JSON.stringify({
         isAlbumCover: true,
         guesses: [{ artist: 'Radiohead', title: 'OK Computer', confidence: 0.8 }],
       }));
@@ -87,7 +87,7 @@ test('falls back to OpenAI when Gemini errors', async () => {
 
   const result = await identifyVinyl(fixtureBuffer);
 
-  assert.equal(openaiCalled, true);
+  assert.equal(openRouterCalled, true);
   assert.equal(result.guesses[0]?.artist, 'Radiohead');
   assert.equal(result.guesses[0]?.title, 'OK Computer');
 });
@@ -106,13 +106,13 @@ test('says which provider failed and why, without repeating anything secret', as
   globalThis.fetch = (async (input: RequestInfo | URL) =>
     urlOf(input).includes('googleapis')
       ? jsonResponse({ error: { code: 404, status: 'NOT_FOUND', message: 'model gone' } }, 404)
-      : jsonResponse({ error: { code: 'invalid_api_key', message: 'Incorrect API key provided: sk-abc' } }, 401)) as typeof fetch;
+      : jsonResponse({ error: { code: 402, message: 'Key sk-abc is out of credits', metadata: { error_type: 'payment_required' } } }, 402)) as typeof fetch;
 
   const { failures } = await identifyVinyl(fixtureBuffer);
 
   assert.deepEqual(failures, [
     { provider: 'Gemini', model: 'gemini-3.5-flash-lite', reason: 'HTTP 404 NOT_FOUND' },
-    { provider: 'OpenAI', model: 'gpt-5.4-nano', reason: 'HTTP 401 invalid_api_key' },
+    { provider: 'OpenRouter', model: 'openai/gpt-6-luna', reason: 'HTTP 402 payment_required' },
   ]);
 });
 
@@ -132,7 +132,7 @@ test('logs the response status and body when a provider returns a non-2xx status
     if (url.includes('generativelanguage.googleapis.com')) {
       return jsonResponse({ error: { message: 'The model is overloaded. Please try again later.' } }, 503);
     }
-    if (url.includes('api.openai.com')) {
+    if (url.includes('openrouter.ai')) {
       return jsonResponse({ error: { message: 'Your organization must be verified to use this model.' } }, 403);
     }
     throw new Error(`Unexpected fetch to ${url}`);
@@ -151,17 +151,17 @@ test('logs the response status and body when a provider returns a non-2xx status
   }
 
   const geminiWarning = warnings.find((line) => line.includes('Gemini call failed'));
-  const openaiWarning = warnings.find((line) => line.includes('OpenAI call failed'));
+  const openRouterWarning = warnings.find((line) => line.includes('OpenRouter call failed'));
 
   assert.ok(geminiWarning?.includes('503'), 'Gemini failure log should include the status code');
   assert.ok(geminiWarning?.includes('overloaded'), 'Gemini failure log should include the response body');
-  assert.ok(openaiWarning?.includes('403'), 'OpenAI failure log should include the status code');
-  assert.ok(openaiWarning?.includes('verified'), 'OpenAI failure log should include the response body');
+  assert.ok(openRouterWarning?.includes('403'), 'OpenRouter failure log should include the status code');
+  assert.ok(openRouterWarning?.includes('verified'), 'OpenRouter failure log should include the response body');
 });
 
 test('returns an ambiguous result and makes no network calls when no API keys are configured', async () => {
   delete process.env.GEMINI_API_KEY;
-  delete process.env.OPENAI_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
 
   let fetchCalled = false;
   globalThis.fetch = (async () => {
@@ -208,15 +208,15 @@ test('returns multiple guesses sorted by confidence and capped by VISION_MAX_GUE
 // ── Non-album-cover detection ───────────────────────────────────────────────
 
 test('reports isAlbumCover: false and no guesses when Gemini says the photo is not a record sleeve', async () => {
-  let openaiCalled = false;
+  let openRouterCalled = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
     if (url.includes('generativelanguage.googleapis.com')) {
       return geminiTextResponse(JSON.stringify({ isAlbumCover: false, guesses: [] }));
     }
-    if (url.includes('api.openai.com')) {
-      openaiCalled = true;
-      return openaiTextResponse(JSON.stringify({ isAlbumCover: true, guesses: [{ artist: 'x', title: 'y', confidence: 0.5 }] }));
+    if (url.includes('openrouter.ai')) {
+      openRouterCalled = true;
+      return openRouterTextResponse(JSON.stringify({ isAlbumCover: true, guesses: [{ artist: 'x', title: 'y', confidence: 0.5 }] }));
     }
     throw new Error(`Unexpected fetch to ${url}`);
   }) as typeof fetch;
@@ -224,17 +224,17 @@ test('reports isAlbumCover: false and no guesses when Gemini says the photo is n
   const result = await identifyVinyl(fixtureBuffer);
 
   assert.deepEqual(result, { isAlbumCover: false, guesses: [] });
-  assert.equal(openaiCalled, false, 'a definitive non-album answer should not fall through to a second provider');
+  assert.equal(openRouterCalled, false, 'a definitive non-album answer should not fall through to a second provider');
 });
 
-test('falls through to OpenAI when Gemini is merely uncertain (no guesses but isAlbumCover true), not just on error', async () => {
+test('falls through to OpenRouter when Gemini is merely uncertain (no guesses but isAlbumCover true), not just on error', async () => {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
     if (url.includes('generativelanguage.googleapis.com')) {
       return geminiTextResponse(JSON.stringify({ isAlbumCover: true, guesses: [] }));
     }
-    if (url.includes('api.openai.com')) {
-      return openaiTextResponse(JSON.stringify({ isAlbumCover: false, guesses: [] }));
+    if (url.includes('openrouter.ai')) {
+      return openRouterTextResponse(JSON.stringify({ isAlbumCover: false, guesses: [] }));
     }
     throw new Error(`Unexpected fetch to ${url}`);
   }) as typeof fetch;
@@ -258,3 +258,53 @@ test('treats a bare guesses array (no isAlbumCover field) as an album cover, for
   assert.equal(result.isAlbumCover, true);
   assert.equal(result.guesses[0]?.artist, 'Legacy');
 });
+
+// ── OpenRouter ──────────────────────────────────────────────────────────────
+
+test('asks OpenRouter for a strict answer from providers that do not keep photos', async () => {
+  delete process.env.GEMINI_API_KEY;
+  let request: { url: string; auth: string | null; body: any } | undefined;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    request = {
+      url: urlOf(input),
+      auth: new Headers(init?.headers).get('authorization'),
+      body: JSON.parse(String(init?.body)),
+    };
+    return openRouterTextResponse(JSON.stringify({
+      isAlbumCover: true,
+      guesses: [{ artist: 'Radiohead', title: 'Kid A', year: '2000', genre: null, confidence: 0.9 }],
+    }));
+  }) as typeof fetch;
+
+  const result = await identifyVinyl(fixtureBuffer);
+
+  assert.equal(request?.url, 'https://openrouter.ai/api/v1/chat/completions');
+  assert.equal(request?.auth, 'Bearer test-openrouter-key');
+  assert.equal(request?.body.model, 'openai/gpt-6-luna');
+  assert.deepEqual(request?.body.provider, { require_parameters: true, data_collection: 'deny' });
+  const format = request?.body.response_format.json_schema;
+  assert.equal(format.strict, true);
+  // Strict mode wants every field listed, so optional ones are allowed to be null instead.
+  const guess = format.schema.properties.guesses.items;
+  assert.deepEqual(guess.required, Object.keys(guess.properties));
+  assert.deepEqual([format.schema.additionalProperties, guess.additionalProperties], [false, false]);
+  assert.deepEqual(result.guesses, [
+    { artist: 'Radiohead', title: 'Kid A', year: '2000', genre: undefined, confidence: 0.9 },
+  ]);
+});
+
+for (const [name, body, reason] of [
+  ['an error', { error: { code: 502, message: 'down', metadata: { error_type: 'provider_unavailable' } } }, 'HTTP 502 provider_unavailable'],
+  ['an error in the choice', { choices: [{ finish_reason: 'error', error: { code: 429, message: 'slow down' } }] }, 'HTTP 429'],
+  ['an empty answer', { choices: [{ finish_reason: 'length', message: { content: '' } }] }, 'Empty answer'],
+] as const) {
+  test(`treats ${name} inside a successful OpenRouter response as a failure`, async () => {
+    delete process.env.GEMINI_API_KEY;
+    globalThis.fetch = (async () => jsonResponse(body)) as typeof fetch;
+
+    const result = await identifyVinyl(fixtureBuffer);
+
+    assert.equal(result.noProviderAnswered, true);
+    assert.equal(result.failures?.find((f) => f.provider === 'OpenRouter')?.reason, reason);
+  });
+}

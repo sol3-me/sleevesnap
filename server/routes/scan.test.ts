@@ -216,7 +216,7 @@ function todayKey(): string {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   delete process.env.GEMINI_API_KEY;
-  delete process.env.OPENAI_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
   delete process.env.VISION_DAILY_LIMIT;
   resetLiveConfig();
   db.exec('DELETE FROM collection');
@@ -271,7 +271,7 @@ test('POST /api/scan skips the vision call when the daily cap is already exceede
   let visionCalled = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com') || url.includes('api.openai.com')) {
+    if (url.includes('generativelanguage.googleapis.com') || url.includes('openrouter.ai')) {
       visionCalled = true;
     }
     return jsonResponse({ error: 'should not be called' }, 500);
@@ -300,7 +300,7 @@ test('POST /api/scan returns the local match immediately without calling vision'
   let visionCalled = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com') || url.includes('api.openai.com')) {
+    if (url.includes('generativelanguage.googleapis.com') || url.includes('openrouter.ai')) {
       visionCalled = true;
     }
     return jsonResponse({ error: 'should not be called' }, 500);
@@ -605,7 +605,7 @@ const makeOwnerAdmin = () =>
 
 test('POST /api/scan refunds the scan when no AI provider answers', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
-  process.env.OPENAI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = (async () => jsonResponse({ error: 'boom' }, 500)) as typeof fetch;
 
   const { server, port } = await startTestServer();
@@ -619,7 +619,7 @@ test('POST /api/scan refunds the scan when no AI provider answers', async () => 
 
 test('POST /api/scan says when the AI is unreachable, and tells only admins why', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
-  process.env.OPENAI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = (async () => jsonResponse({ error: { status: 'NOT_FOUND' } }, 404)) as typeof fetch;
   await makeOwnerAdmin();
 

@@ -86,3 +86,13 @@ test('live lookup rollout: off hides it from admins, admins shows only them, eve
   await load({ scan_limits: LIMITS, live_lookup: 'everyone' });
   assert.deepEqual([seenBy('owner@example.com'), seenBy('tester@example.com')], [true, true]);
 });
+
+test('the OpenRouter model can be changed live, and only to a plain vendor/model name', async () => {
+  assert.equal(getLiveConfig().openRouterModel, 'openai/gpt-6-luna');
+  await load({ openrouter_model: 'anthropic/claude-haiku-5.5' });
+  assert.equal(getLiveConfig().openRouterModel, 'anthropic/claude-haiku-5.5');
+  for (const bad of ['gpt-6-luna', 'a/b/c', 'a/b c', '']) {
+    await load({ openrouter_model: bad });
+    assert.equal(getLiveConfig().openRouterModel, 'anthropic/claude-haiku-5.5', `kept the last good model for "${bad}"`);
+  }
+});
