@@ -1,15 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import type { CardDensity } from '../lib/collectionGrid';
 import { VinylRecord } from '../types';
 import { Icons } from './Icons';
 
 interface VinylCardProps {
   record: VinylRecord;
+  /** Narrow cards drop detail: 'cover' is artwork only, 'compact' adds title/artist. */
+  density?: CardDensity;
   onRemove?: (id: string) => void;
   onArtistClick?: (artistName: string) => void | Promise<void>;
   onEditCover?: (record: VinylRecord) => void;
 }
 
-export const VinylCard: React.FC<VinylCardProps> = ({ record, onRemove, onArtistClick, onEditCover }) => {
+export const VinylCard: React.FC<VinylCardProps> = ({ record, density = 'full', onRemove, onArtistClick, onEditCover }) => {
   const coverCandidates = useMemo(() => {
     const releaseCoverFromMbid = record.musicBrainzId
       ? `https://coverartarchive.org/release/${record.musicBrainzId}/front-500`
@@ -50,6 +53,10 @@ export const VinylCard: React.FC<VinylCardProps> = ({ record, onRemove, onArtist
     (value): value is string => Boolean(value),
   );
 
+  // Two full-size overlay buttons would hide most of a three-per-row cover.
+  const overlayButtonSize = density === 'compact' ? 'w-7 h-7' : 'w-10 h-10 md:w-8 md:h-8';
+  const overlayInset = density === 'compact' ? 'top-1' : 'top-2';
+
   return (
     <div className="group bg-vinyl-800 rounded-2xl overflow-hidden border border-white/5 hover:border-white/15 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-black/40">
       <div className="relative aspect-square bg-vinyl-900">
@@ -75,26 +82,26 @@ export const VinylCard: React.FC<VinylCardProps> = ({ record, onRemove, onArtist
         {/* Subtle sheen so flat artwork doesn't look pasted on */}
         <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-transparent to-white/[0.04] pointer-events-none"></div>
 
-        {onEditCover && (
+        {onEditCover && density !== 'cover' && (
           <button
             onClick={(e) => {
               e.stopPropagation();
               onEditCover(record);
             }}
-            className="absolute top-2 left-2 flex items-center justify-center w-10 h-10 md:w-8 md:h-8 rounded-full bg-black/50 backdrop-blur-sm text-gray-300 hover:bg-white/20 hover:text-white transition-colors md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+            className={`absolute ${overlayInset} ${density === 'compact' ? 'left-1' : 'left-2'} flex items-center justify-center ${overlayButtonSize} rounded-full bg-black/50 backdrop-blur-sm text-gray-300 hover:bg-white/20 hover:text-white transition-colors md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100`}
             aria-label="Change cover"
           >
             <Icons.Camera />
           </button>
         )}
 
-        {onRemove && (
+        {onRemove && density !== 'cover' && (
           <button
             onClick={(e) => {
               e.stopPropagation();
               onRemove(record.id);
             }}
-            className="absolute top-2 right-2 flex items-center justify-center w-10 h-10 md:w-8 md:h-8 rounded-full bg-black/50 backdrop-blur-sm text-gray-300 hover:bg-red-500/90 hover:text-white transition-colors md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+            className={`absolute ${overlayInset} ${density === 'compact' ? 'right-1' : 'right-2'} flex items-center justify-center ${overlayButtonSize} rounded-full bg-black/50 backdrop-blur-sm text-gray-300 hover:bg-red-500/90 hover:text-white transition-colors md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100`}
             aria-label="Remove record"
           >
             <Icons.Trash />
@@ -102,7 +109,8 @@ export const VinylCard: React.FC<VinylCardProps> = ({ record, onRemove, onArtist
         )}
       </div>
 
-      <div className="p-3.5">
+      {density !== 'cover' && (
+      <div className={density === 'compact' ? 'p-2' : 'p-3.5'}>
         <h3 className="font-semibold text-sm text-white truncate" title={record.title}>{record.title}</h3>
         <p className="text-xs text-gray-400 truncate mt-0.5" title={record.artist}>
           {onArtistClick ? (
@@ -120,6 +128,8 @@ export const VinylCard: React.FC<VinylCardProps> = ({ record, onRemove, onArtist
           )}
         </p>
 
+        {density === 'full' && (
+        <>
         {metadata.length > 0 && (
           <p className="mt-1.5 text-[11px] text-gray-500 truncate">{metadata.join(' · ')}</p>
         )}
@@ -130,7 +140,7 @@ export const VinylCard: React.FC<VinylCardProps> = ({ record, onRemove, onArtist
           </p>
         )}
 
-        <div className="mt-2.5 flex items-center gap-3 text-[11px]">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           {musicBrainzReleaseUrl && (
             <a
               href={musicBrainzReleaseUrl}
@@ -150,7 +160,10 @@ export const VinylCard: React.FC<VinylCardProps> = ({ record, onRemove, onArtist
             Discogs <Icons.ExternalLink />
           </a>
         </div>
+        </>
+        )}
       </div>
+      )}
     </div>
   );
 };
