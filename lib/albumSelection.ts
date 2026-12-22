@@ -32,6 +32,9 @@ export function canSaveSelection(selection: AlbumSelection | null, ownedIds: str
 }
 
 /** The full editions behind the ticked ids. Owned ones that MusicBrainz no longer lists come from the collection. */
-export function editionsToSave(_selection: AlbumSelection, _releases: VinylRecord[], _owned: VinylRecord[]): VinylRecord[] {
-  return [];
+export function editionsToSave(selection: AlbumSelection, releases: VinylRecord[], owned: VinylRecord[]): VinylRecord[] {
+  return selection.editionIds.flatMap((id) => {
+    const isEdition = (record: VinylRecord) => record.musicBrainzId === id;
+    return releases.find(isEdition) ?? owned.find(isEdition) ?? [];
+  });
 }

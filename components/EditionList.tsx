@@ -10,6 +10,8 @@ interface EditionListProps {
     releases: SearchRelease[];
     groupThumbnailUrl?: string;
     onReleaseAction: (record: SearchRelease) => void;
+    /** MusicBrainz ids of the ticked editions. Turns the action buttons into tick boxes. */
+    tickedIds?: string[];
     isReleaseActionDisabled?: (record: SearchRelease) => boolean;
     getReleaseActionLabel?: (record: SearchRelease, disabled: boolean) => string;
     getReleaseActionClassName?: (record: SearchRelease, disabled: boolean) => string;
@@ -40,6 +42,7 @@ export function EditionList({
     releases,
     groupThumbnailUrl,
     onReleaseAction,
+    tickedIds,
     isReleaseActionDisabled,
     getReleaseActionLabel,
     getReleaseActionClassName,
@@ -56,8 +59,30 @@ export function EditionList({
     // spam the list; power users opt into seeing them via this toggle.
     const [expandedVariants, setExpandedVariants] = useState<Record<string, boolean>>({});
 
+    const isTicked = (record: SearchRelease) => Boolean(record.musicBrainzId && tickedIds?.includes(record.musicBrainzId));
+
     const renderActionButton = (record: SearchRelease, compactButton: boolean) => {
         const disabled = isReleaseActionDisabled?.(record) ?? false;
+        if (tickedIds) {
+            const ticked = isTicked(record);
+            return (
+                <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={ticked}
+                    aria-label={`I have this edition: ${[record.title, record.format, record.year, record.country && getRegionLabel(record.country)].filter(Boolean).join(', ')}`}
+                    disabled={disabled}
+                    onClick={() => onReleaseAction(record)}
+                    className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${compactButton ? 'self-center shrink-0' : 'self-end'} ${ticked ? 'border-green-500/40 bg-green-500/15 text-green-400' : 'border-white/15 bg-white/5 text-gray-300 hover:bg-white/10'}`}
+                >
+                    <span className={`flex h-4 w-4 items-center justify-center rounded border ${ticked ? 'border-green-400 bg-green-500 text-white' : 'border-gray-500'}`}>
+                        {ticked && <Icons.Check />}
+                    </span>
+                    I have this
+                </button>
+            );
+        }
+
         const actionLabel = getReleaseActionLabel?.(record, disabled) ?? (disabled ? 'Unavailable' : 'Select');
         const defaultClassName = disabled
             ? 'text-xs font-semibold bg-white/5 border border-white/10 text-gray-500 px-3.5 py-1.5 rounded-full cursor-default'
@@ -247,12 +272,13 @@ export function EditionList({
                             // this same variant is the one actually owned, that's otherwise
                             // invisible until the user expands "Show all N regions". No extra
                             // fetch needed: variant.releases is already loaded for the toggle above.
+                            const isOwned = tickedIds ? isTicked : isReleaseActionDisabled;
                             const ownedElsewhere =
                                 !isVariantExpanded &&
-                                isReleaseActionDisabled &&
-                                !isReleaseActionDisabled(variant.representative) &&
+                                isOwned &&
+                                !isOwned(variant.representative) &&
                                 variant.releases.some(
-                                    (record) => record.id !== variant.representative.id && isReleaseActionDisabled(record),
+                                    (record) => record.id !== variant.representative.id && isOwned(record),
                                 );
 
                             const cardExtraContent = (
@@ -260,7 +286,7 @@ export function EditionList({
                                     {ownedElsewhere && (
                                         <p className="mt-1.5">
                                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-green-400 bg-green-500/10 border border-green-500/20 rounded-full px-2 py-0.5">
-                                                <Icons.Check /> Owned — different region
+                                                <Icons.Check /> {tickedIds ? 'Ticked: another region' : 'Owned — different region'}
                                             </span>
                                         </p>
                                     )}

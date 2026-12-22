@@ -4,15 +4,18 @@ interface AlbumCoverProps {
   src?: string;
   /** Tried when `src` is missing or won't load. */
   fallbackSrc?: string;
+  /** Use instead of `src` when there are more places to look, best first. */
+  urls?: string[];
   alt?: string;
   className: string;
 }
 
 /** A square cover that shows a placeholder when there's no artwork. */
-export function AlbumCover({ src, fallbackSrc, alt = '', className }: AlbumCoverProps) {
-  const candidates = [src, fallbackSrc].filter((url): url is string => Boolean(url));
+export function AlbumCover({ src, fallbackSrc, urls = [], alt = '', className }: AlbumCoverProps) {
+  const candidates = [src, fallbackSrc, ...urls].filter((url): url is string => Boolean(url));
+  const candidatesKey = candidates.join(' ');
   const [failures, setFailures] = useState(0);
-  useEffect(() => setFailures(0), [src, fallbackSrc]);
+  useEffect(() => setFailures(0), [candidatesKey]);
 
   const active = candidates[failures];
   return active ? (

@@ -5,6 +5,8 @@ import {
   getCollection,
   importCollection,
   removeRecord,
+  saveAlbum,
+  type SaveAlbumRequest,
   revertRecordCoverToMusicBrainz,
   setRecordCoverPhoto,
 } from '../services/storageService';
@@ -34,13 +36,21 @@ export function useAddToCollectionMutation() {
   });
 }
 
-export function useRemoveFromCollectionMutation() {
+/** Resolves once the collection shows the change. */
+export function useSaveAlbumMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => removeRecord(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: collectionQueryKey });
-    },
+    mutationFn: (album: SaveAlbumRequest) => saveAlbum(album),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
+  });
+}
+
+/** Removes every record of an album. */
+export function useRemoveAlbumMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (records: VinylRecord[]) => Promise.all(records.map((record) => removeRecord(record.id))),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
   });
 }
 

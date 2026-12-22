@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { RootLayout } from './components/Layout';
 import { NotFoundRedirect } from './components/NotFoundRedirect';
+import { AlbumView } from './views/AlbumView';
 import { ArtistDetailView } from './views/ArtistDetailView';
 import { CollectionView } from './views/CollectionView';
 import { DiscoverView } from './views/DiscoverView';
@@ -78,6 +79,12 @@ const reviewRoute = createRoute({
   component: ReviewView,
 });
 
+const albumRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/albums/$albumId',
+  component: AlbumView,
+});
+
 const artistDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/artists/$artistId',
@@ -109,6 +116,7 @@ const routeTree = rootRoute.addChildren([
   discoverRoute,
   scanRoute,
   reviewRoute,
+  albumRoute,
   artistDetailRoute,
   labelDetailRoute,
   settingsRoute,

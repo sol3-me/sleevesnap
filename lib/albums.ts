@@ -99,3 +99,23 @@ export function arrangeAlbums(albums: Album[], grouping: AlbumGrouping, sort: Al
   const compareSections = grouping === 'artist' ? byArtist : byYear;
   return Array.from(sections.values()).sort((a, b) => compareSections(a.albums[0], b.albums[0]));
 }
+
+/** Artwork to try for an album, best first. */
+export function albumCoverUrls({ cover }: Album): string[] {
+  return [
+    cover.coverUrl,
+    cover.thumbnailUrl,
+    cover.releaseGroupId && `https://coverartarchive.org/release-group/${cover.releaseGroupId}/front-500`,
+    cover.musicBrainzId && `https://coverartarchive.org/release/${cover.musicBrainzId}/front-500`,
+  ].filter((url): url is string => Boolean(url));
+}
+
+/** For example "1997 · 12" Vinyl, CD · 2 editions". */
+export function albumDetails({ year, records }: Album): string {
+  const formats = Array.from(new Set(records.map((record) => record.format).filter(Boolean)));
+  return [year, formats.join(', '), records.length > 1 && `${records.length} editions`].filter(Boolean).join(' · ');
+}
+
+export function ownedEditionIds(album: Album | undefined): string[] {
+  return (album?.records ?? []).map((record) => record.musicBrainzId).filter((id): id is string => Boolean(id));
+}

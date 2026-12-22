@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { groupReleasesByFormatAndYear, RepresentativePreferences } from '../lib/filters';
 import { SearchGroupReleases, SearchRelease, SearchResultGroup } from '../types';
 import { AlbumCover } from './AlbumCover';
@@ -13,7 +13,11 @@ interface ReleaseGroupResultsListProps {
     onToggleGroup: (group: SearchResultGroup) => void | Promise<void>;
     /** Adds a sensible representative pressing directly, with no need to expand first. Omit to hide the quick-add button. */
     onQuickAdd?: (group: SearchResultGroup) => void | Promise<void>;
-    onReleaseAction: (record: SearchRelease) => void;
+    /** Replaces the quick-add button, for screens that do something else with a whole album. */
+    renderGroupAction?: (group: SearchResultGroup) => ReactNode;
+    onReleaseAction: (record: SearchRelease, group: SearchResultGroup) => void;
+    /** MusicBrainz ids of a group's ticked editions. Turns each edition's action into a tick box. */
+    getTickedIds?: (group: SearchResultGroup) => string[];
     isReleaseActionDisabled?: (record: SearchRelease) => boolean;
     getReleaseActionLabel?: (record: SearchRelease, disabled: boolean) => string;
     getReleaseActionClassName?: (record: SearchRelease, disabled: boolean) => string;
@@ -39,7 +43,9 @@ export function ReleaseGroupResultsList({
     loadingGroupIds,
     onToggleGroup,
     onQuickAdd,
+    renderGroupAction,
     onReleaseAction,
+    getTickedIds,
     isReleaseActionDisabled,
     getReleaseActionLabel,
     getReleaseActionClassName,
@@ -184,6 +190,10 @@ export function ReleaseGroupResultsList({
                             </div>
 
                             <div className="sm:self-center shrink-0 flex flex-col sm:items-end gap-2">
+                                {renderGroupAction && (
+                                    // The card itself opens and closes the editions.
+                                    <div onClick={(e) => e.stopPropagation()}>{renderGroupAction(group)}</div>
+                                )}
                                 {onQuickAdd && (() => {
                                     const isQuickAdding = Boolean(quickAddingGroupIds[group.releaseGroupId]);
                                     return (
@@ -218,7 +228,7 @@ export function ReleaseGroupResultsList({
                                     }}
                                     className={`w-full sm:w-auto ${compact ? 'sm:min-w-[130px]' : 'sm:min-w-[150px]'} px-4 py-2 rounded-full border border-white/10 bg-white/5 text-sm font-medium text-gray-200 flex items-center justify-center gap-1.5 hover:bg-white/10 transition-colors`}
                                 >
-                                    <span>{isExpanded ? 'Hide releases' : 'Show releases'}</span>
+                                    <span>{isExpanded ? 'Hide releases & variants' : 'See releases & variants'}</span>
                                     <span className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}><Icons.ChevronDown /></span>
                                 </button>
                             </div>
@@ -237,7 +247,8 @@ export function ReleaseGroupResultsList({
                                     <EditionList
                                         releases={releases}
                                         groupThumbnailUrl={group.thumbnailUrl}
-                                        onReleaseAction={onReleaseAction}
+                                        onReleaseAction={(record) => onReleaseAction(record, group)}
+                                        tickedIds={getTickedIds?.(group)}
                                         isReleaseActionDisabled={isReleaseActionDisabled}
                                         getReleaseActionLabel={getReleaseActionLabel}
                                         getReleaseActionClassName={getReleaseActionClassName}

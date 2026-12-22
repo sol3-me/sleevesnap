@@ -1,71 +1,60 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { CoverPickerModal } from '../components/CoverPickerModal';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlbumCard } from '../components/AlbumCard';
 import { Icons } from '../components/Icons';
-import { VinylCard } from '../components/VinylCard';
-import {
-  collectionQueryKey,
-  useCollectionQuery,
-  useRemoveFromCollectionMutation,
-  useRevertCoverMutation,
-  useSetCoverPhotoMutation,
-} from '../hooks/useCollection';
+import { useCollectionQuery } from '../hooks/useCollection';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../hooks/useSettings';
+import {
+  ALBUM_GROUPINGS,
+  ALBUM_SORTS,
+  arrangeAlbums,
+  findAlbum,
+  toAlbums,
+  type AlbumGrouping,
+  type AlbumSort,
+} from '../lib/albums';
 import { collectionGridFor } from '../lib/collectionGrid';
-import { resolveArtistEntityByName } from '../lib/entityResolvers';
-import { VinylRecord } from '../types';
 
 const routeApi = getRouteApi('/');
-
-// How long "Undo" stays clickable after removing a record before the delete
-// actually reaches the server. Matched to the toast's own visible duration
-// below so the affordance never disappears before the action it undoes.
-const REMOVE_UNDO_WINDOW_MS = 5000;
 
 // Pixels aren't a mental model users reach for, so size is a discrete S/M/L
 // choice (ux-improvement-plan.md §3.7). The label is what's persisted
 // server-side; lib/collectionGrid.ts decides what it means per layout.
 const CARD_SIZES = ['S', 'M', 'L'] as const;
 
+/** A choice remembered on this device. */
+function useRememberedChoice<Choice extends string>(key: string, options: Record<Choice, string>, fallback: Choice) {
+  const [choice, setChoice] = useState<Choice>(() => {
+    const stored = window.localStorage.getItem(key);
+    return stored !== null && Object.hasOwn(options, stored) ? (stored as Choice) : fallback;
+  });
+  const choose = (next: Choice) => {
+    setChoice(next);
+    window.localStorage.setItem(key, next);
+  };
+  return [choice, choose] as const;
+}
+
 export function CollectionView() {
   const { highlight } = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
   const { data: collection } = useCollectionQuery();
-  const removeMutation = useRemoveFromCollectionMutation();
-  const setCoverPhotoMutation = useSetCoverPhotoMutation();
-  const revertCoverMutation = useRevertCoverMutation();
-  // Tracked by id (not the record itself) and re-derived from the live query
-  // below, so the modal reflects the updated cover/coverSource the instant a
-  // mutation succeeds instead of showing a stale snapshot.
-  const [coverPickerRecordId, setCoverPickerRecordId] = useState<string | null>(null);
-  const coverPickerRecord = collection.find((r) => r.id === coverPickerRecordId) ?? null;
-  const queryClient = useQueryClient();
   const isMobileLayout = useIsMobileLayout();
   const { data: settings } = useSettingsQuery();
   const updateSettingsMutation = useUpdateSettingsMutation();
   const grid = collectionGridFor(settings.cardSize, isMobileLayout);
+  const [sort, setSort] = useRememberedChoice<AlbumSort>('collection-sort', ALBUM_SORTS, 'added');
+  const [grouping, setGrouping] = useRememberedChoice<AlbumGrouping>('collection-grouping', ALBUM_GROUPINGS, 'none');
+
+  const albums = useMemo(() => toAlbums(collection), [collection]);
+  const sections = useMemo(() => arrangeAlbums(albums, grouping, sort), [albums, grouping, sort]);
+  const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
-  // Records the user has just removed but hasn't been sent to the server
-  // yet, keyed by record id — gives the "Undo" toast action a window to
-  // cancel the delete before it actually happens.
-  const pendingRemovalsRef = useRef<Record<string, { record: VinylRecord; timeoutId: ReturnType<typeof setTimeout> }>>({});
 
-  // Cancel any in-flight "undo window" deletes on unmount so we never call
-  // the remove mutation against a component that's gone away.
-  useEffect(() => {
-    return () => {
-      for (const id of Object.keys(pendingRemovalsRef.current)) {
-        clearTimeout(pendingRemovalsRef.current[id].timeoutId);
-      }
-    };
-  }, []);
-
-  // Scroll a just-confirmed "already in your collection" record into view and
-  // briefly highlight it, then clear the `highlight` search param so a
-  // refresh or share of the URL doesn't keep re-triggering the animation.
+  // Scroll a just-saved album into view and briefly highlight it, then clear
+  // the `highlight` search param so a refresh or share of the URL doesn't
+  // keep re-triggering the animation.
   useEffect(() => {
     if (!highlight) return;
 
@@ -75,64 +64,6 @@ export function CollectionView() {
     }, 2500);
     return () => clearTimeout(timeout);
   }, [highlight, navigate]);
-
-  // Optimistically hides the record immediately, but only actually deletes it
-  // server-side after a short grace period — the "Undo" toast action cancels
-  // the pending delete and restores it. One mis-tap on mobile shouldn't
-  // permanently destroy a collection entry with no way back.
-  const handleRemoveFromCollection = (id: string) => {
-    const record = collection.find((r) => r.id === id);
-    if (!record) return;
-
-    queryClient.setQueryData<VinylRecord[]>(collectionQueryKey, (prev) => (prev ?? []).filter((r) => r.id !== id));
-
-    const timeoutId = setTimeout(() => {
-      delete pendingRemovalsRef.current[id];
-      removeMutation.mutate(id, {
-        onError: () => {
-          void queryClient.invalidateQueries({ queryKey: collectionQueryKey });
-          toast.error(`Failed to remove "${record.title}"`);
-        },
-      });
-    }, REMOVE_UNDO_WINDOW_MS);
-
-    pendingRemovalsRef.current[id] = { record, timeoutId };
-
-    toast(`Removed "${record.title}"`, {
-      duration: REMOVE_UNDO_WINDOW_MS,
-      action: {
-        label: 'Undo',
-        onClick: () => {
-          const pending = pendingRemovalsRef.current[id];
-          if (!pending) return;
-          clearTimeout(pending.timeoutId);
-          delete pendingRemovalsRef.current[id];
-          queryClient.setQueryData<VinylRecord[]>(collectionQueryKey, (prev) => [pending.record, ...(prev ?? [])]);
-        },
-      },
-    });
-  };
-
-  const openArtistDetail = useCallback(async (artistName: string) => {
-    const trimmed = artistName.trim();
-    if (!trimmed) return;
-
-    try {
-      const artist = await resolveArtistEntityByName(trimmed);
-      if (!artist) {
-        toast.error('Could not find a matching artist detail page.');
-        return;
-      }
-
-      void navigate({
-        to: '/artists/$artistId',
-        params: { artistId: artist.id },
-        search: { name: artist.name, page: 1 },
-      });
-    } catch {
-      toast.error('Failed to open artist detail page. Please try again.');
-    }
-  }, [navigate]);
 
   return (
     <div className="p-4 md:p-8 pb-28 md:pb-24">
@@ -146,11 +77,11 @@ export function CollectionView() {
         Add Record
       </Link>
 
-      <div className="flex justify-between items-center mb-6 md:mb-8">
+      <div className="flex justify-between items-center mb-4">
         <div className="flex items-baseline gap-3">
           <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white">Collection</h2>
           <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-gray-400">
-            {collection.length} {collection.length === 1 ? 'record' : 'records'}
+            {albums.length} {albums.length === 1 ? 'album' : 'albums'}
           </span>
         </div>
         <div
@@ -176,7 +107,7 @@ export function CollectionView() {
         </div>
       </div>
 
-      {collection.length === 0 ? (
+      {albums.length === 0 ? (
         <div className="flex flex-col items-center text-center py-20 px-6 bg-vinyl-900/60 rounded-3xl border border-dashed border-white/10">
           <div className="text-gray-600 mb-4 animate-spin-slow">
             <Icons.Disc />
@@ -201,54 +132,71 @@ export function CollectionView() {
           </div>
         </div>
       ) : (
-        <div
-          className={`grid md:gap-5 ${grid.density === 'full' ? 'gap-3' : 'gap-2'}`}
-          style={{ gridTemplateColumns: grid.gridTemplateColumns }}
-        >
-          {collection.map(record => (
-            <div
-              key={record.id}
-              ref={record.id === highlight ? highlightedCardRef : undefined}
-              className={
-                record.id === highlight
-                  ? 'rounded-2xl ring-2 ring-vinyl-accent ring-offset-4 ring-offset-vinyl-950 transition-shadow'
-                  : undefined
-              }
-            >
-              <VinylCard
-                record={record}
-                density={grid.density}
-                onRemove={handleRemoveFromCollection}
-                onArtistClick={(artistName) => {
-                  void openArtistDetail(artistName);
-                }}
-                onEditCover={(r) => setCoverPickerRecordId(r.id)}
-              />
-            </div>
-          ))}
-        </div>
-      )}
+        <>
+          <div className="mb-5 flex flex-wrap gap-2">
+            <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={setSort} />
+            <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={setGrouping} />
+          </div>
 
-      <CoverPickerModal
-        record={coverPickerRecord}
-        isSaving={setCoverPhotoMutation.isPending || revertCoverMutation.isPending}
-        onClose={() => setCoverPickerRecordId(null)}
-        onUploadPhoto={(photo) => {
-          if (!coverPickerRecordId) return;
-          setCoverPhotoMutation.mutate(
-            { id: coverPickerRecordId, photo },
-            {
-              onError: () => toast.error('Failed to set cover photo. Please try again.'),
-            },
-          );
-        }}
-        onRevertToMusicBrainz={() => {
-          if (!coverPickerRecordId) return;
-          revertCoverMutation.mutate(coverPickerRecordId, {
-            onError: () => toast.error('Failed to revert cover. Please try again.'),
-          });
-        }}
-      />
+          {sections.map((section) => (
+            <section key={section.heading} className="mb-8">
+              {section.heading && (
+                <h3 className="mb-3 flex items-baseline gap-2 text-lg font-semibold text-white">
+                  {section.heading}
+                  <span className="text-xs font-medium text-gray-500">{section.albums.length}</span>
+                </h3>
+              )}
+              <div
+                className={`grid md:gap-5 ${grid.density === 'full' ? 'gap-3' : 'gap-2'}`}
+                style={{ gridTemplateColumns: grid.gridTemplateColumns }}
+              >
+                {section.albums.map((album) => (
+                  <div
+                    key={album.id}
+                    ref={album === highlightedAlbum ? highlightedCardRef : undefined}
+                    className={
+                      album === highlightedAlbum
+                        ? 'rounded-2xl ring-2 ring-vinyl-accent ring-offset-4 ring-offset-vinyl-950 transition-shadow'
+                        : undefined
+                    }
+                  >
+                    <AlbumCard album={album} density={grid.density} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </>
+      )}
     </div>
+  );
+}
+
+function ChoiceMenu<Choice extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: Record<Choice, string>;
+  value: Choice;
+  onChange: (choice: Choice) => void;
+}) {
+  return (
+    <label className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1.5 pl-3.5 pr-2 text-xs font-medium text-gray-500">
+      {label}
+      <select
+        value={value}
+        onChange={(event: { target: { value: string } }) => onChange(event.target.value as Choice)}
+        className="bg-transparent text-sm text-gray-200 focus:outline-none [&>option]:bg-vinyl-900"
+      >
+        {(Object.entries(options) as Array<[Choice, string]>).map(([choice, name]) => (
+          <option key={choice} value={choice}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

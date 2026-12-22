@@ -30,7 +30,7 @@ export function typeBucketForGroup(group: SearchResultGroup): string {
 
 // Shared ordering: priority items first (in the order given), then
 // everything else alphabetically, Unknown last. Used for the type dropdown,
-// and for grouping releases inside an expanded group's "Show releases"
+// and for grouping releases inside an expanded group's "See releases & variants"
 // accordion, so both stay visually consistent.
 export function sortBucketsWithPriority(buckets: string[], priority: string[]): string[] {
   const priorityPresent = priority.filter((bucket) => buckets.includes(bucket));

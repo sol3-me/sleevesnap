@@ -7,7 +7,7 @@ import { VinylRecord } from '../types';
 
 export const getCollection = async (): Promise<VinylRecord[]> => {
   const res = await apiFetch('/api/collection');
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error('Failed to load collection.');
   return res.json();
 };
 
@@ -21,8 +21,29 @@ export const addRecord = async (record: VinylRecord): Promise<boolean> => {
   return res.ok;
 };
 
+export interface SaveAlbumRequest {
+  albumId: string;
+  artist: string;
+  title: string;
+  /** Every edition owned from now on. Any other edition of this album is removed. */
+  editions: VinylRecord[];
+  /** Bare base64. Becomes the cover if the album is new. */
+  photo?: string;
+}
+
+export const saveAlbum = async ({ albumId, ...album }: SaveAlbumRequest): Promise<VinylRecord[]> => {
+  const res = await apiFetch(`/api/collection/albums/${encodeURIComponent(albumId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(album),
+  });
+  if (!res.ok) throw new Error('Failed to save album.');
+  return ((await res.json()) as { records: VinylRecord[] }).records;
+};
+
 export const removeRecord = async (id: string): Promise<void> => {
-  await apiFetch(`/api/collection/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const res = await apiFetch(`/api/collection/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to remove record.');
 };
 
 export const clearCollection = async (): Promise<void> => {
