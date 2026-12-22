@@ -5,8 +5,11 @@ import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
+import { FocusRing } from '../components/FocusRing';
+import { useTapToFocus } from '../hooks/useTapToFocus';
 import { bestGuess, confidenceTier, confidenceTierLabel, guessToFields } from '../lib/aiGuessFields';
 import { findOwnedAlbum } from '../lib/ownedAlbum';
+import { openRearCamera } from '../lib/camera';
 import { triggerImageDownload } from '../lib/downloadImage';
 import { SNAP_TEXT_OUTLINE } from '../lib/snapOutline';
 import { videoSquare, viewfinderSquare } from '../lib/viewfinder';
@@ -118,6 +121,8 @@ export const Scanner: React.FC<ScannerProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const isMounted = useRef(true);
+  const { ring, onPointerDown } = useTapToFocus(videoRef);
 
   const [stage, setStage] = useState<Stage>('capture');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -175,15 +180,12 @@ export const Scanner: React.FC<ScannerProps> = ({
     // Reset readiness while acquiring/attaching a new stream.
     setIsVideoReady(false);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'environment',
-          // Non-standard but widely honored on Chromium/Android; ignored
-          // elsewhere (e.g. Safari) rather than rejected. Helps with sleeves
-          // held close to the lens where autofocus otherwise tends to hunt.
-          advanced: [{ focusMode: 'continuous' }],
-        } as unknown as MediaTrackConstraints,
-      });
+      const stream = await openRearCamera(navigator.mediaDevices);
+      // Trying lenses can take a moment; don't leave the camera on if the user has gone.
+      if (!isMounted.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setIsStreaming(true);
 
@@ -220,7 +222,11 @@ export const Scanner: React.FC<ScannerProps> = ({
   // before the user had chosen to use the camera at all, and pressing the
   // (already-streaming) shutter never re-triggered a fresh request.
   useEffect(() => {
-    return () => stopCamera();
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      stopCamera();
+    };
   }, [stopCamera]);
 
   const handleOpenCamera = useCallback(() => {
@@ -757,6 +763,7 @@ export const Scanner: React.FC<ScannerProps> = ({
           {/* Video + viewfinder — the square frame is what actually gets captured. */}
           <div
             ref={videoContainerRef}
+            onPointerDown={onPointerDown}
             className="flex-1 min-h-0 relative overflow-hidden rounded-3xl bg-vinyl-900 border border-white/10"
           >
             <video
@@ -774,6 +781,7 @@ export const Scanner: React.FC<ScannerProps> = ({
             />
 
             {frameRect.size > 0 && <ViewfinderFrame square={frameRect} isCapturing={isCapturing} />}
+            <FocusRing at={ring} />
 
             {/* Capture flash */}
             <div
