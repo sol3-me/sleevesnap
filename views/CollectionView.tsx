@@ -14,28 +14,21 @@ import {
 } from '../hooks/useCollection';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../hooks/useSettings';
+import { collectionGridFor } from '../lib/collectionGrid';
 import { resolveArtistEntityByName } from '../lib/entityResolvers';
 import { VinylRecord } from '../types';
 
 const routeApi = getRouteApi('/');
 
-const COLLECTION_CARD_SIZE_MIN = 180;
-const COLLECTION_CARD_SIZE_MAX = 360;
-const DEFAULT_COLLECTION_CARD_SIZE = 240;
 // How long "Undo" stays clickable after removing a record before the delete
 // actually reaches the server. Matched to the toast's own visible duration
 // below so the affordance never disappears before the action it undoes.
 const REMOVE_UNDO_WINDOW_MS = 5000;
 
-// Pixels aren't a mental model users reach for — a discrete S/M/L choice
-// covers the real need (ux-improvement-plan.md §3.7). Bounds match the old
-// slider's min/mid/max. The label (not the px value) is what's persisted
-// server-side, in case these px values ever get retuned.
-const COLLECTION_CARD_SIZE_PRESETS = [
-  { label: 'S', size: COLLECTION_CARD_SIZE_MIN },
-  { label: 'M', size: DEFAULT_COLLECTION_CARD_SIZE },
-  { label: 'L', size: COLLECTION_CARD_SIZE_MAX },
-] as const;
+// Pixels aren't a mental model users reach for, so size is a discrete S/M/L
+// choice (ux-improvement-plan.md §3.7). The label is what's persisted
+// server-side; lib/collectionGrid.ts decides what it means per layout.
+const CARD_SIZES = ['S', 'M', 'L'] as const;
 
 export function CollectionView() {
   const { highlight } = routeApi.useSearch();
@@ -53,9 +46,7 @@ export function CollectionView() {
   const isMobileLayout = useIsMobileLayout();
   const { data: settings } = useSettingsQuery();
   const updateSettingsMutation = useUpdateSettingsMutation();
-  const collectionCardSize =
-    COLLECTION_CARD_SIZE_PRESETS.find((preset) => preset.label === settings.cardSize)?.size ??
-    DEFAULT_COLLECTION_CARD_SIZE;
+  const grid = collectionGridFor(settings.cardSize, isMobileLayout);
   const highlightedCardRef = useRef<HTMLDivElement>(null);
   // Records the user has just removed but hasn't been sent to the server
   // yet, keyed by record id — gives the "Undo" toast action a window to
@@ -167,19 +158,19 @@ export function CollectionView() {
           aria-label="Collection card size"
           className="flex items-center gap-1 px-1.5 py-1 rounded-full border border-white/10 bg-white/5"
         >
-          {COLLECTION_CARD_SIZE_PRESETS.map((preset) => (
+          {CARD_SIZES.map((size) => (
             <button
-              key={preset.label}
+              key={size}
               type="button"
-              onClick={() => updateSettingsMutation.mutate({ cardSize: preset.label })}
-              aria-pressed={settings.cardSize === preset.label}
+              onClick={() => updateSettingsMutation.mutate({ cardSize: size })}
+              aria-pressed={settings.cardSize === size}
               className={`w-7 h-7 rounded-full text-xs font-semibold transition-colors ${
-                settings.cardSize === preset.label
+                settings.cardSize === size
                   ? 'bg-vinyl-accent/20 text-vinyl-accent'
                   : 'text-gray-500 hover:text-gray-300'
               }`}
             >
-              {preset.label}
+              {size}
             </button>
           ))}
         </div>
@@ -211,18 +202,8 @@ export function CollectionView() {
         </div>
       ) : (
         <div
-          // Fixed (not stretchy 1fr) column size on mobile too: at real phone
-          // widths (~375-430px), S/M/L (180/240/360px) mostly only fit one
-          // column anyway, and a 1fr column always stretches to fill 100% of
-          // that single column regardless of the minmax minimum — so S and M
-          // rendered identically. Fixed width makes the size choice visible
-          // no matter how many columns fit; centered so a single small card
-          // doesn't sit flush-left with a large dead gap beside it.
-          className="grid gap-3 md:gap-5"
-          style={{
-            gridTemplateColumns: `repeat(auto-fill, minmax(${collectionCardSize}px, ${collectionCardSize}px))`,
-            justifyContent: isMobileLayout ? 'center' : 'flex-start',
-          }}
+          className={`grid md:gap-5 ${grid.density === 'full' ? 'gap-3' : 'gap-2'}`}
+          style={{ gridTemplateColumns: grid.gridTemplateColumns }}
         >
           {collection.map(record => (
             <div
@@ -236,6 +217,7 @@ export function CollectionView() {
             >
               <VinylCard
                 record={record}
+                density={grid.density}
                 onRemove={handleRemoveFromCollection}
                 onArtistClick={(artistName) => {
                   void openArtistDetail(artistName);
