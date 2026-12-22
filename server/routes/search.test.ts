@@ -56,7 +56,7 @@ const laminatedDenimExact = loadRgFixture('release-group-search-laminated-denim-
 const laminatedDenimFallback = loadRgFixture('release-group-search-laminated-denim-fallback-real.json');
 const laminatedDenimReleases = loadRgFixture('release-releases-by-group-laminated-denim-real.json');
 
-/** Mocks both /ws/2/release-group (paged by offset, from the three real page fixtures) and /ws/2/release?query=rgid:X (from the consolidated real releases-by-id fixture). */
+/** Mocks both /ws/2/release-group (paged by offset, from the three real page fixtures) and /ws/2/release?release-group=X (from the consolidated real releases-by-id fixture). */
 function mockReleaseGroupEndpoints(): typeof fetch {
     return (async (input) => {
         const target =
@@ -76,9 +76,7 @@ function mockReleaseGroupEndpoints(): typeof fetch {
         }
 
         if (url.pathname === '/ws/2/release') {
-            const rgidParam = url.searchParams.get('query') ?? '';
-            const match = /rgid:(\S+)/.exec(rgidParam);
-            const rgid = match?.[1];
+            const rgid = url.searchParams.get('release-group');
             if (rgid && rgReleasesById[rgid]) {
                 return jsonResponse(rgReleasesById[rgid]);
             }
@@ -192,8 +190,10 @@ test('GET group releases requests media and returns discogs master when availabl
         const url = new URL(target);
 
         if (url.pathname === '/ws/2/release') {
-            assert.equal(url.searchParams.get('query'), 'rgid:test-group');
-            assert.equal(url.searchParams.get('inc'), 'media');
+            // Their search service is the first thing to be turned away when MusicBrainz is busy.
+            assert.equal(url.searchParams.get('query'), null);
+            assert.equal(url.searchParams.get('release-group'), 'test-group');
+            assert.equal(url.searchParams.get('inc'), 'media artist-credits release-groups');
             return jsonResponse({
                 releases: [
                     {
@@ -311,6 +311,50 @@ test('GET group releases returns 502 (not a false-success empty list) when Music
     try {
         const res = await requestJson(port, '/api/search/groups/rate-limited-group/releases');
         assert.equal(res.statusCode, 502, 'a persistent MusicBrainz failure must not look like a successful empty result');
+    } finally {
+        await closeServer(server);
+    }
+});
+
+test('GET group releases outlasts a busy spell at MusicBrainz', async () => {
+    let calls = 0;
+    globalThis.fetch = (async (input) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname !== '/ws/2/release') return jsonResponse({ relations: [] });
+        calls++;
+        return calls <= 5
+            ? jsonResponse({ error: 'The MusicBrainz web server is currently busy.' }, 503)
+            : jsonResponse({ 'release-count': 1, releases: [{ id: 'worth-the-wait', title: 'Patience', media: [{ format: 'CD' }] }] });
+    }) as typeof fetch;
+
+    const { server, port } = await startTestServer();
+    try {
+        const res = await requestJson(port, '/api/search/groups/busy-group/releases');
+        assert.equal(res.statusCode, 200);
+        assert.deepEqual(res.json.releases.map((r: { musicBrainzId: string }) => r.musicBrainzId), ['worth-the-wait']);
+    } finally {
+        await closeServer(server);
+    }
+});
+
+// MusicBrainz sends fewer than asked for when the releases have many tracks.
+test('GET group releases keeps going until it has every edition', async () => {
+    const offsets: string[] = [];
+    globalThis.fetch = (async (input) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname !== '/ws/2/release') return jsonResponse({ relations: [] });
+        const offset = Number(url.searchParams.get('offset') ?? 0);
+        offsets.push(String(offset));
+        const ids = ['one', 'two', 'three'].slice(offset, offset + 2);
+        return jsonResponse({ 'release-count': 3, releases: ids.map((id) => ({ id, title: 'Box Set', media: [{ format: 'CD' }] })) });
+    }) as typeof fetch;
+
+    const { server, port } = await startTestServer();
+    try {
+        const res = await requestJson(port, '/api/search/groups/paged-group/releases');
+        assert.equal(res.statusCode, 200);
+        assert.deepEqual(res.json.releases.map((r: { musicBrainzId: string }) => r.musicBrainzId), ['one', 'two', 'three']);
+        assert.deepEqual(offsets, ['0', '2']);
     } finally {
         await closeServer(server);
     }
