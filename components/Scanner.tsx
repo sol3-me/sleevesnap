@@ -1,13 +1,21 @@
+import { Link } from '@tanstack/react-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AdvancedSearchFields, AdvancedSearchFieldsValue } from '../components/AdvancedSearchFields';
 import { AiGuessChips } from '../components/AiGuessChips';
 import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
+import { Icons } from '../components/Icons';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
+import { SaveSelectionBar } from '../components/SaveSelectionBar';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
+import { useSaveAlbumMutation } from '../hooks/useCollection';
+import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { bestGuess, confidenceTier, confidenceTierLabel, guessToFields } from '../lib/aiGuessFields';
+import { AlbumSelection, canSaveSelection, editionsToSave, tickedEditions, toggleEdition } from '../lib/albumSelection';
+import { findAlbum, ownedEditionIds, toAlbums } from '../lib/albums';
+import { firstShownRelease } from '../lib/filters';
 import { findOwnedAlbum } from '../lib/ownedAlbum';
 import { openRearCamera } from '../lib/camera';
 import { triggerImageDownload } from '../lib/downloadImage';
@@ -23,7 +31,6 @@ import {
   listScanHistory,
   scanImage,
   searchVinylReleaseGroups,
-  submitScan,
 } from '../services/vinylService';
 import {
   AiFailure,
@@ -32,6 +39,7 @@ import {
   ScanVisionSuggestion,
   SearchGroupReleases,
   SearchIntent,
+  SearchRelease,
   SearchResultGroup,
   VinylRecord,
 } from '../types';
@@ -54,7 +62,7 @@ function hasAnyIntentField(fields: AdvancedSearchFieldsValue): boolean {
 type CaptureMethod = 'camera' | 'upload' | 'drag-drop' | 'paste';
 
 interface ScannerProps {
-  /** Called when a genuinely new record has just been saved to the collection. */
+  /** Called once the chosen editions are saved, with the first of them. */
   onScanComplete: (record: VinylRecord) => void;
   /** Called when the scanned/selected record was already in the collection — no save occurred, so no API call is needed here. */
   onAlreadyInCollection: (record: VinylRecord) => void;
@@ -104,7 +112,6 @@ type Stage =
   | 'no_match'          // no match; show manual search box
   | 'searching'         // waiting for /api/search response
   | 'search_results'    // search results ready; user picks one
-  | 'saving'            // saving confirmed result to collection
   | 'history';          // browsing past AI-assisted scans
 
 export const Scanner: React.FC<ScannerProps> = ({
@@ -141,6 +148,11 @@ export const Scanner: React.FC<ScannerProps> = ({
   // search state
   const [searchFields, setSearchFields] = useState<AdvancedSearchFieldsValue>(emptySearchFields);
   const [searchGroups, setSearchGroups] = useState<SearchResultGroup[]>([]);
+  // What the user has ticked but not saved. New results start again.
+  const [selection, setSelection] = useState<AlbumSelection | null>(null);
+  useEffect(() => setSelection(null), [searchGroups]);
+  const saveAlbum = useSaveAlbumMutation();
+  const preferences = useRepresentativePreferences();
   const [groupReleases, setGroupReleases] = useState<Record<string, SearchGroupReleases>>({});
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [loadingGroupIds, setLoadingGroupIds] = useState<Record<string, true>>({});
@@ -504,45 +516,60 @@ export const Scanner: React.FC<ScannerProps> = ({
     triggerImageDownload(capturedImage, `sleevesnap-scan-${Date.now()}.jpg`);
   };
 
-  // ── Confirm & save ──────────────────────────────────────────────────────────
+  // ── Choose & save ───────────────────────────────────────────────────────────
 
-  const confirmSelection = async (record: VinylRecord) => {
+  const ownedAlbumFor = (group: SearchResultGroup) => {
+    const owned = collection && findOwnedAlbum(collection, group);
+    return owned ? findAlbum(toAlbums(collection), owned.id) : undefined;
+  };
+
+  const toggleRelease = (release: SearchRelease, group: SearchResultGroup) => {
+    if (!release.musicBrainzId) return;
+    setSelection(toggleEdition(selection, group.releaseGroupId, ownedEditionIds(ownedAlbumFor(group)), release.musicBrainzId));
+  };
+
+  const chooseAlbum = async (group: SearchResultGroup) => {
+    const release = firstShownRelease((await loadReleases(group.releaseGroupId)).releases, preferences);
+    if (!release?.musicBrainzId) {
+      setError(`Couldn't load the editions of "${group.title}". Please try again.`);
+      return;
+    }
     setError(null);
-    setStage('saving');
+    setSelection({ albumId: group.releaseGroupId, editionIds: [release.musicBrainzId] });
+  };
+
+  const selectedGroup = searchGroups.find((group) => group.releaseGroupId === selection?.albumId);
+  const selectedAlbum = selectedGroup && ownedAlbumFor(selectedGroup);
+  const editions = selection
+    ? editionsToSave(selection, groupReleases[selection.albumId]?.releases ?? [], selectedAlbum?.records ?? [])
+    : [];
+  const canSave = collection !== null && canSaveSelection(selection, ownedEditionIds(selectedAlbum));
+
+  const selectionSummary = () => {
+    if (!selectedGroup || editions.length === 0) return 'Choose an album or edition above.';
+    if (collection === null) return "Your collection hasn't loaded yet.";
+    if (!canSave) return 'No changes to save.';
+    const [first] = editions;
+    const chosen = editions.length === 1 ? [first.format, first.year].filter(Boolean).join(', ') : `${editions.length} editions`;
+    return [selectedGroup.title, chosen].filter(Boolean).join(' · ');
+  };
+
+  const saveSelection = async () => {
+    if (!selectedGroup || !canSave) return;
+    setError(null);
     try {
-      const saved = await submitScan({
-        artist: record.artist,
-        title: record.title,
-        year: record.year,
-        releaseDate: record.releaseDate,
-        genre: record.genre,
-        format: record.format,
-        country: record.country,
-        releaseStatus: record.releaseStatus,
-        edition: record.edition,
-        musicBrainzId: record.musicBrainzId,
-        releaseGroupId: record.releaseGroupId,
-        releaseGroupTitle: record.releaseGroupTitle,
-        releaseGroupUrl: record.releaseGroupUrl,
-        releaseUrl: record.releaseUrl,
-        discogsUrl: record.discogsUrl,
-        thumbnailUrl: record.thumbnailUrl,
-        notes: record.notes,
-        capturedImage: capturedImage ?? undefined,
-        coverUrl: record.coverUrl,
+      const [saved] = await saveAlbum.mutateAsync({
+        albumId: selectedGroup.releaseGroupId,
+        artist: selectedGroup.artist,
+        title: selectedGroup.title,
+        editions,
+        photo: capturedImage ?? undefined,
       });
-      logEvent('scanner', 'Saved to collection', { artist: saved.artist, title: saved.title });
+      logEvent('scanner', 'Saved to collection', { artist: saved.artist, title: saved.title, editions: editions.length });
       onScanComplete(saved);
     } catch (err) {
-      // 409 = already in collection; treat as success
-      if (err instanceof Error && err.message.includes('already in collection')) {
-        logEvent('scanner', 'Save skipped — already in collection', { artist: record.artist, title: record.title });
-        onAlreadyInCollection(record);
-      } else {
-        logWarn('scanner', 'Save failed', { artist: record.artist, title: record.title, error: err instanceof Error ? err.message : String(err) });
-        setError(err instanceof Error ? err.message : 'Failed to save record.');
-        setStage('search_results');
-      }
+      logWarn('scanner', 'Save failed', { title: selectedGroup.title, error: err instanceof Error ? err.message : String(err) });
+      setError(err instanceof Error ? err.message : 'Failed to save album.');
     }
   };
 
@@ -623,20 +650,14 @@ export const Scanner: React.FC<ScannerProps> = ({
     }
   };
 
-  const toggleGroupExpanded = async (group: SearchResultGroup) => {
-    const groupId = group.releaseGroupId;
-    const currentlyOpen = Boolean(expandedGroups[groupId]);
-    const nextOpen = !currentlyOpen;
-
-    setExpandedGroups((prev) => ({ ...prev, [groupId]: nextOpen }));
-    if (!nextOpen || groupReleases[groupId] || loadingGroupIds[groupId]) {
-      return;
-    }
+  const loadReleases = async (groupId: string): Promise<SearchGroupReleases> => {
+    if (groupReleases[groupId]?.releases.length) return groupReleases[groupId];
 
     setLoadingGroupIds((prev) => ({ ...prev, [groupId]: true }));
     try {
       const details = await getReleaseGroupReleases(groupId);
       setGroupReleases((prev) => ({ ...prev, [groupId]: details }));
+      return details;
     } finally {
       setLoadingGroupIds((prev) => {
         const next = { ...prev };
@@ -646,7 +667,44 @@ export const Scanner: React.FC<ScannerProps> = ({
     }
   };
 
-  const isAlbumOwned = (group: SearchResultGroup) => Boolean(collection && findOwnedAlbum(collection, group));
+  const toggleGroupExpanded = async ({ releaseGroupId }: SearchResultGroup) => {
+    const willOpen = !expandedGroups[releaseGroupId];
+    setExpandedGroups((prev) => ({ ...prev, [releaseGroupId]: willOpen }));
+    if (willOpen && !loadingGroupIds[releaseGroupId]) await loadReleases(releaseGroupId);
+  };
+
+  const renderAlbumAction = (group: SearchResultGroup) => {
+    const ownedAlbum = ownedAlbumFor(group);
+    if (ownedAlbum) {
+      return (
+        <Link
+          to="/albums/$albumId"
+          params={{ albumId: ownedAlbum.id }}
+          className="flex w-full items-center justify-center rounded-full border border-green-500/20 bg-green-500/15 px-4 py-2 text-sm font-semibold text-green-400 transition-colors hover:bg-green-500/25 sm:min-w-[130px]"
+        >
+          View your copy
+        </Link>
+      );
+    }
+    const isSelected = selection?.albumId === group.releaseGroupId && selection.editionIds.length > 0;
+    const isLoading = Boolean(loadingGroupIds[group.releaseGroupId]);
+    return (
+      <button
+        type="button"
+        aria-pressed={isSelected}
+        disabled={isLoading || saveAlbum.isPending}
+        onClick={() => (isSelected ? setSelection(null) : void chooseAlbum(group))}
+        className={`flex w-full items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-60 sm:min-w-[130px] ${
+          isSelected
+            ? 'border-green-500/40 bg-green-500/15 text-green-400'
+            : 'border-transparent bg-gradient-to-br from-vinyl-accent to-red-500 text-white hover:from-vinyl-accent-soft hover:to-red-400'
+        }`}
+      >
+        {isSelected && <Icons.Check />}
+        {isSelected ? 'Selected' : isLoading ? 'Loading…' : 'Use this'}
+      </button>
+    );
+  };
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -657,7 +715,7 @@ export const Scanner: React.FC<ScannerProps> = ({
           regardless of either's width. */}
       <div className="grid grid-cols-3 items-center mb-4 md:mb-6">
         <h2 className="justify-self-start text-2xl md:text-3xl font-bold tracking-tight text-white">Scan</h2>
-        {quota && stage !== 'analyzing' && stage !== 'saving' && !(stage === 'capture' && isStreaming) ? (
+        {quota && stage !== 'analyzing' && !(stage === 'capture' && isStreaming) ? (
           <span className={`justify-self-center text-center text-[11px] md:text-sm font-medium ${QUOTA_TEXT_TONE_CLASSES[quotaTone(quota)]}`}>
             {quota.remaining} of {quota.limit} AI scans left today
           </span>
@@ -676,7 +734,7 @@ export const Scanner: React.FC<ScannerProps> = ({
           the header above. Hidden while the camera viewfinder is open (no
           room, and the user is mid-capture) and during the brief
           analyzing/saving overlays. */}
-      {quota && stage !== 'analyzing' && stage !== 'saving' && !(stage === 'capture' && isStreaming) && (
+      {quota && stage !== 'analyzing' && !(stage === 'capture' && isStreaming) && (
         <ScanQuotaBanner quota={quota} onViewHistory={() => void openHistory()} />
       )}
 
@@ -947,8 +1005,8 @@ export const Scanner: React.FC<ScannerProps> = ({
                       {searchGroups[0]!.firstReleaseDate ? ` · ${searchGroups[0]!.firstReleaseDate.slice(0, 4)}` : ''}
                     </p>
                     {collection && (
-                      <p className={`mt-0.5 text-xs font-semibold ${isAlbumOwned(searchGroups[0]!) ? 'text-green-400' : 'text-gray-300'}`}>
-                        {isAlbumOwned(searchGroups[0]!) ? '✓ In your collection' : 'Not in your collection'}
+                      <p className={`mt-0.5 text-xs font-semibold ${ownedAlbumFor(searchGroups[0]!) ? 'text-green-400' : 'text-gray-300'}`}>
+                        {ownedAlbumFor(searchGroups[0]!) ? '✓ In your collection' : 'Not in your collection'}
                       </p>
                     )}
                   </>
@@ -1073,15 +1131,15 @@ export const Scanner: React.FC<ScannerProps> = ({
               onToggleGroup={(group) => {
                 void toggleGroupExpanded(group);
               }}
-              onReleaseAction={(record) => {
-                void confirmSelection(record);
-              }}
-              isReleaseActionDisabled={() => stage === 'saving'}
-              getReleaseActionLabel={(_, disabled) => (disabled ? '…' : 'Use this')}
-              getReleaseActionClassName={(_, disabled) =>
-                `self-end text-xs font-semibold bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-3.5 py-1.5 rounded-full transition-colors ${disabled ? 'opacity-50' : ''}`}
+              renderGroupAction={renderAlbumAction}
+              onReleaseAction={toggleRelease}
+              getTickedIds={(group) =>
+                tickedEditions(selection, group.releaseGroupId, ownedEditionIds(ownedAlbumFor(group)))}
+              isReleaseActionDisabled={() => saveAlbum.isPending}
               isGroupOwned={(releaseGroupId) =>
-                searchGroups.some((group) => group.releaseGroupId === releaseGroupId && isAlbumOwned(group))}
+                searchGroups.some((group) => group.releaseGroupId === releaseGroupId && ownedAlbumFor(group) !== undefined)}
+              showFormatBuckets
+              preferences={preferences}
               showGroupLinks={false}
               groupContainerClassName="bg-vinyl-900/70 rounded-xl border border-white/5"
               compact
@@ -1097,6 +1155,16 @@ export const Scanner: React.FC<ScannerProps> = ({
           <button onClick={reset} className="mt-2 text-sm text-gray-500 hover:text-gray-300 text-center">
             ← Scan again
           </button>
+
+          {stage === 'search_results' && searchGroups.length > 0 && (
+            <SaveSelectionBar
+              className="bottom-0 mt-auto"
+              summary={selectionSummary()}
+              canSave={canSave}
+              isSaving={saveAlbum.isPending}
+              onSave={() => void saveSelection()}
+            />
+          )}
         </div>
       )}
 
@@ -1158,14 +1226,6 @@ export const Scanner: React.FC<ScannerProps> = ({
               })}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Saving overlay */}
-      {stage === 'saving' && (
-        <div className="flex-1 flex flex-col items-center justify-center gap-4">
-          <div className="w-12 h-12 border-4 border-vinyl-accent border-t-transparent rounded-full animate-spin" />
-          <p className="text-gray-400">Saving to collection…</p>
         </div>
       )}
     </div>
