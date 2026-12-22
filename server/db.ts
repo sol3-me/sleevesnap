@@ -197,3 +197,7 @@ export function pruneScanHistory(keep: number, userId: string): string[] {
     .all(userId, userId, keep) as Array<{ id: string }>;
   return rows.map((r) => r.id);
 }
+
+export function refundUserVisionCall(_date: string, _userId: string): void {}
+
+export function resetUserVisionCalls(_date: string, _userId: string): void {}
