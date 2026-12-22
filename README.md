@@ -61,7 +61,7 @@ Then set `VITE_USE_FIREBASE_EMULATOR=true` and `FIREBASE_AUTH_EMULATOR_HOST=127.
 
 Scan limits, admins, the Gemini model and feature rollouts can be changed in the Firebase console and take effect within about a minute, with no redeploy.
 
-1. Create a service account that can read Remote Config, download its JSON key, and set `FIREBASE_SERVICE_ACCOUNT_B64` to the base64 of that file.
+1. Create a service account with only the **Firebase Remote Config Viewer** role, download its JSON key, and set `FIREBASE_SERVICE_ACCOUNT_B64` to the base64 of that file.
 2. In Remote Config, switch to the **Server** template (it's separate from the client one) and add any of these string or JSON parameters:
 
 | Parameter | Example | If missing |
