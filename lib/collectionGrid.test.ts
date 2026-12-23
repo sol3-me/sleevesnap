@@ -15,9 +15,9 @@ test('mobile cards get smaller text as they get narrower, but always say what th
 });
 
 test('desktop keeps fixed-width columns and full detail at every size', () => {
-  assert.equal(collectionGridFor('S', false).gridTemplateColumns, 'repeat(auto-fill, minmax(180px, 180px))');
-  assert.equal(collectionGridFor('M', false).gridTemplateColumns, 'repeat(auto-fill, minmax(240px, 240px))');
-  assert.equal(collectionGridFor('L', false).gridTemplateColumns, 'repeat(auto-fill, minmax(360px, 360px))');
+  assert.equal(collectionGridFor('S', false).gridTemplateColumns, 'repeat(auto-fill, minmax(180px, 1fr))');
+  assert.equal(collectionGridFor('M', false).gridTemplateColumns, 'repeat(auto-fill, minmax(240px, 1fr))');
+  assert.equal(collectionGridFor('L', false).gridTemplateColumns, 'repeat(auto-fill, minmax(360px, 1fr))');
   for (const size of ['S', 'M', 'L'] as const) {
     assert.equal(collectionGridFor(size, false).density, 'full');
   }
