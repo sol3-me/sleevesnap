@@ -1,3 +1,4 @@
+import type { RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
 
 // General limiter – protects all API routes from abuse
@@ -26,3 +27,15 @@ export const captureLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later.' },
 });
+
+/** What a request must pass before reaching a signed-in route. */
+export function createSignedInGuards(requireAuth: RequestHandler) {
+  // Only uploading a photo gets the bigger allowance, not checking on the tray.
+  const capturesLimiter: RequestHandler = (req, res, next) =>
+    (req.method === 'POST' && req.path === '/' ? captureLimiter : apiLimiter)(req, res, next);
+  return {
+    api: [apiLimiter, requireAuth],
+    scan: [scanLimiter, requireAuth],
+    captures: [capturesLimiter, requireAuth],
+  };
+}
