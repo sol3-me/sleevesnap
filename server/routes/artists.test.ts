@@ -12,14 +12,16 @@ const idFor = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '
 /** Starts the route with a stand-in for ListenBrainz, and records what it was asked. */
 async function withRoute(
   answer: () => Response | Promise<Response>,
-  run: (get: (path: string) => Promise<{ status: number; body: any }>, asked: URL[]) => Promise<void>,
+  run: (get: (path: string) => Promise<{ status: number; body: any }>, asked: URL[], sent: Headers[]) => Promise<void>,
 ) {
   const asked: URL[] = [];
+  const sent: Headers[] = [];
   const app = express();
   app.use(
     '/api/artists',
-    createArtistsRouter(async (url) => {
+    createArtistsRouter(async (url, init) => {
       asked.push(new URL(String(url)));
+      sent.push(new Headers(init?.headers));
       return answer();
     }),
   );
@@ -29,7 +31,7 @@ async function withRoute(
     await run(async (path) => {
       const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/artists/${path}`);
       return { status: res.status, body: await res.json() };
-    }, asked);
+    }, asked, sent);
   } finally {
     server.close();
   }
@@ -46,6 +48,13 @@ test('lists similar artists, closest first', async () => {
     assert.equal(status, 200);
     assert.deepEqual(body, { artists: [{ id: idFor(1), name: 'Metallica' }, { id: GOJIRA, name: 'Gojira' }] });
     assert.equal(asked[0]!.searchParams.get('artist_mbids'), MASTODON);
+  });
+});
+
+test('tells ListenBrainz which app is asking and where to reach us, or it blocks us', async () => {
+  await withRoute(() => Response.json([]), async (get, _asked, sent) => {
+    await get(`${MASTODON}/similar`);
+    assert.match(sent[0]!.get('User-Agent') ?? '', /^sleevesnap\/[\d.]+ \( https:\/\/github\.com\/sol3-me\/sleevesnap \)$/);
   });
 });
 
