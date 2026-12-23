@@ -1,0 +1,246 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { VinylRecord } from '../../types';
+import { toAlbums } from '../albums';
+import { arrangeShelf } from './arrange';
+import { buildBookcase } from './bookcase';
+import { coverColours, isLight } from './colour';
+import { chooseDecorations, themeForGenres } from './decorate';
+import { DEFAULT_SHELF_SETTINGS, readShelfSettings, shownSettings } from './settings';
+
+const album = (artist: string, title = 'Untitled', year?: string) => {
+  const record: VinylRecord = { id: `${artist}/${title}`, artist, title, year, dateAdded: 1 };
+  return toAlbums([record])[0];
+};
+const byArtist = { dividers: true, dividersBy: 'artist' } as const;
+const shelved = (artists: string[]) => {
+  const { albums, dividers } = arrangeShelf(artists.map((artist) => album(artist)), byArtist);
+  return albums.map((owned, index) => [dividers.get(index) ?? '', owned.artist]);
+};
+
+// ---- Dividers
+
+test('A to Z dividers stand in front of the first artist under each letter', () => {
+  assert.deepEqual(shelved(['Blur', 'ABBA', 'Beck', 'Air', 'Cher']), [
+    ['A', 'ABBA'],
+    ['', 'Air'],
+    ['B', 'Beck'],
+    ['', 'Blur'],
+    ['C', 'Cher'],
+  ]);
+});
+
+test('The Beatles are filed under B', () => {
+  assert.deepEqual(shelved(['The Beatles', 'The The', 'Beck']), [
+    ['B', 'The Beatles'],
+    ['', 'Beck'],
+    ['T', 'The The'],
+  ]);
+});
+
+test('accented letters share a divider with the plain one', () => {
+  assert.deepEqual(shelved(['Édith Piaf', 'Eels', 'Ørsted', 'Oasis', 'elbow']).map(([divider]) => divider), ['E', '', '', 'O', '']);
+});
+
+test('numbers, symbols and other alphabets share one divider at the end', () => {
+  const result = shelved(['2Pac', 'Кино', 'ABBA', '!!!', '坂本龍一', 'ZZ Top']);
+  assert.deepEqual(result.map(([divider]) => divider), ['A', 'Z', '#', '', '', '']);
+});
+
+test("an artist's albums are in release order", () => {
+  const { albums } = arrangeShelf([album('Blur', '13', '1999'), album('Blur', 'Leisure', '1991')], byArtist);
+  assert.deepEqual(albums.map(({ title }) => title), ['Leisure', '13']);
+});
+
+test('decade dividers go in date order with unknown years last', () => {
+  const { albums, dividers } = arrangeShelf(
+    [album('A', 'a'), album('B', 'b', '1994'), album('C', 'c', '1971'), album('D', 'd', '1990'), album('E', 'e', '2004')],
+    { dividers: true, dividersBy: 'decade' },
+  );
+  assert.deepEqual(albums.map((owned) => owned.year), ['1971', '1990', '1994', '2004', undefined]);
+  assert.deepEqual([...dividers], [[0, '70s'], [1, '90s'], [3, '00s'], [4, '?']]);
+});
+
+test('with dividers off, albums stay in the order they were given', () => {
+  const given = [album('Cher'), album('ABBA'), album('Blur')];
+  const { albums, dividers } = arrangeShelf(given, { dividers: false, dividersBy: 'artist' });
+  assert.deepEqual(albums, given);
+  assert.equal(dividers.size, 0);
+});
+
+// ---- The bookcase
+
+const shelf = { perShelf: 50, gaps: 'mix', gapSeed: 5, leaning: true } as const;
+const gapsIn = (count: number, settings: Parameters<typeof buildBookcase>[1], isPhone: boolean) =>
+  buildBookcase(count, settings, isPhone).rows.map((row) => {
+    const gaps = row.ornaments.filter(({ key }) => key.endsWith(':gap'));
+    assert.ok(gaps.length <= 1, 'a shelf never has two gaps');
+    return gaps.length ? gaps[0].before - row.start : null;
+  });
+
+test('every album gets one place, in order, inside the shelf', () => {
+  for (const isPhone of [false, true]) {
+    for (const count of [1, 2, 8, 49, 50, 51, 120, 400]) {
+      const { rows, spines, inner } = buildBookcase(count, shelf, isPhone);
+      assert.equal(spines.length, count);
+      assert.equal(rows[0]?.start, 0);
+      assert.equal(rows.at(-1)?.end, count);
+      rows.slice(1).forEach((row, index) => assert.equal(row.start, rows[index].end));
+      for (const { x } of spines) assert.ok(x >= 0 && x <= inner, `${x} fits in ${inner}`);
+    }
+  }
+});
+
+test('gaps never line up on neighbouring shelves, and only repeat once every spot is used', () => {
+  let shelvesWithGaps = 0;
+  for (const isPhone of [false, true]) {
+    for (let gapSeed = 1; gapSeed <= 200; gapSeed++) {
+      const spots = gapsIn(400, { ...shelf, gapSeed }, isPhone).filter((spot) => spot !== null);
+      spots.slice(1).forEach((spot, index) => assert.notEqual(spot, spots[index]));
+      if (!isPhone) assert.equal(new Set(spots).size, spots.length);
+      shelvesWithGaps += spots.length;
+    }
+  }
+  assert.ok(shelvesWithGaps > 0);
+});
+
+test('some shelves have no gap, unless every shelf should', () => {
+  assert.ok(gapsIn(400, shelf, false).slice(0, -1).includes(null));
+  assert.ok(!gapsIn(400, { ...shelf, gaps: 'all' }, false).slice(0, -1).includes(null));
+  assert.deepEqual(gapsIn(150, { ...shelf, gaps: 'none' }, false), [null, null, null]);
+});
+
+test('adding albums leaves full shelves exactly as they were', () => {
+  const placed = (count: number) => {
+    const { rows, spines } = buildBookcase(count, shelf, false);
+    assert.ok(rows.length > 2, 'the first two shelves are full');
+    const { end } = rows[1];
+    return { ends: rows.slice(0, 2).map((row) => row.end), spines: spines.slice(0, end) };
+  };
+  assert.equal(placed(200).ends.length, 2);
+  assert.deepEqual(placed(201), placed(200));
+});
+
+test('shelves on a phone hold half as many, so spines stay readable', () => {
+  const noGaps = { ...shelf, gaps: 'none' } as const;
+  assert.equal(buildBookcase(100, noGaps, false).rows.length, 2);
+  assert.equal(buildBookcase(100, noGaps, true).rows.length, 4);
+});
+
+test('records only lean when leaning is on', () => {
+  const tilts = (leaning: boolean) => buildBookcase(30, { ...shelf, leaning }, false).spines.filter(({ tilt }) => tilt > 0).length;
+  assert.ok(tilts(true) > 0);
+  assert.equal(tilts(false), 0);
+});
+
+// ---- Decorations
+
+test('genres map to the closest style, and the living room when there is none', () => {
+  assert.equal(themeForGenres(['progressive metal', 'rock']), 'metal');
+  assert.equal(themeForGenres(['deep house']), 'electronic');
+  assert.equal(themeForGenres(['soul']), 'jazz');
+  assert.equal(themeForGenres(['baroque']), 'classical');
+  assert.equal(themeForGenres(['synth-pop', 'pop']), 'electronic');
+  assert.equal(themeForGenres(['dance-pop']), 'pop');
+  assert.equal(themeForGenres(['spoken word']), 'living');
+  assert.equal(themeForGenres([]), 'living');
+  assert.equal(themeForGenres(undefined), 'living');
+});
+
+const spots = Array.from({ length: 40 }, (_, index) => `${index}:gap`);
+const auto = { decorFrom: 'auto', decorSeed: 3, picks: {} } as const;
+const METAL = ['amp', 'skull', 'guitar', 'wax'];
+const share = (chosen: Map<string, string>) => [...chosen.values()].filter((key) => METAL.includes(key)).length / chosen.size;
+
+test("decorations follow the collection's genres as it grows", () => {
+  const metal = (count: number) => share(chooseDecorations(spots, Array.from({ length: count }, () => ['heavy metal']), auto));
+  assert.equal(metal(5), 0);
+  assert.ok(metal(200) > 0.6);
+});
+
+test('decorations can come from one style whatever the collection holds', () => {
+  assert.equal(share(chooseDecorations(spots, [['jazz']], { ...auto, decorFrom: 'metal' })), 1);
+});
+
+test('a decoration the user swapped in stays, and unknown ones are ignored', () => {
+  const chosen = chooseDecorations(spots, [['jazz']], { ...auto, picks: { '3:gap': 'skull', '4:gap': 'nonsense' } });
+  assert.equal(chosen.get('3:gap'), 'skull');
+  assert.ok(chosen.get('4:gap'));
+  assert.notEqual(chosen.get('4:gap'), 'nonsense');
+});
+
+test('the same decorations come back on every visit', () => {
+  assert.equal(chooseDecorations(spots, [['jazz']], auto).size, spots.length);
+  assert.deepEqual(chooseDecorations(spots, [['jazz']], auto), chooseDecorations(spots, [['jazz']], auto));
+});
+
+// ---- Settings
+
+test('someone who has changed nothing gets the living room with A to Z dividers', () => {
+  const settings = readShelfSettings(null);
+  assert.equal(settings.theme, 'living');
+  assert.equal(settings.player, 'classic');
+  assert.equal(settings.perShelf, 50);
+  assert.equal(settings.speed, 5);
+  assert.equal(settings.dividers, true);
+  assert.equal(settings.dividersBy, 'artist');
+  assert.equal(settings.playing, null);
+});
+
+test('saved choices are kept and anything unusable falls back to the default', () => {
+  const settings = readShelfSettings({
+    theme: 'metal',
+    wood: 'cardboard',
+    wall: 'url(evil)',
+    perShelf: 5000,
+    speed: 'fast',
+    dividers: false,
+    player: 'toString',
+    playing: 'album-1',
+    vinyl: {
+      'album-1': { kind: 'splatter', main: '#ffffff', second: '#d7263d' },
+      'album-2': { kind: 'glitter', main: '#ffffff', second: '#d7263d' },
+    },
+    extra: 'ignored',
+  });
+  assert.equal(settings.theme, 'metal');
+  assert.equal(settings.wood, 'ply');
+  assert.equal(settings.wall, '#a9dad4');
+  assert.equal(settings.perShelf, 80);
+  assert.equal(settings.speed, 5);
+  assert.equal(settings.dividers, false);
+  assert.equal(settings.player, 'classic');
+  assert.equal(settings.playing, 'album-1');
+  assert.deepEqual(settings.vinyl, { 'album-1': { kind: 'splatter', main: '#ffffff', second: '#d7263d' } });
+  assert.ok(!('extra' in settings));
+});
+
+test('"Just the records" hides the extras without forgetting them', () => {
+  const settings = { ...readShelfSettings(null), justRecords: true, playing: 'album-1', pattern: 'dots' as const };
+  const shown = shownSettings(settings);
+  assert.deepEqual(
+    [shown.player, shown.decorations, shown.gaps, shown.pattern, shown.leaning, shown.spinning, shown.playing],
+    ['none', false, 'none', 'plain', false, false, null],
+  );
+  assert.equal(shown.dividers, true);
+  assert.equal(settings.playing, 'album-1');
+  assert.equal(shownSettings({ ...settings, justRecords: false }).playing, 'album-1');
+  assert.equal(DEFAULT_SHELF_SETTINGS.player, 'classic');
+});
+
+// ---- Colours
+
+const pixels = (...runs: Array<[number, [number, number, number]]>) =>
+  new Uint8ClampedArray(runs.flatMap(([count, rgb]) => Array.from({ length: count }, () => [...rgb, 255]).flat()));
+
+test('a spine takes the most common colour on the sleeve, with a contrasting accent', () => {
+  const colours = coverColours(pixels([60, [20, 40, 120]], [30, [250, 220, 40]], [10, [24, 44, 118]]));
+  assert.match(colours.main, /^#1[45]2[89a]7[678]$/);
+  assert.equal(colours.accent, '#fadc28');
+});
+
+test('a sleeve in one colour still gets a readable accent', () => {
+  const { main, accent } = coverColours(pixels([100, [255, 255, 255]]));
+  assert.equal(main, '#ffffff');
+  assert.notEqual(isLight(accent), isLight(main));
+});
