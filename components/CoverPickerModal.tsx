@@ -1,9 +1,12 @@
 import { ChangeEvent, useEffect, useRef } from 'react';
 import { VinylRecord } from '../types';
+import { AlbumCover } from './AlbumCover';
 import { Icons } from './Icons';
 
 interface CoverPickerModalProps {
   record: VinylRecord | null;
+  /** Artwork to show as the current cover, best first. */
+  coverUrls: string[];
   isSaving: boolean;
   onClose: () => void;
   onUploadPhoto: (base64Photo: string) => void;
@@ -13,6 +16,7 @@ interface CoverPickerModalProps {
 /** Lets the user replace a collection record's cover with their own photo, or revert to the MusicBrainz-sourced one. */
 export function CoverPickerModal({
   record,
+  coverUrls,
   isSaving,
   onClose,
   onUploadPhoto,
@@ -75,14 +79,8 @@ export function CoverPickerModal({
           {record.artist} — {record.title}
         </p>
 
-        <div className="mt-5 w-32 aspect-square mx-auto rounded-xl overflow-hidden bg-vinyl-800 border border-white/10">
-          {record.coverUrl ? (
-            <img src={record.coverUrl} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-gray-600">
-              <Icons.Disc />
-            </div>
-          )}
+        <div className="mt-5 flex justify-center">
+          <AlbumCover urls={coverUrls} className="h-32 w-32" />
         </div>
 
         <div className="mt-6 flex flex-col gap-2">

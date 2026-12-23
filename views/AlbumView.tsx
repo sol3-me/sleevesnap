@@ -136,6 +136,7 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
       />
       <CoverPickerModal
         record={isChangingCover ? album.cover : null}
+        coverUrls={albumCoverUrls(album)}
         isSaving={setCoverPhoto.isPending || revertCover.isPending}
         onClose={() => setIsChangingCover(false)}
         onUploadPhoto={(photo) =>

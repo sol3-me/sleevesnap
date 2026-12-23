@@ -100,14 +100,19 @@ export function arrangeAlbums(albums: Album[], grouping: AlbumGrouping, sort: Al
   return Array.from(sections.values()).sort((a, b) => compareSections(a.albums[0], b.albums[0]));
 }
 
-/** Artwork to try for an album, best first. */
+/** Photos the user took are served by us; official artwork comes from the Cover Art Archive. */
+const isOwnPhoto = (url: string) => url.includes('/covers/');
+
+/** Artwork to try for an album, best first. The user's photo only leads when they chose it. */
 export function albumCoverUrls({ cover }: Album): string[] {
-  return [
+  const urls = [
     cover.coverUrl,
     cover.thumbnailUrl,
     cover.releaseGroupId && `https://coverartarchive.org/release-group/${cover.releaseGroupId}/front-500`,
     cover.musicBrainzId && `https://coverartarchive.org/release/${cover.musicBrainzId}/front-500`,
   ].filter((url): url is string => Boolean(url));
+  if (cover.coverSource === 'user') return urls;
+  return [...urls.filter((url) => !isOwnPhoto(url)), ...urls.filter(isOwnPhoto)];
 }
 
 /** For example "1997 · 12" Vinyl, CD · 2 editions". */
