@@ -3,11 +3,13 @@ import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useCaptureUploads } from '../contexts/CaptureUploadContext';
 import { useCapturesQuery } from '../hooks/useCaptures';
+import { useFeatures } from '../hooks/useFeatures';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { openRearCamera } from '../lib/camera';
 import { reviewCount } from '../lib/captureTray';
-import { fileToUploadPhoto, toUploadPhoto } from '../lib/resizePhoto';
-import { Square, videoSquare, viewfinderSquare } from '../lib/viewfinder';
+import { fileToUploadPhoto } from '../lib/resizePhoto';
+import { takeSleevePhoto } from '../lib/sleevePhoto';
+import { Square, viewfinderSquare } from '../lib/viewfinder';
 import { FocusRing } from './FocusRing';
 import { Icons } from './Icons';
 import { ViewfinderFrame } from './ViewfinderFrame';
@@ -29,6 +31,7 @@ export function BulkCapture() {
   const [error, setError] = useState<string | null>(null);
   const isMounted = useRef(true);
   const { ring, onPointerDown } = useTapToFocus(videoRef);
+  const { sleeveStraightening } = useFeatures();
 
   const openCamera = async () => {
     setError(null);
@@ -69,11 +72,10 @@ export function BulkCapture() {
     const video = videoRef.current;
     const container = containerRef.current;
     if (!video || !container || video.videoWidth === 0) return;
-    const source = videoSquare(container.getBoundingClientRect(), { width: video.videoWidth, height: video.videoHeight });
-    uploads.add(toUploadPhoto(video, { left: source.left, top: source.top, width: source.size, height: source.size }));
+    uploads.add(takeSleevePhoto(video, container.getBoundingClientRect(), sleeveStraightening));
     setIsFlashing(true);
     window.setTimeout(() => setIsFlashing(false), FLASH_MS);
-  }, [uploads]);
+  }, [uploads, sleeveStraightening]);
 
   const choosePhotos = async (event: ChangeEvent<HTMLInputElement>) => {
     const files: File[] = Array.from(event.target.files ?? []);

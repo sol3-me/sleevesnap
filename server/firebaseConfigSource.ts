@@ -7,6 +7,7 @@ const PARAMETERS = [
   'gemini_model',
   'openrouter_model',
   'live_lookup',
+  'sleeve_straightening',
 ] as const satisfies readonly (keyof RawLiveConfig)[];
 
 /**
