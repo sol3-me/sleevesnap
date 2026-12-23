@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import type { VinylRecord } from '../../types';
 import { arrangeAlbums, NATURAL_DIRECTION, sortAlbums, toAlbums } from '../albums';
 import { arrangeShelf, groupingOf, groupingSettings, shelfLabel, tabStops } from './arrange';
+import { ORNAMENTS, PLAYER_ART } from './artwork';
 import { buildBookcase } from './bookcase';
 import { coverColours, isLight } from './colour';
 import { chooseDecorations, decorationsForGenres } from './decorate';
+import { DECORATIONS } from './looks';
 import { openSleeve, VINYL_OUT } from './openSleeve';
 import { pressingDetails, toPressings } from './pressings';
 import { DEFAULT_SHELF_SETTINGS, readShelfSettings, shownSettings } from './settings';
@@ -258,6 +260,19 @@ test('a decoration the user swapped in stays, and unknown ones are ignored', () 
   assert.equal(chosen.get('3:gap'), 'skull');
   assert.ok(chosen.get('4:gap'));
   assert.notEqual(chosen.get('4:gap'), 'nonsense');
+});
+
+test('every style has six decorations, all of them drawn', () => {
+  for (const [style, { items }] of Object.entries(DECORATIONS)) {
+    assert.equal(new Set(items).size, 6, style);
+    for (const item of items) assert.ok(Object.hasOwn(ORNAMENTS, item), `${style}: ${item}`);
+  }
+});
+
+test('decorations and players share one flat style, with no gradients', () => {
+  const players = Object.entries(PLAYER_ART).map(([name, { back, front }]) => [name, back + front] as const);
+  const ornaments = Object.entries(ORNAMENTS).map(([name, [, , svg]]) => [name, svg] as const);
+  assert.deepEqual([...players, ...ornaments].filter(([, svg]) => /gradient/i.test(svg)).map(([name]) => name), []);
 });
 
 test('the same decorations come back on every visit', () => {
