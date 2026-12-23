@@ -23,6 +23,41 @@
 
   --animate-spin-slow: spin 3s linear infinite;
   --animate-stamp-pop: stamp-pop 1100ms cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+  --animate-tick-pop: tick-pop 450ms ease-out;
+  --animate-tick-draw: tick-draw 250ms 80ms ease-out backwards;
+  --animate-tick-ring: tick-ring 550ms ease-out;
+  --animate-tick-spark: tick-spark 600ms ease-out;
+  --animate-tick-flash: tick-flash 700ms ease-out;
+}
+
+/* Ticking off an album: the circle pops, the tick draws itself, a ring and
+   sparks fly out, and the row flashes. See components/AlbumTick.tsx. */
+@keyframes tick-pop {
+  0% { transform: scale(0.6); }
+  45% { transform: scale(1.25); }
+  70% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tick-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes tick-ring {
+  from { transform: scale(0.8); opacity: 0.9; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+
+@keyframes tick-spark {
+  0% { transform: translateY(-10px) scale(1); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: translateY(-32px) scale(0.2); opacity: 0; }
+}
+
+@keyframes tick-flash {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 /* Rubber-stamp "hit" for the camera shutter: overshoots big and rotated,

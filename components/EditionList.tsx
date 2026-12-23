@@ -78,7 +78,7 @@ export function EditionList({
                     <span className={`flex h-4 w-4 items-center justify-center rounded border ${ticked ? 'border-green-400 bg-green-500 text-white' : 'border-gray-500'}`}>
                         {ticked && <Icons.Check />}
                     </span>
-                    I have this
+                    I have this edition
                 </button>
             );
         }

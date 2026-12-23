@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useCollectionQuery, useRemoveAlbumMutation, useTickAlbumMutation } from '../hooks/useCollection';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { editionsToSave, toggleEdition } from '../lib/albumSelection';
-import { isJustTicked, ownedRecords, sectionArtistAlbums, studioProgress } from '../lib/artistAlbums';
+import { isJustTicked, justFinishedStudioAlbums, ownedRecords, sectionArtistAlbums, studioProgress, type StudioProgress } from '../lib/artistAlbums';
 import { getReleaseGroupReleases, searchVinylReleaseGroups } from '../services/vinylService';
 import { SearchGroupReleases, SearchRelease, SearchResultGroup, SearchResultPage } from '../types';
 
@@ -72,7 +72,8 @@ export function ArtistDetailView() {
   const { data: collection, isFetched: isCollectionLoaded, isError: isCollectionError } = useCollectionQuery();
   const tickAlbum = useTickAlbumMutation();
   const removeAlbum = useRemoveAlbumMutation();
-  const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
+  // Whether each album being saved will be owned afterwards.
+  const [saving, setSaving] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [albumToRemove, setAlbumToRemove] = useState<SearchResultGroup | null>(null);
   const representativePreferences = useRepresentativePreferences();
 
@@ -270,19 +271,19 @@ export function ArtistDetailView() {
     }
   };
 
-  const whileSaving = async (group: SearchResultGroup, change: () => Promise<unknown>) => {
-    setSavingIds((ids) => new Set(ids).add(group.releaseGroupId));
+  const whileSaving = async (group: SearchResultGroup, willOwn: boolean, change: () => Promise<unknown>) => {
+    setSaving((current) => new Map(current).set(group.releaseGroupId, willOwn));
     try {
       await change();
     } catch {
       toast.error(`Couldn't save "${group.title}". Please try again.`);
     } finally {
-      setSavingIds((ids) => new Set([...ids].filter((id) => id !== group.releaseGroupId)));
+      setSaving((current) => new Map([...current].filter(([id]) => id !== group.releaseGroupId)));
     }
   };
 
   const saveEditions = (group: SearchResultGroup, editions: SearchRelease[]) =>
-    whileSaving(group, () =>
+    whileSaving(group, true, () =>
       tickAlbum.mutateAsync({
         albumId: group.releaseGroupId,
         artist: group.artist,
@@ -293,7 +294,7 @@ export function ArtistDetailView() {
     );
 
   const removeFromCollection = (group: SearchResultGroup) =>
-    whileSaving(group, () => removeAlbum.mutateAsync(ownedRecords(collection, group)));
+    whileSaving(group, false, () => removeAlbum.mutateAsync(ownedRecords(collection, group)));
 
   // Any edition counts as having the album, so ticking doesn't ask which one.
   const toggleAlbum = (group: SearchResultGroup) => {
@@ -307,7 +308,7 @@ export function ArtistDetailView() {
     ownedRecords(collection, group).flatMap((record) => record.musicBrainzId ?? []);
 
   const toggleOwnedEdition = (release: SearchRelease, group: SearchResultGroup) => {
-    if (!release.musicBrainzId || savingIds.has(group.releaseGroupId)) return;
+    if (!release.musicBrainzId || saving.has(group.releaseGroupId)) return;
     const next = toggleEdition(null, group.releaseGroupId, editionIdsOwned(group), release.musicBrainzId);
     if (next.editionIds.length === 0) {
       setAlbumToRemove(group);
@@ -323,6 +324,14 @@ export function ArtistDetailView() {
     activeTab === 'albums' ? sectionArtistAlbums(activeSearchPage.groups) : [{ heading: '', groups: activeSearchPage.groups }];
   const progress =
     activeTab === 'albums' && canTick ? studioProgress(activeSearchPage.groups, activeSearchPage.hasMore, collection) : null;
+
+  const previousProgress = useRef<StudioProgress | null>(null);
+  useEffect(() => {
+    if (justFinishedStudioAlbums(previousProgress.current, progress)) {
+      toast.success(`That's every ${artistName} studio album!`);
+    }
+    previousProgress.current = progress;
+  }, [progress?.owned, progress?.total, artistName]);
 
   const totalLabel = activeSearchPage.isTotalExact
     ? `${activeSearchPage.total.toLocaleString()} found`
@@ -366,8 +375,16 @@ export function ArtistDetailView() {
         ))}
       </div>
 
+      {progress && (
+        <div aria-hidden="true" className="mt-4 h-1.5 max-w-sm overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full bg-green-500 transition-[width] duration-500 ease-out"
+            style={{ width: `${(progress.owned / progress.total) * 100}%` }}
+          />
+        </div>
+      )}
       {!isSearching && activeTabState.initialized && activeSearchPage.total > 0 && (
-        <div className="mt-4 mb-4 text-xs text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
+        <div className="mt-2 mb-4 text-xs text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
           {progress && (
             <span className="font-semibold text-green-400">{`You have ${progress.owned} of ${progress.total} studio albums`}</span>
           )}
@@ -391,8 +408,8 @@ export function ArtistDetailView() {
                 groups={groups}
                 artistName={artistName}
                 canTick={canTick}
-                isOwned={(group) => ownedRecords(collection, group).length > 0}
-                isSaving={(group) => savingIds.has(group.releaseGroupId)}
+                isOwned={(group) => saving.get(group.releaseGroupId) ?? ownedRecords(collection, group).length > 0}
+                isSaving={(group) => saving.has(group.releaseGroupId)}
                 onToggleAlbum={toggleAlbum}
                 editions={groupReleases}
                 openIds={expandedGroups}
