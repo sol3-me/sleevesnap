@@ -6,16 +6,18 @@ import { getSimilarArtists } from '../services/artistService';
 
 const nameKey = (name: string) => name.trim().toLowerCase();
 
-/** Artists the same people listen to. An extra, so it shows nothing when there are none or they can't be loaded. */
+/**
+ * Artists the same people listen to. ListenBrainz can take a while, so this keeps
+ * the same height throughout: the albums below mustn't move while being ticked.
+ */
 export function SimilarArtists({ artistId }: { artistId: string }) {
   const { data: collection } = useCollectionQuery();
-  const { data: artists = [] } = useQuery({
+  const { data: artists = [], isPending, isError } = useQuery({
     queryKey: ['similar-artists', artistId],
     queryFn: () => getSimilarArtists(artistId),
     staleTime: Infinity,
     retry: false,
   });
-  if (artists.length === 0) return null;
 
   const ownedAlbums = new Map<string, number>();
   for (const { artist } of toAlbums(collection)) {
@@ -37,7 +39,12 @@ export function SimilarArtists({ artistId }: { artistId: string }) {
           From ListenBrainz
         </a>
       </div>
-      <ul className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+      {artists.length === 0 && (
+        <p role="status" className="mt-2 flex h-10 items-center text-sm text-gray-500">
+          {isPending ? 'Looking…' : isError ? "Can't reach ListenBrainz right now." : 'None found.'}
+        </p>
+      )}
+      <ul className={`no-scrollbar -mx-4 mt-2 h-10 gap-2 overflow-x-auto px-4 md:mx-0 md:px-0 ${artists.length === 0 ? 'hidden' : 'flex'}`}>
         {artists.map(({ id, name }) => {
           const owned = ownedAlbums.get(nameKey(name));
           return (
@@ -46,7 +53,7 @@ export function SimilarArtists({ artistId }: { artistId: string }) {
                 to="/artists/$artistId"
                 params={{ artistId: id }}
                 search={{ name, page: 1 }}
-                className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-gray-200 transition-colors hover:bg-white/10"
+                className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 text-sm text-gray-200 transition-colors hover:bg-white/10"
               >
                 {name}
                 {owned && <span className="text-xs font-semibold text-green-400">{owned} owned</span>}
