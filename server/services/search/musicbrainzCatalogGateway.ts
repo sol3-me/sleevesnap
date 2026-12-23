@@ -487,7 +487,7 @@ async function collectArtistBrowseDiscoverPage(
     };
 }
 
-async function fetchAllReleaseGroupCandidatesByArtistBrowse(
+export async function fetchAllReleaseGroupCandidatesByArtistBrowse(
     artistId: string,
     typeFilter: string | undefined,
     appName: string,
@@ -543,7 +543,7 @@ function retryAfterMs(res: Response): number {
 }
 
 /** Every attempt takes its own turn in the rate limiter, so retries never push us over the limit. */
-async function fetchMusicBrainz(url: string, appName: string, maxAttempts = MAX_FETCH_ATTEMPTS): Promise<Response> {
+export async function fetchMusicBrainz(url: string, appName: string, maxAttempts = MAX_FETCH_ATTEMPTS): Promise<Response> {
     for (let attempt = 1; ; attempt++) {
         const isLastAttempt = attempt === maxAttempts;
         try {
@@ -1061,7 +1061,7 @@ function buildArtistBrowseQueryDescription(intent: SearchIntent): string {
     return `artist:${artistId} type:${typePart} release-group-status:website-default`;
 }
 
-function compareDiscographyCandidates(a: CandidateReleaseGroup, b: CandidateReleaseGroup): number {
+export function compareDiscographyCandidates(a: CandidateReleaseGroup, b: CandidateReleaseGroup): number {
     const primaryTypeOrder = (value: string | undefined): number => {
         const normalized = value?.trim().toLowerCase() ?? '';
         if (normalized === 'album') return 0;
