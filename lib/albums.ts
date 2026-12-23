@@ -19,6 +19,17 @@ export const ALBUM_GROUPINGS = { none: 'No grouping', artist: 'A to Z', decade: 
 export type AlbumSort = keyof typeof ALBUM_SORTS;
 export type AlbumGrouping = keyof typeof ALBUM_GROUPINGS;
 
+export type SortDirection = 'asc' | 'desc';
+
+/** What the collection is sorted by, and which way. */
+export interface AlbumOrder {
+  sort: AlbumSort;
+  direction: SortDirection;
+}
+
+/** The way round you'd expect each sort to start: newest additions first, and everything else from the beginning. */
+export const NATURAL_DIRECTION: Record<AlbumSort, SortDirection> = { added: 'desc', title: 'asc', artist: 'asc', year: 'asc' };
+
 export interface AlbumSection {
   heading: string;
   /** The heading, short enough for a shelf divider. */
@@ -90,10 +101,10 @@ function letterFor({ artist }: Album): string {
   return /^[A-Z]$/.test(letter) ? letter : OTHER;
 }
 
-export const sortAlbums = (albums: Album[], sort: AlbumSort): Album[] => [...albums].sort(COMPARE[sort]);
+export const sortAlbums = (albums: Album[], { sort }: AlbumOrder): Album[] => [...albums].sort(COMPARE[sort]);
 
 /** Files albums by artist or decade, both on the shelf and in the covers below it. Inside a group they keep the order given. */
-export function groupAlbums(albums: Album[], grouping: AlbumGrouping): AlbumSection[] {
+export function groupAlbums(albums: Album[], grouping: AlbumGrouping, order: AlbumOrder): AlbumSection[] {
   if (albums.length === 0) return [];
   if (grouping === 'none') return [{ heading: '', tab: '', albums }];
 
@@ -112,8 +123,8 @@ export function groupAlbums(albums: Album[], grouping: AlbumGrouping): AlbumSect
   return [...sections].sort(([a], [b]) => (rank(a) < rank(b) ? -1 : 1)).map(([, section]) => section);
 }
 
-export const arrangeAlbums = (albums: Album[], grouping: AlbumGrouping, sort: AlbumSort): AlbumSection[] =>
-  groupAlbums(sortAlbums(albums, sort), grouping);
+export const arrangeAlbums = (albums: Album[], grouping: AlbumGrouping, order: AlbumOrder): AlbumSection[] =>
+  groupAlbums(sortAlbums(albums, order), grouping, order);
 
 /** Photos the user took are served by us; official artwork comes from the Cover Art Archive. */
 export const isOwnPhoto = (url: string) => url.includes('/covers/');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { VinylRecord } from '../../types';
-import { arrangeAlbums, sortAlbums, toAlbums } from '../albums';
+import { arrangeAlbums, NATURAL_DIRECTION, sortAlbums, toAlbums } from '../albums';
 import { arrangeShelf, groupingOf, groupingSettings, shelfLabel, tabStops } from './arrange';
 import { buildBookcase } from './bookcase';
 import { coverColours, isLight } from './colour';
@@ -14,9 +14,10 @@ const album = (artist: string, title = 'Untitled', year?: string) => {
   const record: VinylRecord = { id: `${artist}/${title}`, artist, title, year, dateAdded: 1 };
   return toAlbums([record])[0];
 };
+const byName = { sort: 'artist', direction: 'asc' } as const;
 const byArtist = { dividers: true, dividersBy: 'artist' } as const;
 const shelved = (artists: string[]) => {
-  const { albums, dividers } = arrangeShelf(artists.map((artist) => album(artist)), byArtist);
+  const { albums, dividers } = arrangeShelf(sortAlbums(artists.map((artist) => album(artist)), byName), byArtist, byName);
   return albums.map((owned, index) => [dividers.get(index) ?? '', owned.artist]);
 };
 
@@ -53,10 +54,13 @@ test('the shelf and the covers are grouped and sorted the same way', () => {
   const owned = [album('Blur', '13', '1999'), album('Beck', 'Guero', '2005'), album('Blur', 'Leisure', '1991'), album('ABBA', 'Arrival', '1976'), album('Beck', 'Odelay')];
   for (const grouping of ['none', 'artist', 'decade'] as const) {
     for (const sort of ['added', 'title', 'artist', 'year'] as const) {
-      const sections = arrangeAlbums(owned, grouping, sort);
-      const { albums, dividers } = arrangeShelf(sortAlbums(owned, sort), groupingSettings(grouping));
-      assert.deepEqual(albums, sections.flatMap((section) => section.albums), `${grouping} by ${sort}`);
-      assert.equal(dividers.size, grouping === 'none' ? 0 : sections.length);
+      for (const direction of ['asc', 'desc'] as const) {
+        const order = { sort, direction };
+        const sections = arrangeAlbums(owned, grouping, order);
+        const { albums, dividers } = arrangeShelf(sortAlbums(owned, order), groupingSettings(grouping), order);
+        assert.deepEqual(albums, sections.flatMap((section) => section.albums), `${grouping} by ${sort} ${direction}`);
+        assert.deepEqual([...dividers.values()], sections.map(({ tab }) => tab).filter(Boolean));
+      }
     }
   }
 });
@@ -72,6 +76,7 @@ test('decade dividers go in date order with unknown years last', () => {
   const { albums, dividers } = arrangeShelf(
     [album('A', 'a'), album('B', 'b', '1994'), album('C', 'c', '1971'), album('D', 'd', '1990'), album('E', 'e', '2004')],
     { dividers: true, dividersBy: 'decade' },
+    { sort: 'added', direction: NATURAL_DIRECTION.added },
   );
   assert.deepEqual(albums.map((owned) => owned.year), ['1971', '1994', '1990', '2004', undefined], 'in the order given inside a decade');
   assert.deepEqual([...dividers], [[0, '70s'], [1, '90s'], [3, '00s'], [4, '?']]);
@@ -79,7 +84,7 @@ test('decade dividers go in date order with unknown years last', () => {
 
 test('with dividers off, albums stay in the order they were given', () => {
   const given = [album('Cher'), album('ABBA'), album('Blur')];
-  const { albums, dividers } = arrangeShelf(given, { dividers: false, dividersBy: 'artist' });
+  const { albums, dividers } = arrangeShelf(given, { dividers: false, dividersBy: 'artist' }, byName);
   assert.deepEqual(albums, given);
   assert.equal(dividers.size, 0);
 });
@@ -341,7 +346,7 @@ test('every pressing of an album gets its own place, oldest first and side by si
     pressing('original', { year: '2000', coverUrl: 'original.jpg' }),
     { id: 'other', artist: 'Radiohead', title: 'Kid A', dateAdded: 2 },
   ]);
-  const places = arrangeShelf(toPressings(owned), byArtist).albums;
+  const places = arrangeShelf(toPressings(sortAlbums(owned, byName)), byArtist, byName).albums;
   assert.deepEqual(places.map(({ id }) => id), ['original', 'reissue', 'unknown', 'other']);
   assert.deepEqual(places.slice(0, 2).map(({ cover }) => cover.coverUrl), ['original.jpg', 'reissue.jpg']);
   assert.deepEqual(places.map(({ records }) => records.length), [1, 1, 1, 1]);

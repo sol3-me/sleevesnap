@@ -1,4 +1,4 @@
-import { groupAlbums, type Album, type AlbumGrouping } from '../albums';
+import { groupAlbums, type Album, type AlbumGrouping, type AlbumOrder } from '../albums';
 import type { ShelfSettings } from './settings';
 
 export interface ArrangedShelf {
@@ -17,11 +17,11 @@ export const groupingSettings = (grouping: AlbumGrouping): Partial<DividerSettin
   grouping === 'none' ? { dividers: false } : { dividers: true, dividersBy: grouping };
 
 /** Puts albums in shelf order. Inside each divider, and without any, they stay in the order they were given. */
-export function arrangeShelf(albums: Album[], settings: Partial<DividerSettings>): ArrangedShelf {
+export function arrangeShelf(albums: Album[], settings: Partial<DividerSettings>, order: AlbumOrder): ArrangedShelf {
   const grouping = settings.dividers ? (settings.dividersBy ?? 'none') : 'none';
   const dividers = new Map<number, string>();
   const ordered: Album[] = [];
-  for (const section of groupAlbums(albums, grouping)) {
+  for (const section of groupAlbums(albums, grouping, order)) {
     if (section.tab) dividers.set(ordered.length, section.tab);
     ordered.push(...section.albums);
   }
