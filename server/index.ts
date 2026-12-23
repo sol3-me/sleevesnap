@@ -22,7 +22,7 @@ import { createStorageProvider } from './storage/index.js';
 import { createCapturesRouter } from './routes/captures.js';
 import { createCaptureWorker } from './services/captures/captureWorker.js';
 import { identifyVinyl } from './services/visionProvider/index.js';
-import { apiLimiter, captureLimiter, scanLimiter } from './rateLimiters.js';
+import { apiLimiter, createSignedInGuards } from './rateLimiters.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,7 +67,7 @@ if (!FIREBASE_PROJECT_ID) {
   );
   process.exit(1);
 }
-const requireAuth = createAuthMiddleware(createFirebaseVerifier(FIREBASE_PROJECT_ID));
+const signedIn = createSignedInGuards(createAuthMiddleware(createFirebaseVerifier(FIREBASE_PROJECT_ID)));
 
 // Live limits and feature rollouts, editable in the Firebase console without
 // a redeploy. Optional: without a key the app runs on its built-in defaults.
@@ -93,20 +93,15 @@ const captureWorker = createCaptureWorker({
 void liveConfigLoaded.finally(() => captureWorker.start());
 
 // API routes
-app.use('/api/collection', apiLimiter, requireAuth, collectionRouter);
-app.use('/api/settings', apiLimiter, requireAuth, settingsRouter);
-app.use('/api/scan', scanLimiter, requireAuth, scanRouter);
-app.use('/api/scan-history', apiLimiter, requireAuth, createScanHistoryRouter(storage));
-app.use('/api/search', apiLimiter, requireAuth, searchRouter);
-app.use('/api/artists', apiLimiter, requireAuth, createArtistsRouter());
-app.use('/api/features', apiLimiter, requireAuth, featuresRouter);
-app.use(
-  '/api/captures',
-  (req, res, next) => (req.method === 'POST' && req.path === '/' ? captureLimiter : apiLimiter)(req, res, next),
-  requireAuth,
-  createCapturesRouter(storage, captureWorker),
-);
-app.use('/api/covers', apiLimiter, requireAuth, createCoversRouter(storage));
+app.use('/api/collection', signedIn.api, collectionRouter);
+app.use('/api/settings', signedIn.api, settingsRouter);
+app.use('/api/scan', signedIn.scan, scanRouter);
+app.use('/api/scan-history', signedIn.api, createScanHistoryRouter(storage));
+app.use('/api/search', signedIn.api, searchRouter);
+app.use('/api/artists', signedIn.api, createArtistsRouter());
+app.use('/api/features', signedIn.api, featuresRouter);
+app.use('/api/captures', signedIn.captures, createCapturesRouter(storage, captureWorker));
+app.use('/api/covers', signedIn.api, createCoversRouter(storage));
 
 // Deliberately public: the logged-out landing page's cover wall. Serves
 // only covers from the curated landing pool (never user data) and lazily
