@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { VinylRecord } from '../../types';
 import { toAlbums } from '../albums';
-import { arrangeShelf } from './arrange';
+import { arrangeShelf, shelfLabel, tabStops } from './arrange';
 import { buildBookcase } from './bookcase';
 import { coverColours, isLight } from './colour';
 import { chooseDecorations, decorationsForGenres } from './decorate';
+import { openSleeve } from './openSleeve';
 import { pressingDetails, toPressings } from './pressings';
 import { DEFAULT_SHELF_SETTINGS, readShelfSettings, shownSettings } from './settings';
 
@@ -67,6 +68,56 @@ test('with dividers off, albums stay in the order they were given', () => {
   const { albums, dividers } = arrangeShelf(given, { dividers: false, dividersBy: 'artist' });
   assert.deepEqual(albums, given);
   assert.equal(dividers.size, 0);
+});
+
+const letters = new Map([[0, 'A'], [3, 'B'], [4, 'C']]);
+
+test('each divider tab goes to the first record behind it', () => {
+  assert.deepEqual(tabStops(letters, 6, -1), [
+    { text: 'A', place: 0, isEmpty: false },
+    { text: 'B', place: 3, isEmpty: false },
+    { text: 'C', place: 4, isEmpty: false },
+  ]);
+});
+
+test('tabs allow for the record that is on the player', () => {
+  assert.deepEqual(tabStops(letters, 6, 0).map(({ place }) => place), [0, 2, 3]);
+  assert.deepEqual(tabStops(letters, 6, 3).map(({ isEmpty }) => isEmpty), [false, true, false], 'the only B is playing');
+  assert.deepEqual(tabStops(letters, 5, 4).map(({ isEmpty }) => isEmpty), [false, false, true], 'the only C is playing');
+});
+
+test('a shelf is named after the dividers its records are behind', () => {
+  assert.equal(shelfLabel(letters, 0, 3), 'A');
+  assert.equal(shelfLabel(letters, 1, 6), 'A to C');
+  assert.equal(shelfLabel(letters, 4, 6), 'C');
+  assert.equal(shelfLabel(new Map(), 0, 6), '');
+});
+
+// ---- Looking inside
+
+test('an opened sleeve never covers the player, and all of it fits on the stage', () => {
+  for (const width of [320, 390, 599, 700, 760, 1000, 1400]) {
+    for (const windowHeight of [560, 844, 1200]) {
+      const { page, isStacked, left, top, height, playerRoom } = openSleeve(width, windowHeight, true);
+      const where = `${width}x${windowHeight}`;
+      assert.ok(page >= 150, `${where}: pages are big enough to read`);
+      assert.ok(playerRoom >= 90, `${where}: the player can be seen`);
+      assert.ok(left >= playerRoom, `${where}: the sleeve starts after the player`);
+      assert.ok(left + page * (isStacked ? 1 : 2) <= width, `${where}: fits across`);
+      assert.ok(top >= 0 && top + page * (isStacked ? 2 : 1) <= height, `${where}: fits down`);
+    }
+  }
+});
+
+test('a sleeve opens like a book, or upwards where there is no room for two pages', () => {
+  assert.equal(openSleeve(1000, 900, true).isStacked, false);
+  assert.equal(openSleeve(390, 844, true).isStacked, true);
+});
+
+test('a record that is not on the player opens in the middle', () => {
+  const { page, left, playerRoom } = openSleeve(1000, 900, false);
+  assert.equal(playerRoom, 0);
+  assert.equal(left, (1000 - page * 2) / 2);
 });
 
 // ---- The bookcase
@@ -213,17 +264,21 @@ test('saved choices are kept and anything unusable falls back to the default', (
   assert.ok(!('extra' in settings));
 });
 
-test('"Just the records" hides the extras without forgetting them', () => {
-  const settings = { ...readShelfSettings(null), justRecords: true, playing: 'album-1', pattern: 'dots' as const };
-  const shown = shownSettings(settings);
-  assert.deepEqual(
-    [shown.player, shown.decorations, shown.gaps, shown.pattern, shown.leaning, shown.spinning, shown.playing],
-    ['none', false, 'none', 'plain', false, false, null],
-  );
-  assert.equal(shown.dividers, true);
-  assert.equal(settings.playing, 'album-1');
-  assert.equal(shownSettings({ ...settings, justRecords: false }).playing, 'album-1');
-  assert.equal(DEFAULT_SHELF_SETTINGS.player, 'classic');
+test('turning decorations off takes away the decorations and their gaps, and nothing else', () => {
+  const settings = { ...readShelfSettings(null), decorations: false, playing: 'album-1', pattern: 'dots' as const };
+  assert.deepEqual(shownSettings(settings), { ...settings, gaps: 'none' });
+  assert.equal(shownSettings({ ...settings, decorations: true }).gaps, 'mix', 'the gaps come back with them');
+  assert.ok(!('justRecords' in settings), 'one switch, not two');
+});
+
+test('there is always a player', () => {
+  assert.equal(readShelfSettings({ player: 'none' }).player, 'classic');
+});
+
+test('the shelf starts with divider tabs, and remembers a change to the strip of spines', () => {
+  assert.equal(readShelfSettings(null).browse, 'tabs');
+  assert.equal(readShelfSettings({ browse: 'spines' }).browse, 'spines');
+  assert.equal(readShelfSettings({ browse: 'arrows' }).browse, 'tabs');
 });
 
 test('the shelf starts compact and remembers being expanded', () => {

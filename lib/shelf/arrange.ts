@@ -39,3 +39,17 @@ export function arrangeShelf(albums: Album[], by: Pick<ShelfSettings, 'dividers'
   });
   return { albums: ordered, dividers };
 }
+
+export interface TabStop {
+  text: string;
+  place: number;
+  isEmpty: boolean;
+}
+
+export function tabStops(_dividers: Map<number, string>, _count: number, _away: number): TabStop[] {
+  return [];
+}
+
+export function shelfLabel(_dividers: Map<number, string>, _start: number, _end: number): string {
+  return '-';
+}

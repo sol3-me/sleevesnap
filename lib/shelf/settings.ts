@@ -36,6 +36,7 @@ export interface ShelfSettings {
   dividers: boolean;
   dividersBy: keyof typeof DIVIDERS;
   dividerColour: string;
+  browse?: string;
   leaning: boolean;
   spinning: boolean;
   /** 1 is slowest, 9 fastest. */
