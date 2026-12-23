@@ -69,6 +69,8 @@ export function CollectionView() {
   const albums = useMemo(() => toAlbums(collection), [collection]);
   const sorted = useMemo(() => sortAlbums(albums, order), [albums, order]);
   const sections = useMemo(() => groupAlbums(sorted, grouping, order), [sorted, grouping, order]);
+  const playingId = shelfSettings.shelf?.playing;
+  const playingAlbum = playingId ? findAlbum(albums, playingId) : undefined;
   const [isShowingAll, setIsShowingAll] = useState(false);
   const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
@@ -107,7 +109,12 @@ export function CollectionView() {
           ref={album === highlightedAlbum && !shelf ? highlightedCardRef : undefined}
           className={isLit(album) ? 'rounded-2xl ring-2 ring-vinyl-accent ring-offset-4 ring-offset-vinyl-950 transition-shadow' : undefined}
         >
-          <AlbumCard album={album} density={grid.density} onPick={shelf ? () => shelf.goTo(pressing.id) : undefined} />
+          <AlbumCard
+            album={album}
+            density={grid.density}
+            isPlaying={album === playingAlbum}
+            onPick={shelf ? () => shelf.goTo(pressing.id) : undefined}
+          />
         </div>
       );
     };

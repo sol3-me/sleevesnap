@@ -860,7 +860,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillStyle = isLight(wall) ? '#1c1a18' : '#ffffff';
-      g.fillText('On the player', bookcase.oneWidth / 2, -art.height - WALL_SLEEVE - 46);
+      g.fillText('Now playing', bookcase.oneWidth / 2, -art.height - WALL_SLEEVE - 46);
       g.textAlign = 'left';
     }
   }

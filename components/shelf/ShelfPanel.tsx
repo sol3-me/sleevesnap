@@ -52,7 +52,7 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
   const about = {
     title: album.title,
     detail: [album.artist, pressingDetails(album.cover)].filter(Boolean).join(' · '),
-    above: isPlaying ? 'On the player' : undefined,
+    above: isPlaying ? 'Now playing' : undefined,
     cover: isPlaying && !held ? album : undefined,
   };
 
@@ -103,7 +103,7 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
         >
           <AlbumCover urls={albumCoverUrls(playing)} className="h-9 w-9" />
           <span className="min-w-0 flex-1 truncate">
-            On the player: <b className="font-semibold text-white">{playing.title}</b>
+            Now playing: <b className="font-semibold text-white">{playing.title}</b>
           </span>
           <span className="shrink-0 font-semibold text-white">Back to it</span>
         </button>
