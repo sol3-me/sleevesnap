@@ -114,6 +114,15 @@ test('a sleeve opens like a book, or upwards where there is no room for two page
   assert.equal(openSleeve(390, 844, true).isStacked, true);
 });
 
+test('an opened sleeve is level with the player when the shelf is bigger', () => {
+  const small = openSleeve(1000, 900, true, 280);
+  const big = openSleeve(1000, 900, true, 560);
+  assert.equal(big.height, 560, 'the stage stays as it was');
+  assert.equal(big.top, (560 - big.page) / 2);
+  assert.ok(small.height > 280, 'a small stage grows to fit it');
+  assert.equal(small.top, (small.height - small.page) / 2);
+});
+
 test('a record that is not on the player opens in the middle', () => {
   const { page, left, playerRoom } = openSleeve(1000, 900, false);
   assert.equal(playerRoom, 0);
