@@ -101,7 +101,7 @@ export function arrangeAlbums(albums: Album[], grouping: AlbumGrouping, sort: Al
 }
 
 /** Photos the user took are served by us; official artwork comes from the Cover Art Archive. */
-const isOwnPhoto = (url: string) => url.includes('/covers/');
+export const isOwnPhoto = (url: string) => url.includes('/covers/');
 
 /** Artwork to try for an album, best first. The user's photo only leads when they chose it. */
 export function albumCoverUrls({ cover }: Album): string[] {

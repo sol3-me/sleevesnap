@@ -21,7 +21,7 @@ SleeveSnap is a field guide for records: "do I own this album?", answered in the
    - Photos are now straightened to the sleeve's corners after the shot (`lib/sleeveCorners.ts`, no OpenCV), behind its own `sleeve_straightening` setting, `admins` by default. Next: draggable corners for the ones it misses.
    - Missing: on-phone fingerprint and comparison, the owned/unknown display, "Not this one", accuracy figures from real sleeves, and a smaller OpenCV download (9 MB today).
    - The current match threshold (15 of 64 bits) was set for a suggestion you confirm. Measure false matches on real sleeves before showing a green tick.
-6. **Tick off an artist's albums**: on an artist's page, one tap per album, like saving an album in Spotify. Owned albums show as ticked whichever edition you have. Lead with studio albums; keep live albums and compilations separate. "Add all" may come later, on the artist page only, behind an "Are you sure?" that states how many albums will be added.
+6. **Tick off an artist's albums**: shipped. One tap per album, any edition counts, studio albums first. "Add all" may come later, on the artist page only, behind an "Are you sure?" that states how many albums will be added.
 7. **Similar artists**: shipped on the artist page, from ListenBrainz (`server/routes/artists.ts`). Its labs server gives no promises about staying up, so the page works without it. Possible next step: suggestions on Discover, based on the whole collection.
 8. **Imports from other services**, then an **admin dashboard** once user numbers justify it.
 
