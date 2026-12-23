@@ -338,7 +338,7 @@ export function ArtistDetailView() {
     : `${activeSearchPage.total.toLocaleString()}+ found`;
 
   return (
-    <div className="p-4 md:p-8 pb-28 md:pb-24">
+    <div className="page p-4 pb-28 md:p-8">
       <div className="mb-4">
         <Link
           to="/discover"

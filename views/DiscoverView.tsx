@@ -627,7 +627,7 @@ export function DiscoverView() {
   };
 
   return (
-    <div className="p-4 md:p-8 pb-28 md:pb-24">
+    <div className="page p-4 pb-28 md:p-8">
       <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white mb-5 md:mb-6">Discover</h2>
       <div className="flex flex-col gap-3 mb-5">
         <div className={`flex flex-wrap items-center gap-3 ${showGroupFilters ? 'justify-between' : 'justify-end'}`}>

@@ -11,107 +11,56 @@ import { getProviderLabel } from '../lib/authProviderLabel';
 import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detectRegionFromLocale';
 import { getRegionLabel } from '../lib/regionLabel';
 import { Icons } from './Icons';
+import { Logo } from './Logo';
 import { RegionFlag } from './RegionFlag';
 
-/** Compact account row: avatar (badged with the region flag), name/email, sign-out. */
-function AccountSection() {
-  const { user, signOut } = useAuth();
+/** Who's signed in, badged with their region flag. Phones only have room for the buttons beside it. */
+function AccountBadge() {
+  const { user } = useAuth();
   const { data: settings } = useSettingsQuery();
   if (!user) return null;
 
   const label = user.displayName ?? user.email ?? 'Signed in';
-  const initial = label.charAt(0).toUpperCase();
-  const providerLabel = getProviderLabel(user);
-  // Primary line already shows the email when there's no display name, so
-  // only repeat it here alongside the provider when a display name pushed it down.
-  const secondaryLine = user.displayName && user.email
-    ? providerLabel ? `${user.email} · ${providerLabel}` : user.email
-    : providerLabel;
-  const effectiveRegion = resolveEffectivePreferredRegion(settings.preferredRegion, getBrowserLocales());
+  const region = resolveEffectivePreferredRegion(settings.preferredRegion, getBrowserLocales());
+  const details = [
+    label,
+    user.displayName && user.email,
+    getProviderLabel(user),
+    `Preferred region: ${getRegionLabel(region) ?? region}`,
+  ];
 
   return (
-    <div className="px-3 pb-3">
-      <div className="flex items-center gap-2.5 px-2 py-2 rounded-xl bg-white/[0.03] border border-white/5">
-        <div
-          className="relative shrink-0"
-          title={`Preferred region: ${getRegionLabel(effectiveRegion) ?? effectiveRegion}`}
-        >
-          {user.photoURL ? (
-            <img
-              src={user.photoURL}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-full"
-            />
-          ) : (
-            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-vinyl-accent/20 text-vinyl-accent text-sm font-semibold">
-              {initial}
-            </span>
-          )}
-          <RegionFlag
-            code={effectiveRegion}
-            className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ring-vinyl-950 text-[8px] leading-none"
-          />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-white truncate">{label}</p>
-          {secondaryLine && (
-            <p className="text-[11px] text-gray-500 truncate">{secondaryLine}</p>
-          )}
-        </div>
-        <Link
-          to="/settings"
-          title="Settings"
-          aria-label="Settings"
-          className="shrink-0 p-1.5 rounded-lg text-gray-500 hover:text-white hover:bg-white/10 transition-colors"
-        >
-          <Icons.Settings />
-        </Link>
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          title="Sign out"
-          aria-label="Sign out"
-          className="shrink-0 p-1.5 rounded-lg text-gray-500 hover:text-white hover:bg-white/10 transition-colors"
-        >
-          <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16 17 21 12 16 7" />
-            <line x1="21" y1="12" x2="9" y2="12" />
-          </svg>
-        </button>
+    <div className="hidden min-w-0 items-center gap-2.5 md:flex" title={details.filter(Boolean).join('\n')}>
+      <div className="relative shrink-0">
+        {user.photoURL ? (
+          <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" />
+        ) : (
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-sm font-semibold text-white">
+            {label.charAt(0).toUpperCase()}
+          </span>
+        )}
+        <RegionFlag
+          code={region}
+          className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full text-[8px] leading-none ring-2 ring-vinyl-950"
+        />
       </div>
+      <span className="hidden max-w-40 truncate text-sm text-gray-300 lg:block">{label}</span>
     </div>
   );
 }
 
-const navLinkClassName =
-  'flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium transition-colors text-gray-400 hover:text-white hover:bg-white/5';
-const navLinkActiveClassName =
-  'flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium transition-colors bg-vinyl-accent/10 text-vinyl-accent';
-
+const headerLinkClassName =
+  'inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-gray-400 transition-colors hover:bg-white/5 hover:text-white aria-[current=page]:bg-white/10 aria-[current=page]:text-white';
 const mobileNavLinkClassName =
-  'flex flex-col items-center gap-0.5 min-w-16 py-2 text-[11px] font-medium text-gray-500 transition-colors';
-const mobileNavLinkActiveClassName =
-  'flex flex-col items-center gap-0.5 min-w-16 py-2 text-[11px] font-medium text-vinyl-accent transition-colors';
+  'flex min-w-16 flex-col items-center gap-0.5 py-2 text-[11px] font-medium text-gray-400 transition-colors aria-[current=page]:text-white';
 
-const creditClassName =
-  'text-[11px] text-gray-500 px-5 pb-4';
-
-/** Mobile-header sign-out: icon-only, since the sidebar (and its account row) is hidden below md. */
-function MobileSignOutButton() {
+function SignOutButton() {
   const { user, signOut } = useAuth();
   if (!user) return null;
 
   return (
-    <button
-      type="button"
-      onClick={() => void signOut()}
-      title="Sign out"
-      aria-label="Sign out"
-      className="shrink-0 p-1.5 rounded-lg text-gray-500 hover:text-white hover:bg-white/10 transition-colors"
-    >
-      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <button type="button" onClick={() => void signOut()} title="Sign out" aria-label="Sign out" className="btn-icon">
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
         <polyline points="16 17 21 12 16 7" />
         <line x1="21" y1="12" x2="9" y2="12" />
@@ -179,17 +128,32 @@ function VersionBadge() {
   return <span>v{__APP_VERSION__}</span>;
 }
 
-/** The brand mark: a tiny vinyl record next to the wordmark. */
-function Logo() {
+const creditLinkClassName = 'transition-colors hover:text-gray-200';
+
+function MusicBrainzCredit({ className = '' }: { className?: string }) {
   return (
-    <Link to="/" className="flex items-center gap-2.5 group" activeOptions={{ exact: true }}>
-      <span className="relative w-5 h-5 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 shadow-[0_0_12px_rgba(255,107,107,0.35)] transition-transform group-hover:rotate-45 duration-500">
-        <span className="absolute inset-[6px] rounded-full bg-vinyl-950"></span>
-      </span>
-      <span className="text-lg font-bold tracking-tight text-white">
-        sleeve<span className="text-vinyl-accent">snap</span>
-      </span>
-    </Link>
+    <a href="https://musicbrainz.org" target="_blank" rel="noopener noreferrer" className={`${creditLinkClassName} ${className}`}>
+      powered by musicbrainz <span aria-label="heart">❤</span>
+    </a>
+  );
+}
+
+function HeaderNav() {
+  return (
+    <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+      <Link to="/" className={headerLinkClassName} activeOptions={{ exact: true, includeSearch: false }}>
+        <Icons.Home /> Collection
+      </Link>
+      <Link to="/discover" className={headerLinkClassName}>
+        <Icons.Search /> Discover
+      </Link>
+      <div className="flex items-center">
+        <Link to="/scan" className={headerLinkClassName}>
+          <Icons.Camera /> Scan
+        </Link>
+        <ReviewBadge className="ml-1" />
+      </div>
+    </nav>
   );
 }
 
@@ -200,99 +164,59 @@ export function RootLayout() {
   return (
     <CaptureUploadProvider>
     <ScanProvider>
-      <div className="flex h-dvh bg-vinyl-950 text-white overflow-hidden">
-        {/* Sidebar (Desktop) */}
-        <aside className="hidden md:flex flex-col w-60 border-r border-white/5">
-          <div className="px-5 pt-6 pb-8">
+      <div className="flex h-dvh flex-col overflow-hidden bg-vinyl-950 text-white">
+        <header className="z-20 shrink-0 border-b border-white/5">
+          <div className="page flex min-h-16 items-center gap-2 px-4 md:gap-4 md:px-8">
             <Logo />
-          </div>
-          <nav className="flex-1 px-3 space-y-1">
-            <Link to="/" className={navLinkClassName} activeProps={{ className: navLinkActiveClassName }} activeOptions={{ exact: true }}>
-              <Icons.Home /> Collection
-            </Link>
-            <Link to="/discover" className={navLinkClassName} activeProps={{ className: navLinkActiveClassName }}>
-              <Icons.Search /> Discover
-            </Link>
-            <div className="relative">
-              <Link to="/scan" className={navLinkClassName} activeProps={{ className: navLinkActiveClassName }}>
-                <Icons.Camera /> Scan
+            <HeaderNav />
+            <MusicBrainzCredit className="ml-auto text-[10px] text-gray-400 md:hidden" />
+            <div className="flex min-w-0 items-center md:ml-auto md:gap-1">
+              <AccountBadge />
+              <Link to="/settings" title="Settings" aria-label="Settings" className="btn-icon md:ml-2 aria-[current=page]:text-white">
+                <Icons.Settings />
               </Link>
-              <ReviewBadge className="absolute right-3 top-1/2 -translate-y-1/2" />
-            </div>
-          </nav>
-          <AccountSection />
-          <div className={creditClassName}>
-            <div>
-              <a
-                href="https://musicbrainz.org"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-gray-300 transition-colors"
-              >
-                powered by musicbrainz <span aria-label="heart">❤</span>
-              </a>
-            </div>
-            <div className="flex items-center justify-between gap-2 mt-1">
-              <a
-                href="https://github.com/sol3uk"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-gray-300 transition-colors"
-              >
-                made by sol3uk
-              </a>
-              <VersionBadge />
+              <SignOutButton />
             </div>
           </div>
-        </aside>
+        </header>
 
-        {/* Main Content */}
-        <main className="flex-1 relative h-full flex flex-col overflow-hidden">
-          {/* Mobile Header */}
-          <header className="md:hidden flex items-center gap-3 shrink-0 px-4 py-3 bg-vinyl-950/80 backdrop-blur-xl z-20 border-b border-white/5">
-            <Logo />
-            <a
-              href="https://musicbrainz.org"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ml-auto text-[10px] text-gray-500 hover:text-gray-300 transition-colors"
-            >
-              powered by musicbrainz <span aria-label="heart">❤</span>
-            </a>
-            <Link
-              to="/settings"
-              title="Settings"
-              aria-label="Settings"
-              className="shrink-0 p-1.5 rounded-lg text-gray-500 hover:text-white hover:bg-white/10 transition-colors"
-            >
-              <Icons.Settings />
-            </Link>
-            <MobileSignOutButton />
-          </header>
-
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {/* Scrollable route content — sized to exactly what's left after the header,
               so a page using h-full (like the camera view) never overflows the viewport. */}
           <div className="flex-1 overflow-y-auto scroll-smooth">
-            <Outlet />
+            <div className={isScanRoute ? 'h-full' : 'md:min-h-[calc(100%-4rem)]'}>
+              <Outlet />
+            </div>
+            {!isScanRoute && (
+              <footer className="page hidden h-16 items-center gap-6 px-8 text-xs text-gray-400 md:flex">
+                <MusicBrainzCredit />
+                <a href="https://github.com/sol3uk" target="_blank" rel="noopener noreferrer" className={creditLinkClassName}>
+                  made by sol3uk
+                </a>
+                <span className="ml-auto">
+                  <VersionBadge />
+                </span>
+              </footer>
+            )}
           </div>
 
           {/* Mobile Navigation Bar (Bottom Sticky) */}
           {!isScanRoute && (
             <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-vinyl-950/85 backdrop-blur-xl border-t border-white/5 pb-safe">
               <div className="flex items-end justify-around px-4">
-                <Link to="/" className={mobileNavLinkClassName} activeProps={{ className: mobileNavLinkActiveClassName }} activeOptions={{ exact: true }}>
+                <Link to="/" className={mobileNavLinkClassName} activeOptions={{ exact: true, includeSearch: false }}>
                   <Icons.Home />
                   <span>Collection</span>
                 </Link>
                 <div className="relative -mt-6">
                   <Link to="/scan" aria-label="Scan a record" className="flex flex-col items-center pb-1">
-                    <span className="flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 text-white shadow-lg shadow-vinyl-accent/30 ring-4 ring-vinyl-950 active:scale-95 transition-transform">
+                    <span className="flex items-center justify-center w-14 h-14 rounded-full bg-vinyl-accent text-vinyl-950 ring-4 ring-vinyl-950 transition-colors hover:bg-vinyl-accent-soft">
                       <Icons.Camera />
                     </span>
                   </Link>
                   <ReviewBadge className="absolute -right-2 -top-1 h-7 min-w-7 ring-4 ring-vinyl-950" />
                 </div>
-                <Link to="/discover" className={mobileNavLinkClassName} activeProps={{ className: mobileNavLinkActiveClassName }}>
+                <Link to="/discover" className={mobileNavLinkClassName}>
                   <Icons.Search />
                   <span>Discover</span>
                 </Link>
