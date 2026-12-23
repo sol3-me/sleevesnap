@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { logWarn, newRequestId } from '../logger.js';
+import { userAgent } from '../userAgent.js';
 
 export interface SimilarArtist {
   /** MusicBrainz artist id. */
@@ -33,7 +34,7 @@ export function createArtistsRouter(fetchPage: typeof fetch = fetch): Router {
     const url = new URL(SIMILAR_ARTISTS_URL);
     url.searchParams.set('artist_mbids', artistId);
     url.searchParams.set('algorithm', ALGORITHM);
-    const res = await fetchPage(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetchPage(url, { headers: { 'User-Agent': userAgent() }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw new Error(`ListenBrainz answered ${res.status}`);
     const artists = parseArtists(await res.json(), artistId);
 
