@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { VinylRecord } from '../types';
+import { AlbumGrouping, AlbumSort, arrangeAlbums, findAlbum, toAlbums } from './albums.js';
+
+let nextId = 0;
+const record = (artist: string, title: string, fields: Partial<VinylRecord> = {}): VinylRecord => ({
+  id: `r${nextId++}`,
+  artist,
+  title,
+  dateAdded: 0,
+  releaseGroupId: `group-${title}`,
+  ...fields,
+});
+const arranged = (records: VinylRecord[], grouping: AlbumGrouping, sort: AlbumSort) =>
+  arrangeAlbums(toAlbums(records), grouping, sort).map(({ heading, albums }) => [heading, albums.map((a) => a.title)]);
+
+test('several editions show as one album, dated from when it was first added', () => {
+  const albums = toAlbums([
+    record('Radiohead', 'OK Computer', { id: 'reissue', dateAdded: 20, year: '2017' }),
+    record('Radiohead', 'Kid A', { dateAdded: 15 }),
+    record('Radiohead', 'OK Computer', { id: 'original', dateAdded: 10, year: '1997' }),
+  ]);
+  assert.deepEqual(albums.map((a) => [a.title, a.records.length, a.dateAdded]), [['OK Computer', 2, 10], ['Kid A', 1, 15]]);
+});
+
+test("an album is named after the album, not after one edition's title", () => {
+  const [album] = toAlbums([
+    record('Radiohead', 'OK Computer OKNOTOK 1997 2017', { releaseGroupId: 'g', releaseGroupTitle: 'OK Computer' }),
+  ]);
+  assert.equal(album?.title, 'OK Computer');
+});
+
+test('the year is when the album first came out, or the earliest edition when that is unknown', () => {
+  assert.equal(toAlbums([record('Fleetwood Mac', 'Rumours', { year: '2011', albumYear: '1977' })])[0]?.year, '1977');
+  assert.equal(
+    toAlbums([record('Blur', 'Parklife', { year: '2012' }), record('Blur', 'Parklife', { year: '1994' })])[0]?.year,
+    '1994',
+  );
+});
+
+test("the user's own photo is the album's cover when there is one", () => {
+  const [album] = toAlbums([record('Blur', 'Parklife'), record('Blur', 'Parklife', { id: 'mine', coverSource: 'user' })]);
+  assert.equal(album?.cover.id, 'mine');
+});
+
+test('records with no album id join the album with the same artist and title, in either order', () => {
+  const linked = record('Blur', 'Parklife');
+  const unlinked = record('blur ', 'PARKLIFE', { releaseGroupId: undefined });
+  for (const records of [[linked, unlinked], [unlinked, linked]]) {
+    assert.deepEqual(toAlbums(records).map((a) => [a.id, a.records.length]), [['group-Parklife', 2]]);
+  }
+});
+
+test('different albums that share a name stay apart', () => {
+  const albums = toAlbums([
+    record('Weezer', 'Weezer', { releaseGroupId: 'blue' }),
+    record('Weezer', 'Weezer', { releaseGroupId: 'green' }),
+  ]);
+  assert.deepEqual(albums.map((a) => a.id), ['blue', 'green']);
+});
+
+test('an album is found by its own id or by any of its records', () => {
+  const albums = toAlbums([record('Blur', 'Parklife', { id: 'one' }), record('Blur', 'Parklife', { id: 'two' })]);
+  assert.equal(albums.length, 1);
+  assert.equal(findAlbum(albums, 'group-Parklife'), albums[0]);
+  assert.equal(findAlbum(albums, 'two'), albums[0]);
+  assert.equal(findAlbum(albums, 'nope'), undefined);
+});
+
+const shelf = [
+  record('The Beatles', 'Help!', { dateAdded: 1, albumYear: '1965' }),
+  record('Radiohead', 'Kid A', { dateAdded: 4, albumYear: '2000' }),
+  record('Björk', 'Post', { dateAdded: 3, albumYear: '1995' }),
+  record('Radiohead', 'The Bends', { dateAdded: 2, albumYear: '1995' }),
+  record('Unknown', 'Untitled', { dateAdded: 5 }),
+];
+
+test('each sort orders the whole collection', () => {
+  const titles = (sort: AlbumSort) => arranged(shelf, 'none', sort)[0]?.[1];
+  assert.deepEqual(titles('added'), ['Untitled', 'Kid A', 'Post', 'The Bends', 'Help!']);
+  assert.deepEqual(titles('title'), ['The Bends', 'Help!', 'Kid A', 'Post', 'Untitled']);
+  assert.deepEqual(titles('artist'), ['Help!', 'Post', 'The Bends', 'Kid A', 'Untitled']);
+  assert.deepEqual(titles('year'), ['Help!', 'Post', 'The Bends', 'Kid A', 'Untitled']);
+});
+
+test('grouping makes headed sections and sorts inside each one', () => {
+  assert.deepEqual(arranged(shelf, 'artist', 'title'), [
+    ['The Beatles', ['Help!']],
+    ['Björk', ['Post']],
+    ['Radiohead', ['The Bends', 'Kid A']],
+    ['Unknown', ['Untitled']],
+  ]);
+  assert.deepEqual(arranged(shelf, 'year', 'title').map(([heading]) => heading), ['1965', '1995', '2000', 'Unknown year']);
+  assert.deepEqual(arranged(shelf, 'decade', 'added')[1], ['1990s', ['Post', 'The Bends']]);
+});
+
+test('an empty collection has no sections', () => {
+  assert.deepEqual(arranged([], 'none', 'added'), []);
+});

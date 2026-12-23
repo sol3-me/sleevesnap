@@ -8,8 +8,8 @@ test('on mobile each card size sets how many records fit per row', () => {
   assert.equal(collectionGridFor('L', true).gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
 });
 
-test('mobile cards drop detail as they get narrower', () => {
-  assert.equal(collectionGridFor('S', true).density, 'cover');
+test('mobile cards get smaller text as they get narrower, but always say what the album is', () => {
+  assert.equal(collectionGridFor('S', true).density, 'small');
   assert.equal(collectionGridFor('M', true).density, 'compact');
   assert.equal(collectionGridFor('L', true).density, 'full');
 });

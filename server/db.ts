@@ -132,6 +132,8 @@ export function initDb(): void {
   addColumnIfMissing('discogs_url', 'TEXT');
   addColumnIfMissing('thumbnail_url', 'TEXT');
   addColumnIfMissing('cover_source', 'TEXT');
+  addColumnIfMissing('album_year', 'TEXT');
+  fillAlbumYears();
 
   // One-time backfill for rows that predate cover_source: infer from
   // cover_url shape (a locally-stored photo means the scan-capture flow
@@ -161,6 +163,23 @@ export function initDb(): void {
   addUserSettingsColumnIfMissing('preferred_region', 'TEXT');
 
   console.log('[db] Database initialised at', DB_PATH);
+}
+
+/**
+ * Works out when each album first came out from the editions already looked up
+ * on MusicBrainz: `year` is the owned edition's, which for a reissue is decades
+ * later. Albums saved without an edition already have the right `year`.
+ */
+export function fillAlbumYears(): void {
+  db.exec(`
+    UPDATE collection SET album_year = (
+      SELECT MIN(substr(json_extract(release.value, '$.date'), 1, 4))
+      FROM release_group_cache AS cached, json_each(cached.raw_releases) AS release
+      WHERE cached.release_group_id = collection.release_group_id
+        AND json_extract(release.value, '$.date') <> ''
+    )
+    WHERE album_year IS NULL AND release_group_id IS NOT NULL
+  `);
 }
 
 /**

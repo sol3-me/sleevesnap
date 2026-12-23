@@ -3,6 +3,8 @@ export interface VinylRecord {
   artist: string;
   title: string;
   year?: string;
+  /** When the album first came out. `year` is this edition's. */
+  albumYear?: string;
   releaseDate?: string;
   genre?: string;
   format?: string;
@@ -189,31 +191,6 @@ export interface ScanHistoryCreatePayload {
   visionGuesses?: ScanVisionSuggestion[];
   suggestedQuery?: string;
   initialSuggestions?: VinylRecord[];
-}
-
-/** Payload for POST /api/scans (confirmed scan upload) */
-export interface ScanUploadPayload {
-  artist: string;
-  title: string;
-  year?: string;
-  releaseDate?: string;
-  genre?: string;
-  format?: string;
-  country?: string;
-  releaseStatus?: string;
-  edition?: string;
-  musicBrainzId?: string;
-  releaseGroupId?: string;
-  releaseGroupTitle?: string;
-  releaseGroupUrl?: string;
-  releaseUrl?: string;
-  discogsUrl?: string;
-  thumbnailUrl?: string;
-  notes?: string;
-  /** Base64-encoded photo taken by the scanner (optional) */
-  capturedImage?: string;
-  /** Cover art URL from a search result (optional) */
-  coverUrl?: string;
 }
 
 export type CaptureStatus =

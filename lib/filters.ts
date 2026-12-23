@@ -30,7 +30,7 @@ export function typeBucketForGroup(group: SearchResultGroup): string {
 
 // Shared ordering: priority items first (in the order given), then
 // everything else alphabetically, Unknown last. Used for the type dropdown,
-// and for grouping releases inside an expanded group's "Show releases"
+// and for grouping releases inside an expanded group's "See releases & variants"
 // accordion, so both stay visually consistent.
 export function sortBucketsWithPriority(buckets: string[], priority: string[]): string[] {
   const priorityPresent = priority.filter((bucket) => buckets.includes(bucket));
@@ -185,6 +185,14 @@ export function groupReleasesByFormatAndYear<
     const entry = byKey.get(key)!;
     return { ...entry, representative: pickRepresentativeRelease(entry.releases, preferences) };
   });
+}
+
+/** The edition a one-tap choice uses: the first one the list shows. */
+export function firstShownRelease<
+  T extends { format?: string; year?: string; country?: string; releaseDate?: string },
+>(releases: T[], preferences?: RepresentativePreferences): T | undefined {
+  const [firstBucket] = groupReleasesByFormatBucket(releases);
+  return firstBucket && groupReleasesByFormatAndYear(firstBucket.releases, preferences)[0].representative;
 }
 
 // Sparse: only buckets the user has explicitly toggled are stored. Anything
