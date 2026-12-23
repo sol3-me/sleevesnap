@@ -13,6 +13,7 @@ import { searchGroupsByIntent, searchRouter } from './routes/search.js';
 import { createCoversRouter } from './routes/covers.js';
 import { createScanHistoryRouter } from './routes/scanHistory.js';
 import { createLandingRouter } from './routes/landing.js';
+import { createArtistsRouter } from './routes/artists.js';
 import { featuresRouter } from './routes/features.js';
 import { createFirebaseConfigSource } from './firebaseConfigSource.js';
 import { startLiveConfig } from './liveConfig.js';
@@ -97,6 +98,7 @@ app.use('/api/settings', apiLimiter, requireAuth, settingsRouter);
 app.use('/api/scan', scanLimiter, requireAuth, scanRouter);
 app.use('/api/scan-history', apiLimiter, requireAuth, createScanHistoryRouter(storage));
 app.use('/api/search', apiLimiter, requireAuth, searchRouter);
+app.use('/api/artists', apiLimiter, requireAuth, createArtistsRouter());
 app.use('/api/features', apiLimiter, requireAuth, featuresRouter);
 app.use(
   '/api/captures',

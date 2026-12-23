@@ -2,6 +2,7 @@ import { Link, getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
+import { SimilarArtists } from '../components/SimilarArtists';
 import { useAddToCollectionMutation, useCollectionQuery } from '../hooks/useCollection';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { resolveArtistEntityByName } from '../lib/entityResolvers';
@@ -387,6 +388,8 @@ export function ArtistDetailView() {
 
       <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white">{artistName}</h2>
       <p className="text-xs text-gray-500 mt-1">Artist ID: {artistId}</p>
+
+      <SimilarArtists artistId={artistId} />
 
       <div className="mt-4 inline-flex rounded-xl border border-white/10 bg-vinyl-800/60 p-1">
         {DETAIL_TABS.map((tab) => (
