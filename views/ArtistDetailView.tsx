@@ -1,14 +1,12 @@
 import { Link, getRouteApi } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlbumTick } from '../components/AlbumTick';
+import { AlbumTickList } from '../components/AlbumTickList';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { useCollectionQuery, useRemoveAlbumMutation, useTickAlbumMutation } from '../hooks/useCollection';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { editionsToSave, toggleEdition } from '../lib/albumSelection';
 import { isJustTicked, ownedRecords, sectionArtistAlbums, studioProgress } from '../lib/artistAlbums';
-import { resolveArtistEntityByName } from '../lib/entityResolvers';
 import { getReleaseGroupReleases, searchVinylReleaseGroups } from '../services/vinylService';
 import { SearchGroupReleases, SearchRelease, SearchResultGroup, SearchResultPage } from '../types';
 
@@ -70,7 +68,6 @@ function createInitialTabStates(): Record<DetailTabKey, DetailTabState> {
 export function ArtistDetailView() {
   const { artistId } = routeApi.useParams();
   const search = routeApi.useSearch();
-  const navigate = routeApi.useNavigate();
   const { data: collection, isFetched: isCollectionLoaded, isError: isCollectionError } = useCollectionQuery();
   const tickAlbum = useTickAlbumMutation();
   const removeAlbum = useRemoveAlbumMutation();
@@ -84,7 +81,6 @@ export function ArtistDetailView() {
   const [tabStates, setTabStates] = useState<Record<DetailTabKey, DetailTabState>>(createInitialTabStates);
   const [groupReleases, setGroupReleases] = useState<Record<string, SearchGroupReleases>>({});
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  const [loadingGroupIds, setLoadingGroupIds] = useState<Record<string, true>>({});
   const [isSearching, setIsSearching] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const releasesRef = useRef<Record<string, SearchGroupReleases>>({});
@@ -147,7 +143,6 @@ export function ArtistDetailView() {
     setGroupReleases({});
     releasesRef.current = {};
     loadingRef.current.clear();
-    setLoadingGroupIds({});
     setExpandedGroups({});
   }, []);
 
@@ -234,38 +229,8 @@ export function ArtistDetailView() {
     };
   }, [activeSearchPage.groups.length, activeSearchPage.hasMore, isSearching, loadMore]);
 
-  const openArtistDetailFromCard = useCallback(async (nameFromCard: string) => {
-    const trimmed = nameFromCard.trim();
-    if (!trimmed) return;
-
-    try {
-      if (trimmed.toLowerCase() === artistName.toLowerCase()) {
-        await navigate({
-          to: '/artists/$artistId',
-          params: { artistId },
-          search: { name: artistName, page: 1 },
-        });
-        return;
-      }
-
-      const artist = await resolveArtistEntityByName(trimmed);
-      if (!artist) {
-        toast.error('Could not find a matching artist detail page.');
-        return;
-      }
-
-      await navigate({
-        to: '/artists/$artistId',
-        params: { artistId: artist.id },
-        search: { name: artist.name, page: 1 },
-      });
-    } catch {
-      toast.error('Failed to open artist detail page. Please try again.');
-    }
-  }, [artistId, artistName, navigate]);
-
   const loadReleasesForGroup = useCallback(
-    async (releaseGroupId: string, silent = false) => {
+    async (releaseGroupId: string) => {
       if (releasesRef.current[releaseGroupId]) {
         return releasesRef.current[releaseGroupId];
       }
@@ -274,9 +239,6 @@ export function ArtistDetailView() {
       }
 
       loadingRef.current.add(releaseGroupId);
-      if (!silent) {
-        setLoadingGroupIds((prev) => ({ ...prev, [releaseGroupId]: true }));
-      }
 
       try {
         const result = await getReleaseGroupReleases(releaseGroupId);
@@ -289,29 +251,21 @@ export function ArtistDetailView() {
         return result;
       } finally {
         loadingRef.current.delete(releaseGroupId);
-        if (!silent) {
-          setLoadingGroupIds((prev) => {
-            const next = { ...prev };
-            delete next[releaseGroupId];
-            return next;
-          });
-        }
       }
     },
     [],
   );
 
-  const toggleGroupExpanded = async (releaseGroupId: string) => {
-    const isOpen = Boolean(expandedGroups[releaseGroupId]);
-    const nextOpen = !isOpen;
-
-    setExpandedGroups((prev) => ({
-      ...prev,
-      [releaseGroupId]: nextOpen,
-    }));
-
-    if (nextOpen) {
+  const toggleGroupExpanded = async ({ releaseGroupId, title }: SearchResultGroup) => {
+    const setOpen = (isOpen: boolean) => setExpandedGroups((prev) => ({ ...prev, [releaseGroupId]: isOpen }));
+    const isOpening = !expandedGroups[releaseGroupId];
+    setOpen(isOpening);
+    if (!isOpening) return;
+    try {
       await loadReleasesForGroup(releaseGroupId);
+    } catch {
+      setOpen(false);
+      toast.error(`Couldn't load the editions of "${title}". Please try again.`);
     }
   };
 
@@ -370,8 +324,8 @@ export function ArtistDetailView() {
     activeTab === 'albums' && canTick ? studioProgress(activeSearchPage.groups, activeSearchPage.hasMore, collection) : null;
 
   const totalLabel = activeSearchPage.isTotalExact
-    ? `${activeSearchPage.total.toLocaleString()} matching release groups`
-    : `${activeSearchPage.total.toLocaleString()}+ matching release groups`;
+    ? `${activeSearchPage.total.toLocaleString()} found`
+    : `${activeSearchPage.total.toLocaleString()}+ found`;
 
   return (
     <div className="p-4 md:p-8 pb-28 md:pb-24">
@@ -430,33 +384,19 @@ export function ArtistDetailView() {
           {sections.map(({ heading, groups }) => (
             <section key={heading}>
               {heading && <h3 className="mb-3 text-sm font-semibold text-gray-300">{heading}</h3>}
-              <ReleaseGroupResultsList
+              <AlbumTickList
                 groups={groups}
-                groupReleases={groupReleases}
-                expandedGroups={expandedGroups}
-                loadingGroupIds={loadingGroupIds}
-                showReleaseCount={false}
-                showFormatBuckets
-                onToggleGroup={(group) => {
-                  void toggleGroupExpanded(group.releaseGroupId);
-                }}
-                renderGroupAction={(group) =>
-                  canTick && (
-                    <AlbumTick
-                      title={group.title}
-                      isOwned={ownedRecords(collection, group).length > 0}
-                      isSaving={savingIds.has(group.releaseGroupId)}
-                      onToggle={() => toggleAlbum(group)}
-                    />
-                  )
-                }
+                artistName={artistName}
+                canTick={canTick}
+                isOwned={(group) => ownedRecords(collection, group).length > 0}
+                isSaving={(group) => savingIds.has(group.releaseGroupId)}
+                onToggleAlbum={toggleAlbum}
+                editions={groupReleases}
+                openIds={expandedGroups}
+                onToggleOpen={(group) => void toggleGroupExpanded(group)}
+                tickedEditionIds={editionIdsOwned}
+                onToggleEdition={toggleOwnedEdition}
                 preferences={representativePreferences}
-                getTickedIds={editionIdsOwned}
-                isReleaseActionDisabled={() => !canTick}
-                onReleaseAction={toggleOwnedEdition}
-                onArtistNameClick={(artistNameFromCard) => {
-                  void openArtistDetailFromCard(artistNameFromCard);
-                }}
               />
             </section>
           ))}

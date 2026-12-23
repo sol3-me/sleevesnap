@@ -19,19 +19,15 @@ export function AlbumTick({ title, isOwned, isSaving, onToggle }: AlbumTickProps
       aria-label={`I have ${title}`}
       disabled={isSaving}
       onClick={onToggle}
-      className={`flex w-full items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors sm:min-w-[150px] ${
-        isTicked
-          ? 'border-green-500/40 bg-green-500/15 text-green-400 hover:bg-green-500/25'
-          : 'border-white/15 bg-white/5 text-gray-200 hover:bg-white/10'
-      }`}
+      className="group flex h-14 w-14 shrink-0 items-center justify-center"
     >
       <span
-        aria-hidden="true"
-        className={`flex h-4 w-4 items-center justify-center rounded-full border ${isTicked ? 'border-green-400 bg-green-500 text-vinyl-950' : 'border-gray-400'}`}
+        className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition-colors [&_svg]:h-4 [&_svg]:w-4 ${
+          isTicked ? 'border-green-500 bg-green-500 text-vinyl-950' : 'border-gray-500 text-transparent group-hover:border-gray-300'
+        }`}
       >
-        {isTicked && <Icons.Check />}
+        <Icons.Check />
       </span>
-      {isTicked ? 'Got it' : 'I have this'}
     </button>
   );
 }
