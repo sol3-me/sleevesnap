@@ -11,12 +11,15 @@ import { useSettingsQuery, useUpdateSettingsMutation } from '../hooks/useSetting
 import {
   ALBUM_GROUPINGS,
   ALBUM_SORTS,
+  NATURAL_DIRECTION,
   findAlbum,
   groupAlbums,
   sortAlbums,
   toAlbums,
   type Album,
+  type AlbumOrder,
   type AlbumSort,
+  type SortDirection,
 } from '../lib/albums';
 import { collectionGridFor } from '../lib/collectionGrid';
 import { groupingOf, groupingSettings } from '../lib/shelf/arrange';
@@ -28,6 +31,8 @@ const routeApi = getRouteApi('/');
 // choice (ux-improvement-plan.md §3.7). The label is what's persisted
 // server-side; lib/collectionGrid.ts decides what it means per layout.
 const CARD_SIZES = { S: 'S', M: 'M', L: 'L' } as const;
+
+const DIRECTIONS = { asc: 'Ascending', desc: 'Descending' } as const;
 
 /** A choice remembered on this device. */
 function useRememberedChoice<Choice extends string>(key: string, options: Record<Choice, string>, fallback: Choice) {
@@ -51,13 +56,19 @@ export function CollectionView() {
   const updateSettingsMutation = useUpdateSettingsMutation();
   const grid = collectionGridFor(settings.cardSize, isMobileLayout);
   const [sort, setSort] = useRememberedChoice<AlbumSort>('collection-sort', ALBUM_SORTS, 'artist');
+  const [direction, setDirection] = useRememberedChoice<SortDirection>('collection-direction', DIRECTIONS, NATURAL_DIRECTION[sort]);
+  const order = useMemo<AlbumOrder>(() => ({ sort, direction }), [sort, direction]);
+  const sortBy = (next: AlbumSort) => {
+    setSort(next);
+    setDirection(NATURAL_DIRECTION[next]);
+  };
   const shelfSettings = useShelfSettings();
   // The covers are grouped by whatever divides the shelf.
   const grouping = groupingOf(shelfSettings.shelf ?? DEFAULT_SHELF_SETTINGS);
 
   const albums = useMemo(() => toAlbums(collection), [collection]);
-  const sorted = useMemo(() => sortAlbums(albums, sort), [albums, sort]);
-  const sections = useMemo(() => groupAlbums(sorted, grouping), [sorted, grouping]);
+  const sorted = useMemo(() => sortAlbums(albums, order), [albums, order]);
+  const sections = useMemo(() => groupAlbums(sorted, grouping, order), [sorted, grouping, order]);
   const [isShowingAll, setIsShowingAll] = useState(false);
   const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
@@ -117,7 +128,8 @@ export function CollectionView() {
             </>
           )}
           <div className="flex w-full items-center gap-2 md:w-auto">
-            <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={setSort} />
+            <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={sortBy} />
+            <DirectionButton direction={direction} onChange={setDirection} />
             <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={(next) => shelfSettings.change(groupingSettings(next))} />
             <Segmented
               label="Cover size"
@@ -154,6 +166,7 @@ export function CollectionView() {
       <RecordShelf
         settings={shelfSettings}
         albums={sorted}
+        order={order}
         isCustomising={isCustomising}
         onCustomise={(customise) => void navigate({ search: customise ? { customise } : {} })}
         heading={
@@ -169,6 +182,21 @@ export function CollectionView() {
         {covers}
       </RecordShelf>
     </div>
+  );
+}
+
+function DirectionButton({ direction, onChange }: { direction: SortDirection; onChange: (direction: SortDirection) => void }) {
+  const isUp = direction === 'asc';
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(isUp ? 'desc' : 'asc')}
+      aria-label={`${DIRECTIONS[direction]}. Turn the order around`}
+      title={DIRECTIONS[direction]}
+      className="btn-icon bg-white/5 text-white"
+    >
+      {isUp ? <Icons.SortUp /> : <Icons.SortDown />}
+    </button>
   );
 }
 
@@ -212,7 +240,7 @@ function ChoiceMenu<Choice extends string>({
   onChange: (choice: Choice) => void;
 }) {
   return (
-    <label className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-full bg-white/5 pl-4 pr-2 text-[10px] font-medium text-gray-400 md:flex-none md:flex-row md:items-center md:gap-2 md:text-xs">
+    <label className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-full bg-white/5 pl-3 pr-1 text-[10px] font-medium text-gray-400 md:flex-none md:flex-row md:items-center md:gap-2 md:pl-4 md:pr-2 md:text-xs">
       {label}
       <select
         value={value}

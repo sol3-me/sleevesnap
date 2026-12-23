@@ -1148,6 +1148,9 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     const isSame = (before: Album[] = [], after: Album[]) =>
       before.length === after.length && before.every(({ id }, index) => id === after[index].id);
     const isRearranged = !isSame(previous?.albums, next.albums) || String([...(previous?.dividers ?? [])]) !== String([...next.dividers]);
+    // Sorting or grouping differently starts again from the first shelf, unless a record is out.
+    const isSortedAgain = previous?.albums.length === next.albums.length && !isSame(previous.albums, next.albums);
+    const keepId = isSortedAgain && isZoomedOut ? undefined : selectedId;
     if (previous?.albums !== next.albums) covers.findColours(next.albums);
     if (!was) {
       rest();
@@ -1155,7 +1158,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     }
     if (isRearranged || wasPhone !== isPhone || differs('perShelf', 'gaps', 'gapSeed', 'leaning')) {
       build();
-      layout(Math.max(0, next.albums.findIndex(({ id }) => id === selectedId)), true);
+      layout(Math.max(0, next.albums.findIndex(({ id }) => id === keepId)), true);
       return;
     }
     if (previous?.isEditing && !next.isEditing) rest();

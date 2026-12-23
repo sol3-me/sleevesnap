@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { useShelfSettings } from '../../hooks/useShelfSettings';
-import type { Album } from '../../lib/albums';
+import type { Album, AlbumOrder } from '../../lib/albums';
 import { arrangeShelf, shelfLabel, tabStops } from '../../lib/shelf/arrange';
 import { ORNAMENTS } from '../../lib/shelf/artwork';
 import { toPressings } from '../../lib/shelf/pressings';
@@ -36,6 +36,8 @@ interface RecordShelfProps {
   settings: ReturnType<typeof useShelfSettings>;
   /** The order the shelf follows when it has no dividers. */
   albums: Album[];
+  /** How they're sorted. */
+  order: AlbumOrder;
   heading: any;
   /** Customising takes over the whole page. */
   isCustomising: boolean;
@@ -47,7 +49,7 @@ interface RecordShelfProps {
 }
 
 /** The collection as a bookcase to flick through, with the covers of whichever shelf you're at below. */
-export function RecordShelf({ settings, albums, heading, isCustomising, onCustomise, highlight, children }: RecordShelfProps) {
+export function RecordShelf({ settings, albums, order, heading, isCustomising, onCustomise, highlight, children }: RecordShelfProps) {
   const { shelf, isLoading, change } = settings;
   const isEmpty = albums.length === 0;
 
@@ -98,7 +100,7 @@ export function RecordShelf({ settings, albums, heading, isCustomising, onCustom
       ) : (
         header
       )}
-      <Shelf albums={albums} shelf={shelf} change={change} isCustomising={isCustomising} onCustomise={onCustomise} highlight={highlight}>
+      <Shelf albums={albums} order={order} shelf={shelf} change={change} isCustomising={isCustomising} onCustomise={onCustomise} highlight={highlight}>
         {children}
       </Shelf>
       {isCustomising && (
@@ -115,12 +117,12 @@ export function RecordShelf({ settings, albums, heading, isCustomising, onCustom
   );
 }
 
-interface ShelfProps extends Pick<RecordShelfProps, 'albums' | 'isCustomising' | 'onCustomise' | 'highlight' | 'children'> {
+interface ShelfProps extends Pick<RecordShelfProps, 'albums' | 'order' | 'isCustomising' | 'onCustomise' | 'highlight' | 'children'> {
   shelf: ShelfSettings;
   change: (update: Partial<ShelfSettings>) => void;
 }
 
-function Shelf({ albums, shelf, change, isCustomising, onCustomise, highlight, children }: ShelfProps) {
+function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highlight, children }: ShelfProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -137,7 +139,10 @@ function Shelf({ albums, shelf, change, isCustomising, onCustomise, highlight, c
 
   const { dividers, dividersBy } = shelf;
   const pressings = useMemo(() => toPressings(albums), [albums]);
-  const arranged = useMemo(() => arrangeShelf(pressings, { dividers, dividersBy }), [pressings, dividers, dividersBy]);
+  const arranged = useMemo(
+    () => arrangeShelf(pressings, { dividers, dividersBy }, order),
+    [pressings, dividers, dividersBy, order],
+  );
   const shown = useMemo(() => shownSettings(shelf), [shelf]);
   const find = (id: string | null | undefined) => (id ? pressings.find((pressing) => pressing.id === id) : undefined);
   const playing = find(shelf.playing);

@@ -16,7 +16,7 @@ export const groupingOf = ({ dividers, dividersBy }: DividerSettings): AlbumGrou
 export const groupingSettings = (grouping: AlbumGrouping): Partial<DividerSettings> =>
   grouping === 'none' ? { dividers: false } : { dividers: true, dividersBy: grouping };
 
-/** Puts albums in shelf order. Inside each divider, and without any, they stay in the order they were given. */
+/** Puts albums in shelf order. They must be sorted already: inside each divider, and without any, they stay in the order given. */
 export function arrangeShelf(albums: Album[], settings: Partial<DividerSettings>, order: AlbumOrder): ArrangedShelf {
   const grouping = settings.dividers ? (settings.dividersBy ?? 'none') : 'none';
   const dividers = new Map<number, string>();
