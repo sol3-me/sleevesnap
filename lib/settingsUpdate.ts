@@ -3,11 +3,11 @@ import type { UserSettings, UserSettingsUpdate } from '../services/settingsServi
 
 export const settingsQueryKey = ['settings'] as const;
 
-/** Shows a changed setting at once, then saves it. */
+/** Shows a changed setting at once, then saves it. If that fails the choice stays: undoing it looks like the button is broken. */
 export function settingsUpdate(
   queryClient: QueryClient,
   save: (update: UserSettingsUpdate) => Promise<UserSettings>,
-  _onFailed: (error: Error) => void,
+  onFailed: (error: Error) => void,
 ) {
   return {
     mutationFn: save,
@@ -15,13 +15,10 @@ export function settingsUpdate(
       await queryClient.cancelQueries({ queryKey: settingsQueryKey });
       const previous = queryClient.getQueryData<UserSettings>(settingsQueryKey);
       if (previous) queryClient.setQueryData<UserSettings>(settingsQueryKey, { ...previous, ...update });
-      return { previous };
     },
-    onError: (_err, _update, context) => {
-      if (context?.previous) queryClient.setQueryData(settingsQueryKey, context.previous);
-    },
-    onSettled: () => {
+    onError: onFailed,
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
     },
-  } satisfies MutationOptions<UserSettings, Error, UserSettingsUpdate, { previous?: UserSettings }>;
+  } satisfies MutationOptions<UserSettings, Error, UserSettingsUpdate>;
 }
