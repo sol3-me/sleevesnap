@@ -40,12 +40,12 @@ export const PLAYERS = {
   gramophone: 'Gramophone',
   vertical: 'Vertical',
   pocket: 'Pocket',
-  none: 'None',
 } as const;
 
 export const SLEEVE_PLACES = { wall: 'On the wall', top: 'Beside the player', off: "Don't show it" } as const;
 export const GAPS = { mix: 'Some shelves', all: 'Every shelf', none: 'None' } as const;
 export const DIVIDERS = { artist: 'Artist, A to Z', decade: 'Decade' } as const;
+export const WAYS_TO_BROWSE = { tabs: 'Divider tabs', spines: 'Strip of spines' } as const;
 export const VINYL_KINDS = { solid: 'Solid', clear: 'See-through', splatter: 'Splatter', marble: 'Marble', half: 'Half and half' } as const satisfies Record<VinylLook['kind'], string>;
 export const SPEEDS = ['Very slow', 'Slow', 'Relaxed', 'Gentle', 'Balanced', 'Brisk', 'Quick', 'Fast', 'Very fast'] as const;
 

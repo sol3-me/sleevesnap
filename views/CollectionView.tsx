@@ -2,7 +2,7 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlbumCard } from '../components/AlbumCard';
 import { Icons } from '../components/Icons';
-import { RecordShelf } from '../components/shelf/RecordShelf';
+import { RecordShelf, type ShelfInView } from '../components/shelf/RecordShelf';
 import { useCollectionQuery } from '../hooks/useCollection';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../hooks/useSettings';
@@ -12,6 +12,7 @@ import {
   arrangeAlbums,
   findAlbum,
   toAlbums,
+  type Album,
   type AlbumGrouping,
   type AlbumSort,
 } from '../lib/albums';
@@ -51,12 +52,13 @@ export function CollectionView() {
   const albums = useMemo(() => toAlbums(collection), [collection]);
   const sections = useMemo(() => arrangeAlbums(albums, grouping, sort), [albums, grouping, sort]);
   const shelfAlbums = useMemo(() => arrangeAlbums(albums, 'none', sort)[0]?.albums ?? [], [albums, sort]);
+  const [isShowingAll, setIsShowingAll] = useState(false);
   const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
 
-  // Scroll a just-saved album into view and briefly highlight it, then clear
-  // the `highlight` search param so a refresh or share of the URL doesn't
-  // keep re-triggering the animation.
+  // The shelf pulls a just-saved album out. If it's hidden, scroll to the cover.
+  // Then clear the `highlight` search param so a refresh or share of the URL
+  // doesn't keep re-triggering it.
   useEffect(() => {
     if (!highlight) return;
 
@@ -66,6 +68,95 @@ export function CollectionView() {
     }, 2500);
     return () => clearTimeout(timeout);
   }, [highlight, navigate]);
+
+  const cards = (contents: any) => (
+    <div className={`grid md:gap-5 ${grid.density === 'full' ? 'gap-3' : 'gap-2'}`} style={{ gridTemplateColumns: grid.gridTemplateColumns }}>
+      {contents}
+    </div>
+  );
+
+  /** The covers of the shelf you're at, or the whole collection. */
+  const covers = (shelf: ShelfInView | null) => {
+    if (albums.length === 0) return <EmptyCollection />;
+    const isLit = (album: Album) =>
+      album === highlightedAlbum || (shelf?.selectedId !== undefined && album.records.some(({ id }) => id === shelf.selectedId));
+    const isAll = !shelf || isShowingAll;
+    const card = (album: Album) => {
+      // The pressing on this shelf, for albums owned more than once.
+      const pressing = shelf?.pressings.find(({ id }) => album.records.some((record) => record.id === id)) ?? album.cover;
+      return (
+        <div
+          key={album.id}
+          ref={album === highlightedAlbum && !shelf ? highlightedCardRef : undefined}
+          className={isLit(album) ? 'rounded-2xl ring-2 ring-vinyl-accent ring-offset-4 ring-offset-vinyl-950 transition-shadow' : undefined}
+        >
+          <AlbumCard album={album} density={grid.density} onPick={shelf ? () => shelf.goTo(pressing.id) : undefined} />
+        </div>
+      );
+    };
+    return (
+      <>
+        {shelf && (
+          <div className="mb-3 mt-6 flex min-h-11 items-center gap-3">
+            <h3 className="min-w-0 flex-1 text-lg font-semibold text-white">
+              {isAll ? 'All your records' : shelf.label ? `On this shelf: ${shelf.label}` : 'On this shelf'}
+            </h3>
+            <button
+              type="button"
+              className="min-h-11 shrink-0 rounded-full border border-white/15 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+              onClick={() => setIsShowingAll(!isShowingAll)}
+            >
+              {isAll ? 'Just this shelf' : `Show all ${albums.length}`}
+            </button>
+          </div>
+        )}
+        {isAll ? (
+          <>
+            <div className="mb-5 flex flex-wrap gap-2">
+              <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={setSort} />
+              <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={setGrouping} />
+              <div
+                role="group"
+                aria-label="Collection card size"
+                className="flex items-center gap-1 px-1.5 py-1 rounded-full border border-white/10 bg-white/5"
+              >
+                {CARD_SIZES.map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => updateSettingsMutation.mutate({ cardSize: size })}
+                    aria-pressed={settings.cardSize === size}
+                    className={`w-7 h-7 rounded-full text-xs font-semibold transition-colors ${
+                      settings.cardSize === size
+                        ? 'bg-vinyl-accent/20 text-vinyl-accent'
+                        : 'text-gray-500 hover:text-gray-300'
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {sections.map((section) => (
+              <section key={section.heading} className="mb-8">
+                {section.heading && (
+                  <h3 className="mb-3 flex items-baseline gap-2 text-lg font-semibold text-white">
+                    {section.heading}
+                    <span className="text-xs font-medium text-gray-500">{section.albums.length}</span>
+                  </h3>
+                )}
+                {cards(section.albums.map(card))}
+              </section>
+            ))}
+          </>
+        ) : (
+          // Two pressings of an album can stand side by side, but it only has one cover here.
+          cards([...new Set(shelf.pressings.flatMap(({ id }) => findAlbum(albums, id) ?? []))].map(card))
+        )}
+      </>
+    );
+  };
 
   return (
     <div className="p-4 md:p-8 pb-28 md:pb-24">
@@ -93,90 +184,38 @@ export function CollectionView() {
             </p>
           </div>
         }
-      />
+        highlight={highlightedAlbum && highlight}
+      >
+        {covers}
+      </RecordShelf>
+    </div>
+  );
+}
 
-      {isCustomising ? null : albums.length === 0 ? (
-        <div className="flex flex-col items-center text-center py-20 px-6 bg-vinyl-900/60 rounded-3xl border border-dashed border-white/10">
-          <div className="text-gray-600 mb-4 animate-spin-slow">
-            <Icons.Disc />
-          </div>
-          <p className="text-lg font-semibold text-white mb-1">No records yet</p>
-          <p className="text-sm text-gray-500 mb-6 max-w-60">
-            Scan a sleeve with your camera or search the catalog to start your collection.
-          </p>
-          <div className="flex flex-wrap justify-center gap-3">
-            <Link
-              to="/discover"
-              className="inline-flex items-center gap-2 bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-5 py-2.5 rounded-full font-semibold text-sm transition-colors"
-            >
-              <Icons.Plus /> Search the catalog
-            </Link>
-            <Link
-              to="/scan"
-              className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 px-5 py-2.5 rounded-full font-semibold text-sm transition-colors"
-            >
-              Scan a sleeve
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="mb-5 flex flex-wrap gap-2">
-            <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={setSort} />
-            <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={setGrouping} />
-            <div
-              role="group"
-              aria-label="Collection card size"
-              className="flex items-center gap-1 px-1.5 py-1 rounded-full border border-white/10 bg-white/5"
-            >
-              {CARD_SIZES.map((size) => (
-                <button
-                  key={size}
-                  type="button"
-                  onClick={() => updateSettingsMutation.mutate({ cardSize: size })}
-                  aria-pressed={settings.cardSize === size}
-                  className={`w-7 h-7 rounded-full text-xs font-semibold transition-colors ${
-                    settings.cardSize === size
-                      ? 'bg-vinyl-accent/20 text-vinyl-accent'
-                      : 'text-gray-500 hover:text-gray-300'
-                  }`}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {sections.map((section) => (
-            <section key={section.heading} className="mb-8">
-              {section.heading && (
-                <h3 className="mb-3 flex items-baseline gap-2 text-lg font-semibold text-white">
-                  {section.heading}
-                  <span className="text-xs font-medium text-gray-500">{section.albums.length}</span>
-                </h3>
-              )}
-              <div
-                className={`grid md:gap-5 ${grid.density === 'full' ? 'gap-3' : 'gap-2'}`}
-                style={{ gridTemplateColumns: grid.gridTemplateColumns }}
-              >
-                {section.albums.map((album) => (
-                  <div
-                    key={album.id}
-                    ref={album === highlightedAlbum ? highlightedCardRef : undefined}
-                    className={
-                      album === highlightedAlbum
-                        ? 'rounded-2xl ring-2 ring-vinyl-accent ring-offset-4 ring-offset-vinyl-950 transition-shadow'
-                        : undefined
-                    }
-                  >
-                    <AlbumCard album={album} density={grid.density} />
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
-        </>
-      )}
+function EmptyCollection() {
+  return (
+    <div className="flex flex-col items-center text-center py-20 px-6 bg-vinyl-900/60 rounded-3xl border border-dashed border-white/10">
+      <div className="text-gray-600 mb-4 animate-spin-slow">
+        <Icons.Disc />
+      </div>
+      <p className="text-lg font-semibold text-white mb-1">No records yet</p>
+      <p className="text-sm text-gray-500 mb-6 max-w-60">
+        Scan a sleeve with your camera or search the catalog to start your collection.
+      </p>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Link
+          to="/discover"
+          className="inline-flex items-center gap-2 bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-5 py-2.5 rounded-full font-semibold text-sm transition-colors"
+        >
+          <Icons.Plus /> Search the catalog
+        </Link>
+        <Link
+          to="/scan"
+          className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 px-5 py-2.5 rounded-full font-semibold text-sm transition-colors"
+        >
+          Scan a sleeve
+        </Link>
+      </div>
     </div>
   );
 }

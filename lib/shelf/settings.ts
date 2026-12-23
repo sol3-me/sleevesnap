@@ -8,6 +8,7 @@ import {
   SLEEVE_PLACES,
   SPEEDS,
   THEMES,
+  WAYS_TO_BROWSE,
   WOODS,
   type DecorationSet,
   type ShelfTheme,
@@ -18,14 +19,13 @@ export interface ShelfSettings {
   show: boolean;
   /** Full height, rather than about half. */
   expanded: boolean;
-  /** Hides the player, decorations, gaps and patterns, without forgetting what was picked. */
-  justRecords: boolean;
   theme: ShelfTheme;
   wall: string;
   pattern: keyof typeof PATTERNS;
   wood: keyof typeof WOODS;
   /** Where decorations come from. `auto` follows the genres in the collection. */
   decorFrom: 'auto' | DecorationSet;
+  /** The gaps they stand in come and go with them. */
   decorations: boolean;
   /** Decorations the user swapped in themselves, by where they stand. */
   picks: Record<string, string>;
@@ -36,7 +36,8 @@ export interface ShelfSettings {
   dividers: boolean;
   dividersBy: keyof typeof DIVIDERS;
   dividerColour: string;
-  browse?: string;
+  /** How to get from one part of the shelf to another. */
+  browse: keyof typeof WAYS_TO_BROWSE;
   leaning: boolean;
   spinning: boolean;
   /** 1 is slowest, 9 fastest. */
@@ -57,7 +58,6 @@ export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
   ...themeLook('living'),
   show: true,
   expanded: false,
-  justRecords: false,
   decorations: true,
   picks: {},
   decorSeed: 3,
@@ -66,11 +66,12 @@ export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
   gapSeed: 5,
   dividers: true,
   dividersBy: 'artist',
+  browse: 'tabs',
   leaning: true,
   spinning: true,
   speed: 5,
   player: 'classic',
-  sleeve: 'wall',
+  sleeve: 'top',
   playing: null,
 };
 
@@ -99,7 +100,6 @@ export function readShelfSettings(saved: unknown): ShelfSettings {
   return {
     show: flag(from.show, fallback.show),
     expanded: flag(from.expanded, fallback.expanded),
-    justRecords: flag(from.justRecords, fallback.justRecords),
     theme: oneOf(THEMES, from.theme, fallback.theme),
     wall: colour(from.wall, fallback.wall),
     pattern: oneOf(PATTERNS, from.pattern, fallback.pattern),
@@ -114,6 +114,7 @@ export function readShelfSettings(saved: unknown): ShelfSettings {
     dividers: flag(from.dividers, fallback.dividers),
     dividersBy: oneOf(DIVIDERS, from.dividersBy, fallback.dividersBy),
     dividerColour: colour(from.dividerColour, fallback.dividerColour),
+    browse: oneOf(WAYS_TO_BROWSE, from.browse, fallback.browse),
     leaning: flag(from.leaning, fallback.leaning),
     spinning: flag(from.spinning, fallback.spinning),
     speed: whole(from.speed, 1, SPEEDS.length, fallback.speed),
@@ -123,17 +124,6 @@ export function readShelfSettings(saved: unknown): ShelfSettings {
   };
 }
 
-/** What to draw: "Just the records" overrides the extras. */
-export function shownSettings(settings: ShelfSettings): ShelfSettings {
-  if (!settings.justRecords) return settings;
-  return {
-    ...settings,
-    decorations: false,
-    gaps: 'none',
-    player: 'none',
-    pattern: 'plain',
-    leaning: false,
-    spinning: false,
-    playing: null,
-  };
-}
+/** What to draw. A gap with nothing in it would look like a mistake. */
+export const shownSettings = (settings: ShelfSettings): ShelfSettings =>
+  settings.decorations ? settings : { ...settings, gaps: 'none' };

@@ -11,11 +11,12 @@ import {
   SPEEDS,
   THEMES,
   WALL_COLOURS,
+  WAYS_TO_BROWSE,
   WOODS,
   type ShelfTheme,
 } from '../../lib/shelf/looks';
 import { PER_SHELF, themeLook, type ShelfSettings } from '../../lib/shelf/settings';
-import { chipClass, Chips, Choice, Colours, Panel, Slider, Switch, Toggle } from './controls';
+import { chipClass, Chips, Choice, Colours, Panel, Slider, Toggle } from './controls';
 
 interface ShelfCustomiseProps {
   shelf: ShelfSettings;
@@ -31,13 +32,6 @@ export function ShelfCustomise({ shelf, change, onHide }: ShelfCustomiseProps) {
 
   return (
     <div className="mt-4 space-y-3">
-      <Switch
-        label="Just the records"
-        detail="Hides the player, decorations, gaps and wall pattern. Your choices are kept for when you want them back."
-        isOn={shelf.justRecords}
-        onChange={(justRecords) => change({ justRecords })}
-      />
-
       <div className="grid items-start gap-3 md:grid-cols-2">
         <Panel title="Style">
           <Chips
@@ -48,9 +42,7 @@ export function ShelfCustomise({ shelf, change, onHide }: ShelfCustomiseProps) {
             onChange={(theme) => change({ ...themeLook(theme), picks: {} })}
           />
           <Choice label="Shelf" options={named(WOODS)} value={shelf.wood} onChange={(wood) => change({ wood })} />
-          {!shelf.justRecords && (
-            <Choice label="Wall" options={PATTERNS} value={shelf.pattern} onChange={(pattern) => change({ pattern })} />
-          )}
+          <Choice label="Wall" options={PATTERNS} value={shelf.pattern} onChange={(pattern) => change({ pattern })} />
           <Colours label="Wall colour" colours={WALL_COLOURS} value={shelf.wall} onChange={(wall) => change({ wall })} />
         </Panel>
 
@@ -74,10 +66,40 @@ export function ShelfCustomise({ shelf, change, onHide }: ShelfCustomiseProps) {
             value={shelf.dividerColour}
             onChange={(dividerColour) => change({ dividerColour, dividers: true })}
           />
-          {!shelf.justRecords && (
+          <Choice
+            label="Browse with"
+            options={WAYS_TO_BROWSE}
+            value={shelf.dividers ? shelf.browse : 'spines'}
+            onChange={(browse) => change(browse === 'tabs' ? { browse, dividers: true } : { browse })}
+          />
+          <div className="mt-2">
+            <Toggle label="Leaning records" isOn={shelf.leaning} onChange={(leaning) => change({ leaning })} />
+          </div>
+        </Panel>
+
+        <Panel title="Record player">
+          <Chips label="Record player" options={PLAYERS} value={shelf.player} onChange={(player) => change({ player })} />
+          <Choice label="Show the sleeve" options={SLEEVE_PLACES} value={shelf.sleeve} onChange={(sleeve) => change({ sleeve })} />
+        </Panel>
+
+        <Panel title="Decorations">
+          <div className="mb-2">
+            <Toggle label="Show decorations" isOn={shelf.decorations} onChange={(decorations) => change({ decorations })} />
+          </div>
+          {shelf.decorations && (
             <>
+              <Choice
+                label="Choose from"
+                options={{ auto: 'My music taste', ...named(DECORATIONS) }}
+                value={shelf.decorFrom}
+                onChange={(decorFrom) => change({ decorFrom, picks: {} })}
+              />
               <Choice label="Gaps" options={GAPS} value={shelf.gaps} onChange={(gaps) => change({ gaps })} />
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <p className="mb-3 mt-1 text-xs text-gray-500">Tap any decoration on the shelf to swap it.</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" className={chipClass(false)} onClick={() => change({ decorSeed: shelf.decorSeed + 1, picks: {} })}>
+                  Shuffle decorations
+                </button>
                 <button
                   type="button"
                   className={chipClass(false)}
@@ -85,37 +107,10 @@ export function ShelfCustomise({ shelf, change, onHide }: ShelfCustomiseProps) {
                 >
                   Move the gaps
                 </button>
-                <Toggle label="Leaning records" isOn={shelf.leaning} onChange={(leaning) => change({ leaning })} />
               </div>
             </>
           )}
         </Panel>
-
-        {!shelf.justRecords && (
-          <Panel title="Record player">
-            <Chips label="Record player" options={PLAYERS} value={shelf.player} onChange={(player) => change({ player })} />
-            <Choice label="Show the sleeve" options={SLEEVE_PLACES} value={shelf.sleeve} onChange={(sleeve) => change({ sleeve })} />
-          </Panel>
-        )}
-
-        {!shelf.justRecords && (
-          <Panel title="Decorations">
-            <Choice
-              label="Choose from"
-              options={{ auto: 'My music taste', ...named(DECORATIONS) }}
-              value={shelf.decorFrom}
-              onChange={(decorFrom) => change({ decorFrom, picks: {}, decorations: true })}
-            />
-            <p className="mb-3 text-xs text-gray-500">Tap any decoration on the shelf to swap it.</p>
-            <button
-              type="button"
-              className={chipClass(false)}
-              onClick={() => change({ decorSeed: shelf.decorSeed + 1, picks: {}, decorations: true })}
-            >
-              Shuffle decorations
-            </button>
-          </Panel>
-        )}
 
         <Panel title="Movement">
           <Slider
@@ -126,11 +121,9 @@ export function ShelfCustomise({ shelf, change, onHide }: ShelfCustomiseProps) {
             value={shelf.speed}
             onChange={(speed) => change({ speed })}
           />
-          {!shelf.justRecords && (
-            <div className="mt-2">
-              <Toggle label="Spin the record" isOn={shelf.spinning} onChange={(spinning) => change({ spinning })} />
-            </div>
-          )}
+          <div className="mt-2">
+            <Toggle label="Spin the record" isOn={shelf.spinning} onChange={(spinning) => change({ spinning })} />
+          </div>
         </Panel>
       </div>
 

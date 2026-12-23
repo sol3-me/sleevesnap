@@ -54,37 +54,6 @@ export function Chips<Key extends string>({
   );
 }
 
-export function Switch({
-  label,
-  detail,
-  isOn,
-  onChange,
-}: {
-  label: string;
-  detail: string;
-  isOn: boolean;
-  onChange: (isOn: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={isOn}
-      aria-label={label}
-      onClick={() => onChange(!isOn)}
-      className="flex w-full items-center gap-4 rounded-2xl border border-white/5 bg-vinyl-800 p-4 text-left"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-semibold text-white">{label}</span>
-        <span className="mt-1 block text-sm text-gray-400">{detail}</span>
-      </span>
-      <span className={`flex h-8 w-14 shrink-0 rounded-full p-1 transition-colors ${isOn ? 'bg-vinyl-accent' : 'bg-white/15'}`}>
-        <span className={`h-6 w-6 rounded-full bg-white transition-transform ${isOn ? 'translate-x-6' : ''}`} />
-      </span>
-    </button>
-  );
-}
-
 export function Toggle({ label, isOn, onChange }: { label: string; isOn: boolean; onChange: (isOn: boolean) => void }) {
   return (
     <button type="button" aria-pressed={isOn} className={chipClass(isOn)} onClick={() => onChange(!isOn)}>

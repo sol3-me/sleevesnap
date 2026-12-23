@@ -1,80 +1,103 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { useDialog } from '../../hooks/useDialog';
 import { albumCoverUrls, type Album } from '../../lib/albums';
 import { inkOn, shade } from '../../lib/shelf/colour';
 import { rememberedColours } from '../../lib/shelf/covers';
-import { clamp } from '../../lib/shelf/motion';
+import { clamp, ease, mix } from '../../lib/shelf/motion';
+import { openSleeve } from '../../lib/shelf/openSleeve';
 import { pressingDetails } from '../../lib/shelf/pressings';
 import { songLength, toSides } from '../../lib/songs';
 import { getRecordDetails } from '../../services/storageService';
 import { AlbumCover } from '../AlbumCover';
 import { Icons } from '../Icons';
-import { VinylDisc } from './VinylDisc';
 
-const PICK_UP_MS = 480;
+const PICK_UP_MS = 520;
 const OPEN_MS = 750;
-const EDGE = 16;
-/** How much of the vinyl sticks out on the right, as a share of a page. */
-const VINYL_OUT = 0.42;
-const BUTTON =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-current/30 px-3.5 text-sm font-semibold transition-colors hover:bg-current/10';
+
+/** Open, then folding shut, then on its way back to where it stood. */
+export type SleevePhase = 'open' | 'folding' | 'returning';
 
 interface GatefoldProps {
   /** One pressing, from toPressings. */
   pressing: Album;
-  /** Where its sleeve is in the window, asked again when it's put back. */
-  sleeveOnScreen: () => DOMRect | undefined;
+  stage: HTMLElement;
+  /** How tall the stage is without a sleeve open. */
+  usualHeight: () => number;
+  phase: SleevePhase;
+  /** Its record is on the player, which stands to the left. */
   isPlaying: boolean;
-  /** Missing when there's nothing to play it on. */
-  onPlay?: () => void;
-  onTakeOff: () => void;
-  onEdit: () => void;
+  /** Where its sleeve belongs in the window. The camera can be moving, so it's asked for on every frame. */
+  sleeveOnScreen: () => DOMRect | undefined;
   onClose: () => void;
+  onFolded: () => void;
+  onReturned: () => void;
 }
 
-/** Picks a sleeve up off the shelf and opens it, to read what's inside. */
-export const Gatefold: React.FC<GatefoldProps> = ({ pressing, sleeveOnScreen, isPlaying, onPlay, onTakeOff, onEdit, onClose }: GatefoldProps) => {
+/** A sleeve picked up and opened on the stage, to read what's inside. The vinyl stays where it is. */
+export const Gatefold: React.FC<GatefoldProps> = ({
+  pressing,
+  stage,
+  usualHeight,
+  phase,
+  isPlaying,
+  sleeveOnScreen,
+  onClose,
+  onFolded,
+  onReturned,
+}: GatefoldProps) => {
   const record = pressing.cover;
-  const [isOpen, setIsOpen] = useState(false);
-  const isClosing = useRef(false);
+  const [isPickedUp, setIsPickedUp] = useState(false);
+  const isOpen = isPickedUp && phase === 'open';
   const sleeveRef = useRef<HTMLDivElement>(null);
-  const [start] = useState(sleeveOnScreen);
-  const layout = useBookLayout(start);
-  const { isStacked, page, left, top } = layout;
+  /** 0 where it stands, 1 in the reader's hands. */
+  const lifted = useRef(0);
+  const contentsRef = useDialog(onClose);
+  const { isStacked, page, left, top } = useOpenSleeve(stage, usualHeight, isPlaying);
   const colours = rememberedColours(pressing);
   const ink = inkOn(colours.main);
 
-  /** Shrinks the closed sleeve to where it stands on the shelf, or the other way round. */
-  const fly = (to: 'hand' | 'shelf') => {
-    const from = to === 'hand' ? start : sleeveOnScreen();
-    const sleeve = sleeveRef.current;
-    if (!sleeve || !from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
-    const x = left + (isStacked ? 0 : page);
-    const y = top + (isStacked ? page : 0);
-    const onShelf = { transform: `translate(${from.left - x}px, ${from.top - y}px) scale(${from.width / page})` };
-    const inHand = { transform: 'none' };
-    return sleeve
-      .animate(to === 'hand' ? [onShelf, inHand] : [inHand, onShelf], { duration: PICK_UP_MS, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'backwards' })
-      .finished.then(() => {}, () => {});
+  // The front cover starts on the right-hand page, or the lower one.
+  // Whole pixels keep the text sharp.
+  const home = { x: Math.round(left) + (isStacked ? 0 : page), y: Math.round(top) + (isStacked ? page : 0), page };
+  const latest = useRef({ home, sleeveOnScreen, onFolded, onReturned });
+  latest.current = { home, sleeveOnScreen, onFolded, onReturned };
+
+  /** Carries the closed sleeve between its place and the reader's hands. */
+  const carry = (isPickingUp: boolean, then: () => void) => {
+    let frame = 0;
+    const startedAt = performance.now();
+    // Changing your mind on the way up turns it round from there.
+    const from = lifted.current;
+    const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const move = () => {
+      const done = isStill ? 1 : clamp((performance.now() - startedAt) / PICK_UP_MS, 0, 1);
+      const inHand = mix(from, isPickingUp ? 1 : 0, ease(done));
+      lifted.current = inHand;
+      const sleeve = sleeveRef.current;
+      const { home: hand, sleeveOnScreen: findSleeve } = latest.current;
+      const place = findSleeve();
+      if (sleeve && place) {
+        const box = stage.getBoundingClientRect();
+        const x = mix(place.left - box.left - hand.x, 0, inHand);
+        const y = mix(place.top - box.top - hand.y, 0, inHand);
+        sleeve.style.transform = inHand === 1 ? 'none' : `translate(${x}px, ${y}px) scale(${mix(place.width / hand.page, 1, inHand)})`;
+      }
+      // With its sleeve hidden on the shelf, there's nowhere for it to come from.
+      if (sleeve) sleeve.style.opacity = place ? '1' : String(inHand);
+      if (done < 1) frame = requestAnimationFrame(move);
+      else then();
+    };
+    move();
+    return () => cancelAnimationFrame(frame);
   };
 
   useEffect(() => {
-    void fly('hand');
-    const timer = setTimeout(() => setIsOpen(true), start ? PICK_UP_MS * 0.7 : 30);
+    if (phase === 'open') return carry(true, () => setIsPickedUp(true));
+    if (phase === 'returning') return carry(false, () => latest.current.onReturned());
+    const timer = setTimeout(() => latest.current.onFolded(), isPickedUp ? OPEN_MS * 0.8 : 0);
     return () => clearTimeout(timer);
-  }, []);
-
-  /** Folds it shut and puts it back before doing anything else. */
-  const putBack = (then: () => void) => {
-    if (isClosing.current) return;
-    isClosing.current = true;
-    setIsOpen(false);
-    setTimeout(() => void fly('shelf').then(then), OPEN_MS * 0.7);
-  };
-  const close = () => putBack(onClose);
-  const dialogRef = useDialog(close);
+  }, [phase]);
 
   const turn = isStacked ? 'rotateX' : 'rotateY';
   const shut = isStacked ? 180 : -180;
@@ -85,34 +108,21 @@ export const Gatefold: React.FC<GatefoldProps> = ({ pressing, sleeveOnScreen, is
   ].filter(([, value]) => value);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 transition-opacity" onClick={close}>
+    <div className={`absolute inset-0 z-10 transition-colors duration-500 ${isPlaying || phase === 'returning' ? '' : 'bg-black/45'}`} onClick={onClose}>
       <div
-        ref={dialogRef}
+        ref={contentsRef}
         tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${pressing.title} by ${pressing.artist}`}
+        role="group"
+        aria-label={`Inside ${pressing.title} by ${pressing.artist}`}
         onClick={(event: Event) => event.stopPropagation()}
         className="absolute outline-none"
-        style={{ left, top, width: isStacked ? page : page * 2, height: isStacked ? page * 2 : page, perspective: 1800 }}
+        style={{ left: home.x, top: home.y, width: page, height: page, perspective: 1800 }}
       >
-        <div
-          ref={sleeveRef}
-          className="absolute"
-          style={{ width: page, height: page, right: 0, bottom: 0, transformStyle: 'preserve-3d', transformOrigin: '0 0' }}
-        >
-          {!isStacked && (
-            <div
-              className="absolute inset-[2.5%] transition-transform ease-out motion-reduce:transition-none"
-              style={{ transitionDuration: `${OPEN_MS}ms`, transform: `translateX(${isOpen ? VINYL_OUT * 100 : 0}%)` }}
-            >
-              <VinylDisc look={record.vinyl} label={colours} isSpinning={isPlaying} className="h-full w-full" />
-            </div>
-          )}
-
+        <div ref={sleeveRef} className="absolute inset-0" style={{ transformStyle: 'preserve-3d', transformOrigin: '0 0' }}>
           <div
-            className="absolute inset-0 overflow-y-auto overscroll-contain p-5 shadow-2xl shadow-black/60"
+            className="absolute inset-0 overflow-y-auto overscroll-contain p-4 shadow-2xl shadow-black/60 md:p-5"
             style={{ backgroundColor: shade(colours.main, 0.92), color: ink, scrollbarWidth: 'thin', scrollbarColor: `${ink}55 transparent` }}
+            inert={!isOpen}
           >
             <Songs recordId={record.id} isExact={Boolean(record.musicBrainzId)} />
           </div>
@@ -131,50 +141,33 @@ export const Gatefold: React.FC<GatefoldProps> = ({ pressing, sleeveOnScreen, is
               <AlbumCover urls={albumCoverUrls(pressing)} className="h-full w-full rounded-none" />
             </div>
             <div
-              className="absolute inset-0 flex flex-col overflow-y-auto p-5"
+              className="absolute inset-0 overflow-y-auto overscroll-contain p-4 md:p-5"
               style={{ backfaceVisibility: 'hidden', transform: `${turn}(180deg)`, backgroundColor: colours.main, color: ink }}
               inert={!isOpen}
             >
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-2xl font-bold leading-tight tracking-tight">{pressing.title}</h2>
-                  <p className="mt-1 text-base opacity-85">{pressing.artist}</p>
+                  <h2 className="text-lg font-bold leading-tight tracking-tight md:text-2xl">{pressing.title}</h2>
+                  <p className="mt-0.5 text-sm opacity-85 md:mt-1 md:text-base">{pressing.artist}</p>
                 </div>
-                <button type="button" onClick={close} aria-label="Put the sleeve back" className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-current/10">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close the sleeve"
+                  className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-current/10"
+                >
                   <Icons.X />
                 </button>
               </div>
-              <div className="my-4 flex flex-1 items-start gap-3">
-                <dl className="min-w-0 flex-1 space-y-2 text-sm">
-                  {facts.map(([name, value]) => (
-                    <div key={name}>
-                      <dt className="text-xs opacity-70">{name}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                  <LabelFacts recordId={record.id} />
-                </dl>
-                {isStacked && <VinylDisc look={record.vinyl} label={colours} isSpinning={isPlaying} className="h-28 w-28 shrink-0" />}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {isPlaying ? (
-                  <button type="button" className={BUTTON} onClick={() => putBack(() => { onClose(); onTakeOff(); })}>
-                    <Icons.Eject /> Take it off
-                  </button>
-                ) : (
-                  onPlay && (
-                    <button type="button" className={BUTTON} onClick={() => putBack(() => { onClose(); onPlay(); })}>
-                      <Icons.Play /> Play
-                    </button>
-                  )
-                )}
-                <button type="button" className={BUTTON} onClick={() => putBack(() => { onClose(); onEdit(); })}>
-                  <Icons.Pencil /> Edit
-                </button>
-                <Link to="/albums/$albumId" params={{ albumId: record.id }} className={BUTTON}>
-                  Album page <Icons.ChevronRight />
-                </Link>
-              </div>
+              <dl className="mt-3 space-y-1.5 text-sm md:mt-4 md:space-y-2">
+                {facts.map(([name, value]) => (
+                  <div key={name}>
+                    <dt className="text-xs opacity-70">{name}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+                <LabelFacts recordId={record.id} />
+              </dl>
             </div>
           </div>
         </div>
@@ -183,29 +176,16 @@ export const Gatefold: React.FC<GatefoldProps> = ({ pressing, sleeveOnScreen, is
   );
 };
 
-/** Two pages side by side near the sleeve, or one above the other on a narrow screen. */
-function useBookLayout(from: DOMRect | undefined) {
-  const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
+/** Follows the stage as the window changes size. */
+function useOpenSleeve(stage: HTMLElement, usualHeight: () => number, isPlaying: boolean) {
+  const measure = () => ({ width: stage.clientWidth, windowHeight: window.innerHeight, usual: usualHeight() });
+  const [size, setSize] = useState(measure);
   useEffect(() => {
-    const measure = () => setSize({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    const update = () => setSize(measure());
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, []);
-
-  const isStacked = size.width < 768;
-  if (isStacked) {
-    const page = Math.floor(Math.min(size.width - EDGE * 2, (size.height - EDGE * 2) / 2, 380));
-    return { isStacked, page, left: (size.width - page) / 2, top: (size.height - page * 2) / 2 };
-  }
-  const page = Math.floor(Math.min(360, (size.width - EDGE * 2) / (2 + VINYL_OUT), size.height - EDGE * 2));
-  const middle = from ? from.left + from.width / 2 : size.width / 2;
-  const centre = from ? from.top + from.height / 2 : size.height / 2;
-  return {
-    isStacked,
-    page,
-    left: clamp(middle - page, EDGE, size.width - EDGE - page * (2 + VINYL_OUT)),
-    top: clamp(centre - page / 2, EDGE, size.height - EDGE - page),
-  };
+  return openSleeve(size.width, size.windowHeight, isPlaying, size.usual);
 }
 
 const useRecordDetails = (id: string) =>
@@ -231,7 +211,7 @@ function Songs({ recordId, isExact }: { recordId: string; isExact: boolean }) {
     ) : (
       <div className="text-sm">
         <p className="mb-3">The songs couldn't be loaded from MusicBrainz.</p>
-        <button type="button" className={BUTTON} onClick={() => void refetch()}>
+        <button type="button" className="min-h-11 rounded-full border border-current/30 px-3.5 text-sm font-semibold hover:bg-current/10" onClick={() => void refetch()}>
           Try again
         </button>
       </div>
