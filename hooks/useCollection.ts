@@ -9,6 +9,7 @@ import {
   type SaveAlbumRequest,
   revertRecordCoverToMusicBrainz,
   setRecordCoverPhoto,
+  setRecordDateAdded,
   setRecordVinyl,
 } from '../services/storageService';
 import { withSavedAlbum } from '../lib/artistAlbums';
@@ -104,6 +105,15 @@ export function useSetVinylMutation() {
   return useMutation({
     mutationFn: ({ id, vinyl }: { id: string; vinyl: VinylLook | null }) => setRecordVinyl(id, vinyl),
     onSuccess: (updated) => replaceRecordInCache(queryClient, updated),
+  });
+}
+
+/** Fetches the collection again, as it comes sorted by date. */
+export function useSetDateAddedMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, dateAdded }: { id: string; dateAdded: number }) => setRecordDateAdded(id, dateAdded),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
   });
 }
 

@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EditionList } from '../components/EditionList';
 import { Icons } from '../components/Icons';
 import { OwnedPressings } from '../components/OwnedPressings';
+import { RecordEditor } from '../components/shelf/RecordEditor';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
 import {
   useCollectionQuery,
@@ -17,6 +18,7 @@ import { useOpenArtist } from '../hooks/useOpenArtist';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { albumCoverUrls, albumDetails, findAlbum, ownedEditionIds, toAlbums, type Album } from '../lib/albums';
 import { AlbumSelection, canSaveSelection, editionsToSave, tickedEditions, toggleEdition } from '../lib/albumSelection';
+import { toPressings } from '../lib/shelf/pressings';
 import { getReleaseGroupReleases } from '../services/vinylService';
 
 const routeApi = getRouteApi('/albums/$albumId');
@@ -47,7 +49,10 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
   const navigate = routeApi.useNavigate();
   const openArtist = useOpenArtist();
   const [isConfirmingRemoval, setIsConfirmingRemoval] = useState(false);
+  const [isEditingDate, setIsEditingDate] = useState(false);
   const removeAlbum = useRemoveAlbumMutation();
+  // The album was added when its first pressing was.
+  const firstAdded = toPressings([album]).find(({ dateAdded }) => dateAdded === album.dateAdded);
 
   const releaseGroupId = album.cover.releaseGroupId ?? album.records.find((record) => record.releaseGroupId)?.releaseGroupId;
   const searchTerms = encodeURIComponent(`${album.artist} ${album.title}`);
@@ -79,7 +84,14 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
             {album.artist}
           </button>
           <p className="mt-2 text-sm text-gray-400">{albumDetails(album)}</p>
-          <p className="mt-1 text-xs text-gray-500">Added {new Date(album.dateAdded).toLocaleDateString()}</p>
+          <button
+            type="button"
+            onClick={() => setIsEditingDate(true)}
+            title="Change when you added it"
+            className="-my-1.5 inline-flex min-h-11 items-center gap-1.5 text-xs text-gray-400 transition-colors hover:text-white [&>svg]:h-3.5 [&>svg]:w-3.5"
+          >
+            Added {new Date(album.dateAdded).toLocaleDateString()} <Icons.Pencil />
+          </button>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
             {releaseGroupId && (
               <a href={`https://musicbrainz.org/release-group/${releaseGroupId}`} target="_blank" rel="noreferrer" className={linkClassName}>
@@ -94,6 +106,7 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
       </div>
 
       <OwnedPressings album={album} />
+      {isEditingDate && firstAdded && <RecordEditor pressing={firstAdded} onClose={() => setIsEditingDate(false)} />}
 
       {releaseGroupId ? (
         <OwnedEditions album={album} releaseGroupId={releaseGroupId} />

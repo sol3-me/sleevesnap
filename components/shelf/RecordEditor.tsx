@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { useRevertCoverMutation, useSetCoverPhotoMutation, useSetVinylMutation } from '../../hooks/useCollection';
+import { useRevertCoverMutation, useSetCoverPhotoMutation, useSetDateAddedMutation, useSetVinylMutation } from '../../hooks/useCollection';
 import { useDialog } from '../../hooks/useDialog';
 import { albumCoverUrls, type Album } from '../../lib/albums';
+import { EARLIEST_DATE, fromDateField, toDateField } from '../../lib/dateAdded';
 import { fileToUploadPhoto } from '../../lib/resizePhoto';
 import { rememberedColours } from '../../lib/shelf/covers';
 import { VINYL_COLOURS, VINYL_KINDS } from '../../lib/shelf/looks';
@@ -21,24 +22,27 @@ interface RecordEditorProps {
   onClose: () => void;
 }
 
-/** Changes the sleeve and vinyl of one pressing, leaving any others of the same album alone. */
+/** Changes the sleeve, vinyl and added date of one pressing, leaving any others of the same album alone. */
 export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onClose }: RecordEditorProps) => {
   const record = pressing.cover;
   const [vinyl, setVinyl] = useState<VinylLook>(record.vinyl ?? PLAIN_VINYL);
   /** A new photo as bare base64, or going back to the official artwork. */
   const [sleeve, setSleeve] = useState<{ photo: string } | 'official' | null>(null);
+  const [addedOn, setAddedOn] = useState(() => toDateField(record.dateAdded));
   const [isReading, setIsReading] = useState(false);
   const cameraRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<HTMLInputElement>(null);
   const saveVinyl = useSetVinylMutation();
   const savePhoto = useSetCoverPhotoMutation();
   const useOfficial = useRevertCoverMutation();
-  const isSaving = saveVinyl.isPending || savePhoto.isPending || useOfficial.isPending;
+  const saveDate = useSetDateAddedMutation();
+  const isSaving = saveVinyl.isPending || savePhoto.isPending || useOfficial.isPending || saveDate.isPending;
   const dialogRef = useDialog(() => !isSaving && onClose());
 
   const isOwnPhoto = sleeve ? sleeve !== 'official' : record.coverSource === 'user';
   const shown = sleeve === 'official' ? { ...pressing, cover: { ...record, coverSource: 'musicbrainz' as const } } : pressing;
   const newPhoto = sleeve && sleeve !== 'official' ? `data:image/jpeg;base64,${sleeve.photo}` : undefined;
+  const dateAdded = fromDateField(addedOn, record.dateAdded);
   const hasTwoColours = vinyl.kind !== 'solid' && vinyl.kind !== 'clear';
 
   const readPhoto = (toPhoto: (file: File) => Promise<string>) => async (event: { target: HTMLInputElement }) => {
@@ -56,11 +60,13 @@ export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onClose }:
   };
 
   const save = async () => {
+    if (dateAdded === undefined) return;
     try {
       const isPlain = (Object.keys(PLAIN_VINYL) as Array<keyof VinylLook>).every((key) => vinyl[key] === PLAIN_VINYL[key]);
       await saveVinyl.mutateAsync({ id: record.id, vinyl: isPlain ? null : vinyl });
       if (sleeve === 'official') await useOfficial.mutateAsync(record.id);
       else if (sleeve) await savePhoto.mutateAsync({ id: record.id, photo: sleeve.photo });
+      if (dateAdded !== record.dateAdded) await saveDate.mutateAsync({ id: record.id, dateAdded });
       onClose();
     } catch {
       toast.error("Your changes couldn't be saved. Please try again.");
@@ -104,6 +110,28 @@ export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onClose }:
             />
           </div>
 
+          <label htmlFor="record-added-on" className="mb-2 block text-sm font-semibold text-white">
+            Added to your collection
+          </label>
+          <div className="mb-5">
+            <input
+              id="record-added-on"
+              type="date"
+              value={addedOn}
+              min={EARLIEST_DATE}
+              max={toDateField(Date.now())}
+              onChange={(event: { target: { value: string } }) => setAddedOn(event.target.value)}
+              aria-invalid={dateAdded === undefined}
+              aria-describedby={dateAdded === undefined ? 'record-added-on-problem' : undefined}
+              className="field min-h-11 max-w-52 [color-scheme:dark]"
+            />
+            {dateAdded === undefined && (
+              <p id="record-added-on-problem" role="alert" className="mt-2 text-sm text-red-400">
+                Enter a full date that isn't in the future.
+              </p>
+            )}
+          </div>
+
           <h3 className="mb-2 text-sm font-semibold text-white">Sleeve</h3>
           <div className="mb-5 flex flex-wrap gap-1.5">
             <button type="button" disabled={isReading} onClick={() => cameraRef.current?.click()} className={`${chipClass(false)} inline-flex items-center gap-2`}>
@@ -133,7 +161,7 @@ export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onClose }:
           <button type="button" onClick={onClose} disabled={isSaving} className={chipClass(false)}>
             Cancel
           </button>
-          <button type="button" onClick={() => void save()} disabled={isSaving || isReading} className={`${chipClass(true)} disabled:opacity-60`}>
+          <button type="button" onClick={() => void save()} disabled={isSaving || isReading || dateAdded === undefined} className={`${chipClass(true)} disabled:opacity-60`}>
             {isSaving ? 'Saving…' : 'Save'}
           </button>
         </div>
