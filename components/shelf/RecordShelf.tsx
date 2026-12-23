@@ -221,10 +221,8 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
     if (inHand.phase === 'open') setInHand({ id: inHand.id, phase: 'folding' });
   };
   const closeSleeve = () => move(() => {});
-  /** Brings the stage back into view when it was used from further down. */
-  const showStage = () => {
-    if ((stageRef.current?.getBoundingClientRect().top ?? 0) < 0) frameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  /** Goes to the top of the page. The frame's scroll margin takes in the heading above it. */
+  const showStage = () => frameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const goToPlace = (place: number) => move(() => sceneRef.current?.scrub(place));
 
   const navigation = { tabs, place: picked ? selection?.place : undefined, onGo: goToPlace };
@@ -233,7 +231,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
     <>
       <div
         ref={frameRef}
-        className={`-mx-4 scroll-mt-4 overflow-hidden bg-vinyl-850 md:mx-0 md:rounded-3xl md:border md:border-white/5 ${
+        className={`-mx-4 scroll-mt-40 overflow-hidden bg-vinyl-850 md:mx-0 md:rounded-3xl md:border md:border-white/5 ${
           isCustomising ? 'sticky top-0 z-10 shadow-xl shadow-black/60' : ''
         }`}
       >

@@ -32,6 +32,8 @@ const routeApi = getRouteApi('/');
 // server-side; lib/collectionGrid.ts decides what it means per layout.
 const CARD_SIZES = { S: 'S', M: 'M', L: 'L' } as const;
 
+const COVERS_SHOWN = { shelf: 'This shelf', all: 'All' } as const;
+
 const DIRECTIONS = { asc: 'Ascending', desc: 'Descending' } as const;
 
 /** A choice remembered on this device. */
@@ -71,7 +73,7 @@ export function CollectionView() {
   const sections = useMemo(() => groupAlbums(sorted, grouping, order), [sorted, grouping, order]);
   const playingId = shelfSettings.shelf?.playing;
   const playingAlbum = playingId ? findAlbum(albums, playingId) : undefined;
-  const [isShowingAll, setIsShowingAll] = useState(false);
+  const [coversShown, setCoversShown] = useRememberedChoice('collection-covers', COVERS_SHOWN, 'shelf');
   const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
 
@@ -99,7 +101,7 @@ export function CollectionView() {
     if (albums.length === 0) return <EmptyCollection />;
     const isLit = (album: Album) =>
       album === highlightedAlbum || (shelf?.selectedId !== undefined && album.records.some(({ id }) => id === shelf.selectedId));
-    const isAll = !shelf || isShowingAll;
+    const isAll = !shelf || coversShown === 'all';
     const card = (album: Album) => {
       // The pressing on this shelf, for albums owned more than once.
       const pressing = shelf?.pressings.find(({ id }) => album.records.some((record) => record.id === id)) ?? album.cover;
@@ -113,7 +115,7 @@ export function CollectionView() {
             album={album}
             density={grid.density}
             isPlaying={album === playingAlbum}
-            onPick={shelf ? () => shelf.goTo(pressing.id) : undefined}
+            onShowOnShelf={shelf ? () => shelf.goTo(pressing.id) : undefined}
           />
         </div>
       );
@@ -128,9 +130,9 @@ export function CollectionView() {
               </h3>
               <Segmented
                 label="Covers to show"
-                options={{ shelf: 'This shelf', all: `All ${albums.length}` }}
+                options={{ ...COVERS_SHOWN, all: `${COVERS_SHOWN.all} ${albums.length}` }}
                 value={isAll ? 'all' : 'shelf'}
-                onChange={(choice) => setIsShowingAll(choice === 'all')}
+                onChange={setCoversShown}
               />
             </>
           )}

@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { CaptureUploadProvider } from '../contexts/CaptureUploadContext';
 import { ScanProvider } from '../contexts/ScanContext';
 import { useCapturesQuery } from '../hooks/useCaptures';
+import { useScrollPlaces } from '../hooks/useScrollPlaces';
 import { useSettingsQuery } from '../hooks/useSettings';
 import { reviewCount } from '../lib/captureTray';
 import { getProviderLabel } from '../lib/authProviderLabel';
@@ -158,6 +159,7 @@ function HeaderNav() {
 }
 
 export function RootLayout() {
+  const scrollerRef = useScrollPlaces();
   const location = useLocation();
   const isScanRoute = location.pathname === '/scan';
 
@@ -183,7 +185,7 @@ export function RootLayout() {
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {/* Scrollable route content — sized to exactly what's left after the header,
               so a page using h-full (like the camera view) never overflows the viewport. */}
-          <div className="flex-1 overflow-y-auto scroll-smooth">
+          <div ref={scrollerRef} className="flex-1 overflow-y-auto">
             <div className={isScanRoute ? 'h-full' : 'md:min-h-[calc(100%-4rem)]'}>
               <Outlet />
             </div>
