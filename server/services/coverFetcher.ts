@@ -1,4 +1,5 @@
 import type { BlobStorageProvider } from '../storage/BlobStorageProvider.js';
+import { userAgent } from '../userAgent.js';
 
 /**
  * Album-level cover lookup via MusicBrainz release groups: Cover Art
@@ -24,7 +25,7 @@ export async function fetchAndStoreAlbumCover(
 
   const mbRes = await fetch(mbSearchUrl.toString(), {
     headers: {
-      'User-Agent': `${appName}/1.0 (https://github.com/sol3uk/sleevesnap)`,
+      'User-Agent': userAgent(appName),
     },
   });
 
@@ -38,7 +39,7 @@ export async function fetchAndStoreAlbumCover(
       const rgid = releaseGroups[0].id;
       const caaRes = await fetch(`https://coverartarchive.org/release-group/${rgid}/front`, {
         redirect: 'follow',
-        headers: { 'User-Agent': `${appName}/1.0` },
+        headers: { 'User-Agent': userAgent(appName) },
       });
 
       if (caaRes.ok) {
@@ -73,7 +74,7 @@ export async function fetchAndStoreCover(
 
   const mbRes = await fetch(mbSearchUrl.toString(), {
     headers: {
-      'User-Agent': `${appName}/1.0 (https://github.com/sol3uk/sleevesnap)`,
+      'User-Agent': userAgent(appName),
     },
   });
 
@@ -91,7 +92,7 @@ export async function fetchAndStoreCover(
   // Step 2: Fetch cover art from Cover Art Archive
   const caaRes = await fetch(`https://coverartarchive.org/release/${mbid}/front`, {
     redirect: 'follow',
-    headers: { 'User-Agent': `${appName}/1.0` },
+    headers: { 'User-Agent': userAgent(appName) },
   });
 
   if (!caaRes.ok) return null;
