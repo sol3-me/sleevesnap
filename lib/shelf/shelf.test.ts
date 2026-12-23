@@ -242,7 +242,7 @@ test('genres map to the closest style, and the living room when there is none', 
 
 const spots = Array.from({ length: 40 }, (_, index) => `${index}:gap`);
 const auto = { decorFrom: 'auto', decorSeed: 3, picks: {} } as const;
-const METAL = ['amp', 'skull', 'guitar', 'wax'];
+const METAL: readonly string[] = DECORATIONS.metal.items;
 const share = (chosen: Map<string, string>) => [...chosen.values()].filter((key) => METAL.includes(key)).length / chosen.size;
 
 test("decorations follow the collection's genres as it grows", () => {
