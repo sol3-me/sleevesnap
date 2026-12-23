@@ -5,7 +5,7 @@ import { toAlbums } from '../albums';
 import { arrangeShelf } from './arrange';
 import { buildBookcase } from './bookcase';
 import { coverColours, isLight } from './colour';
-import { chooseDecorations, themeForGenres } from './decorate';
+import { chooseDecorations, decorationsForGenres } from './decorate';
 import { DEFAULT_SHELF_SETTINGS, readShelfSettings, shownSettings } from './settings';
 
 const album = (artist: string, title = 'Untitled', year?: string) => {
@@ -136,15 +136,17 @@ test('records only lean when leaning is on', () => {
 // ---- Decorations
 
 test('genres map to the closest style, and the living room when there is none', () => {
-  assert.equal(themeForGenres(['progressive metal', 'rock']), 'metal');
-  assert.equal(themeForGenres(['deep house']), 'electronic');
-  assert.equal(themeForGenres(['soul']), 'jazz');
-  assert.equal(themeForGenres(['baroque']), 'classical');
-  assert.equal(themeForGenres(['synth-pop', 'pop']), 'electronic');
-  assert.equal(themeForGenres(['dance-pop']), 'pop');
-  assert.equal(themeForGenres(['spoken word']), 'living');
-  assert.equal(themeForGenres([]), 'living');
-  assert.equal(themeForGenres(undefined), 'living');
+  assert.equal(decorationsForGenres(['progressive metal', 'rock']), 'metal');
+  assert.equal(decorationsForGenres(['deep house']), 'electronic');
+  assert.equal(decorationsForGenres(['soul']), 'jazz');
+  assert.equal(decorationsForGenres(['baroque']), 'classical');
+  assert.equal(decorationsForGenres(['synth-pop', 'pop']), 'electronic');
+  assert.equal(decorationsForGenres(['dance-pop']), 'pop');
+  assert.equal(decorationsForGenres(['alternative rock', 'electronic']), 'rock');
+  assert.equal(decorationsForGenres(['symphonic metal']), 'metal');
+  assert.equal(decorationsForGenres(['spoken word', 'folk']), 'living');
+  assert.equal(decorationsForGenres([]), 'living');
+  assert.equal(decorationsForGenres(undefined), 'living');
 });
 
 const spots = Array.from({ length: 40 }, (_, index) => `${index}:gap`);

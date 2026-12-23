@@ -26,17 +26,33 @@ function isValidPreferredRegion(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Z]{2}$/.test(value);
 }
 
+// The client decides what each shelf choice means and ignores any it doesn't
+// know (lib/shelf/settings.ts), so the server only checks the shape and size.
+const MAX_SHELF_LENGTH = 256 * 1024;
+
+function isValidShelf(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    JSON.stringify(value).length <= MAX_SHELF_LENGTH
+  );
+}
+
 interface UserSettingsRow {
   user_id: string;
   card_size: string;
   preferred_format: string | null;
   preferred_region: string | null;
+  shelf: string | null;
 }
 
 interface UserSettingsPayload {
   cardSize: CardSize;
   preferredFormat: string | null;
   preferredRegion: string | null;
+  /** How the record shelf looks, or null if it has never been changed. */
+  shelf: Record<string, unknown> | null;
 }
 
 function rowToPayload(row: UserSettingsRow | undefined): UserSettingsPayload {
@@ -44,6 +60,7 @@ function rowToPayload(row: UserSettingsRow | undefined): UserSettingsPayload {
     cardSize: (row?.card_size as CardSize | undefined) ?? 'M',
     preferredFormat: row?.preferred_format ?? null,
     preferredRegion: row?.preferred_region ?? null,
+    shelf: row?.shelf ? (JSON.parse(row.shelf) as Record<string, unknown>) : null,
   };
 }
 
@@ -70,7 +87,7 @@ settingsRouter.get('/', (req, res) => {
 });
 
 // PUT /api/settings – partial update: any subset of cardSize/preferredFormat/
-// preferredRegion may be sent. A field that's omitted keeps its current
+// preferredRegion/shelf may be sent. A field that's omitted keeps its current
 // value; explicit null clears preferredFormat/preferredRegion (cardSize has
 // no "unset" state — it always has a default). Reads the existing row first
 // so updating one field never clobbers another already-set one.
@@ -78,7 +95,7 @@ settingsRouter.put('/', (req, res) => {
   const uid = requireUid(req, res);
   if (!uid) return;
 
-  const { cardSize, preferredFormat, preferredRegion } = req.body;
+  const { cardSize, preferredFormat, preferredRegion, shelf } = req.body;
 
   if (cardSize !== undefined && !isValidCardSize(cardSize)) {
     res.status(400).json({ error: `cardSize must be one of ${VALID_CARD_SIZES.join(', ')}` });
@@ -92,21 +109,27 @@ settingsRouter.put('/', (req, res) => {
     res.status(400).json({ error: 'preferredRegion must be a 2-letter region code, or null' });
     return;
   }
+  if (shelf !== undefined && !isValidShelf(shelf)) {
+    res.status(400).json({ error: 'shelf must be an object of a sensible size' });
+    return;
+  }
 
   const current = rowToPayload(readSettingsRow(uid));
   const next: UserSettingsPayload = {
     cardSize: cardSize !== undefined ? cardSize : current.cardSize,
     preferredFormat: preferredFormat !== undefined ? preferredFormat : current.preferredFormat,
     preferredRegion: preferredRegion !== undefined ? preferredRegion : current.preferredRegion,
+    shelf: shelf !== undefined ? shelf : current.shelf,
   };
 
   db.prepare(
-    `INSERT INTO user_settings (user_id, card_size, preferred_format, preferred_region) VALUES (?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, card_size, preferred_format, preferred_region, shelf) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        card_size = excluded.card_size,
        preferred_format = excluded.preferred_format,
-       preferred_region = excluded.preferred_region`,
-  ).run(uid, next.cardSize, next.preferredFormat, next.preferredRegion);
+       preferred_region = excluded.preferred_region,
+       shelf = excluded.shelf`,
+  ).run(uid, next.cardSize, next.preferredFormat, next.preferredRegion, next.shelf && JSON.stringify(next.shelf));
 
   res.json(next);
 });

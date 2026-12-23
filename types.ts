@@ -7,6 +7,8 @@ export interface VinylRecord {
   albumYear?: string;
   releaseDate?: string;
   genre?: string;
+  /** The album's genres on MusicBrainz, strongest first. Missing until they've been looked up. */
+  genres?: string[];
   format?: string;
   country?: string;
   releaseStatus?: string;

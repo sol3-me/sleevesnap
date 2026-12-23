@@ -71,6 +71,12 @@ export function initDb(): void {
       preferred_region TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS album_genres (
+      release_group_id TEXT PRIMARY KEY,
+      genres           TEXT NOT NULL,
+      fetched_at       INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS scan_history (
       id                  TEXT PRIMARY KEY,
       created_at          INTEGER NOT NULL,
@@ -161,6 +167,7 @@ export function initDb(): void {
   };
   addUserSettingsColumnIfMissing('preferred_format', 'TEXT');
   addUserSettingsColumnIfMissing('preferred_region', 'TEXT');
+  addUserSettingsColumnIfMissing('shelf', 'TEXT');
 
   console.log('[db] Database initialised at', DB_PATH);
 }

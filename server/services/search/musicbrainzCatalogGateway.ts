@@ -872,6 +872,22 @@ async function fetchReleaseGroupDiscogsMasterUrl(
     }
 }
 
+/** An album's genres, those with the most votes first. Throws if MusicBrainz couldn't answer. */
+export async function fetchReleaseGroupGenres(releaseGroupId: string, appName: string): Promise<string[]> {
+    const url = new URL(`https://musicbrainz.org/ws/2/release-group/${encodeURIComponent(releaseGroupId)}`);
+    url.searchParams.set('fmt', 'json');
+    url.searchParams.set('inc', 'genres');
+
+    const res = await fetchMusicBrainz(url.toString(), appName, 1);
+    if (!res.ok) {
+        // An album that's been removed will never have genres, so there's no point asking again.
+        if (res.status === 400 || res.status === 404) return [];
+        throw new Error(`MusicBrainz answered ${res.status}`);
+    }
+    const { genres = [] } = (await res.json()) as { genres?: Array<{ name: string; count: number }> };
+    return genres.sort((a, b) => b.count - a.count).map(({ name }) => name);
+}
+
 function mapRelease(
     release: MusicBrainzRelease,
     fallbackGroupId?: string,

@@ -78,9 +78,15 @@ collectionRouter.get('/', (req, res) => {
   const uid = requireUid(req, res);
   if (!uid) return;
   const rows = db
-    .prepare('SELECT * FROM collection WHERE user_id = ? ORDER BY date_added DESC')
-    .all(uid) as CollectionRow[];
-  res.json(rows.map(rowToRecord));
+    .prepare(
+      `SELECT collection.*, album_genres.genres FROM collection
+       LEFT JOIN album_genres USING (release_group_id)
+       WHERE user_id = ? ORDER BY date_added DESC`,
+    )
+    .all(uid) as Array<CollectionRow & { genres: string | null }>;
+  res.json(
+    rows.map((row) => ({ ...rowToRecord(row), genres: row.genres ? (JSON.parse(row.genres) as string[]) : undefined })),
+  );
 });
 
 // PATCH /api/collection/:id/cover – set a custom cover photo, or revert to

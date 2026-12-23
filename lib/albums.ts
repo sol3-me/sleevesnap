@@ -65,7 +65,7 @@ export function findAlbum(albums: Album[], id: string): Album | undefined {
 
 const byText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 /** Record shops file The Beatles under B. */
-const filedUnder = (name: string) => name.trim().replace(/^the\s+/i, '');
+export const filedUnder = (name: string) => name.trim().replace(/^the\s+/i, '');
 const byTitle = (a: Album, b: Album) => byText(filedUnder(a.title), filedUnder(b.title));
 const byArtist = (a: Album, b: Album) => byText(filedUnder(a.artist), filedUnder(b.artist));
 // Unknown years go last.
