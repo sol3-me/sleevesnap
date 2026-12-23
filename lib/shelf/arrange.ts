@@ -64,3 +64,7 @@ export function shelfLabel(dividers: Map<number, string>, start: number, end: nu
   const last = before.at(-1)?.[1] ?? '';
   return first === last ? first : `${first} to ${last}`;
 }
+
+type Dividers = Pick<ShelfSettings, 'dividers' | 'dividersBy'>;
+export const groupingSettings = (_grouping: string) => ({ dividers: false }) as Dividers;
+export const groupingOf = (_settings: Dividers): string => '';

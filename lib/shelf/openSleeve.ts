@@ -32,3 +32,5 @@ export function openSleeve(width: number, windowHeight: number, isBesidePlayer: 
   const height = Math.max(usualHeight, page * down + EDGE * 2);
   return { isStacked, page, left, top: (height - page * down) / 2, height, playerRoom: isBesidePlayer ? left : 0 };
 }
+
+export const VINYL_OUT = 0;

@@ -124,3 +124,5 @@ export function albumDetails({ year, records }: Album): string {
 export function ownedEditionIds(album: Album | undefined): string[] {
   return (album?.records ?? []).map((record) => record.musicBrainzId).filter((id): id is string => Boolean(id));
 }
+
+export const sortAlbums = (albums: Album[], _sort: AlbumSort): Album[] => albums;

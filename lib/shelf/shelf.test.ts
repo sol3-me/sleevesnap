@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { VinylRecord } from '../../types';
-import { toAlbums } from '../albums';
-import { arrangeShelf, shelfLabel, tabStops } from './arrange';
+import { arrangeAlbums, sortAlbums, toAlbums } from '../albums';
+import { arrangeShelf, groupingOf, groupingSettings, shelfLabel, tabStops } from './arrange';
 import { buildBookcase } from './bookcase';
 import { coverColours, isLight } from './colour';
 import { chooseDecorations, decorationsForGenres } from './decorate';
-import { openSleeve } from './openSleeve';
+import { openSleeve, VINYL_OUT } from './openSleeve';
 import { pressingDetails, toPressings } from './pressings';
 import { DEFAULT_SHELF_SETTINGS, readShelfSettings, shownSettings } from './settings';
 
@@ -49,9 +49,23 @@ test('numbers, symbols and other alphabets share one divider at the end', () => 
   assert.deepEqual(result.map(([divider]) => divider), ['A', 'Z', '#', '', '', '']);
 });
 
-test("an artist's albums are in release order", () => {
-  const { albums } = arrangeShelf([album('Blur', '13', '1999'), album('Blur', 'Leisure', '1991')], byArtist);
-  assert.deepEqual(albums.map(({ title }) => title), ['Leisure', '13']);
+test('the shelf and the covers are grouped and sorted the same way', () => {
+  const owned = [album('Blur', '13', '1999'), album('Beck', 'Guero', '2005'), album('Blur', 'Leisure', '1991'), album('ABBA', 'Arrival', '1976'), album('Beck', 'Odelay')];
+  for (const grouping of ['none', 'artist', 'decade'] as const) {
+    for (const sort of ['added', 'title', 'artist', 'year'] as const) {
+      const sections = arrangeAlbums(owned, grouping, sort);
+      const { albums, dividers } = arrangeShelf(sortAlbums(owned, sort), groupingSettings(grouping));
+      assert.deepEqual(albums, sections.flatMap((section) => section.albums), `${grouping} by ${sort}`);
+      assert.equal(dividers.size, grouping === 'none' ? 0 : sections.length);
+    }
+  }
+});
+
+test('choosing a grouping changes the dividers, and turning them off keeps the last one', () => {
+  assert.deepEqual(groupingSettings('decade'), { dividers: true, dividersBy: 'decade' });
+  assert.deepEqual(groupingSettings('none'), { dividers: false });
+  assert.equal(groupingOf({ dividers: true, dividersBy: 'decade' }), 'decade');
+  assert.equal(groupingOf({ dividers: false, dividersBy: 'decade' }), 'none');
 });
 
 test('decade dividers go in date order with unknown years last', () => {
@@ -59,7 +73,7 @@ test('decade dividers go in date order with unknown years last', () => {
     [album('A', 'a'), album('B', 'b', '1994'), album('C', 'c', '1971'), album('D', 'd', '1990'), album('E', 'e', '2004')],
     { dividers: true, dividersBy: 'decade' },
   );
-  assert.deepEqual(albums.map((owned) => owned.year), ['1971', '1990', '1994', '2004', undefined]);
+  assert.deepEqual(albums.map((owned) => owned.year), ['1971', '1994', '1990', '2004', undefined], 'in the order given inside a decade');
   assert.deepEqual([...dividers], [[0, '70s'], [1, '90s'], [3, '00s'], [4, '?']]);
 });
 
@@ -124,9 +138,18 @@ test('an opened sleeve is level with the player when the shelf is bigger', () =>
 });
 
 test('a record that is not on the player opens in the middle', () => {
-  const { page, left, playerRoom } = openSleeve(1000, 900, false);
-  assert.equal(playerRoom, 0);
-  assert.equal(left, (1000 - page * 2) / 2);
+  assert.equal(openSleeve(1000, 900, false).playerRoom, 0);
+});
+
+test('its vinyl sticks out on the right, and the two are centred together', () => {
+  for (const width of [320, 390, 700, 1000, 1400]) {
+    const { page, isStacked, left, top, height } = openSleeve(width, 844, false);
+    const across = page * ((isStacked ? 1 : 2) + VINYL_OUT);
+    assert.ok(VINYL_OUT > 0.3);
+    assert.ok(left >= 0 && Math.abs(left - (width - left - across)) < 1, `${width}: as much space on both sides`);
+    assert.ok(page >= 150, `${width}: pages are big enough to read`);
+    assert.ok(top + page * (isStacked ? 2 : 1) <= height);
+  }
 });
 
 // ---- The bookcase

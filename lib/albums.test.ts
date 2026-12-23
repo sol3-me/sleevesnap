@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VinylRecord } from '../types';
-import { albumCoverUrls, AlbumGrouping, AlbumSort, arrangeAlbums, findAlbum, toAlbums } from './albums.js';
+import { ALBUM_GROUPINGS, albumCoverUrls, AlbumGrouping, AlbumSort, arrangeAlbums, findAlbum, toAlbums } from './albums.js';
 
 let nextId = 0;
 const record = (artist: string, title: string, fields: Partial<VinylRecord> = {}): VinylRecord => ({
@@ -99,13 +99,30 @@ test('each sort orders the whole collection', () => {
 
 test('grouping makes headed sections and sorts inside each one', () => {
   assert.deepEqual(arranged(shelf, 'artist', 'title'), [
-    ['The Beatles', ['Help!']],
-    ['Björk', ['Post']],
-    ['Radiohead', ['The Bends', 'Kid A']],
-    ['Unknown', ['Untitled']],
+    ['B', ['Help!', 'Post']],
+    ['R', ['The Bends', 'Kid A']],
+    ['U', ['Untitled']],
   ]);
-  assert.deepEqual(arranged(shelf, 'year', 'title').map(([heading]) => heading), ['1965', '1995', '2000', 'Unknown year']);
-  assert.deepEqual(arranged(shelf, 'decade', 'added')[1], ['1990s', ['Post', 'The Bends']]);
+  assert.deepEqual(arranged(shelf, 'decade', 'added'), [
+    ['1960s', ['Help!']],
+    ['1990s', ['Post', 'The Bends']],
+    ['2000s', ['Kid A']],
+    ['Unknown year', ['Untitled']],
+  ]);
+});
+
+test('years are only ever grouped by decade', () => {
+  assert.deepEqual(Object.keys(ALBUM_GROUPINGS), ['none', 'artist', 'decade']);
+});
+
+test("under a letter, an artist's albums stay together whatever the sort", () => {
+  const mixed = [
+    record('Blur', 'Leisure', { dateAdded: 4 }),
+    record('Beck', 'Odelay', { dateAdded: 3 }),
+    record('Blur', '13', { dateAdded: 2 }),
+    record('Beck', 'Guero', { dateAdded: 1 }),
+  ];
+  assert.deepEqual(arranged(mixed, 'artist', 'added'), [['B', ['Odelay', 'Guero', 'Leisure', '13']]]);
 });
 
 test('an empty collection has no sections', () => {
