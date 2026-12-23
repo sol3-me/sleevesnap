@@ -84,7 +84,7 @@ export function ReleaseGroupResultsList({
                 const groupOwned = isGroupOwned?.(group.releaseGroupId) ?? false;
 
                 const outerClassName = groupContainerClassName
-                    ?? 'bg-vinyl-800/60 rounded-2xl border border-white/5 hover:border-white/10 transition-colors overflow-hidden';
+                    ?? 'panel overflow-hidden';
 
                 return (
                     <div key={group.releaseGroupId} className={outerClassName}>
@@ -213,7 +213,7 @@ export function ReleaseGroupResultsList({
                                                     });
                                                 }
                                             }}
-                                            className={`w-full sm:w-auto ${compact ? 'sm:min-w-[130px]' : 'sm:min-w-[150px]'} px-4 py-2 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60`}
+                                            className={`btn btn-main w-full sm:w-auto ${compact ? 'sm:min-w-[130px]' : 'sm:min-w-[150px]'}`}
                                         >
                                             {isQuickAdding ? 'Adding...' : 'Add to Collection'}
                                         </button>
@@ -226,7 +226,7 @@ export function ReleaseGroupResultsList({
                                         e.stopPropagation();
                                         void onToggleGroup(group);
                                     }}
-                                    className={`w-full sm:w-auto ${compact ? 'sm:min-w-[130px]' : 'sm:min-w-[150px]'} px-4 py-2 rounded-full border border-white/10 bg-white/5 text-sm font-medium text-gray-200 flex items-center justify-center gap-1.5 hover:bg-white/10 transition-colors`}
+                                    className={`btn btn-quiet w-full sm:w-auto ${compact ? 'sm:min-w-[130px]' : 'sm:min-w-[150px]'}`}
                                 >
                                     <span>{isExpanded ? 'Hide releases & variants' : 'See releases & variants'}</span>
                                     <span className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}><Icons.ChevronDown /></span>

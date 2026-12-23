@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Toaster, toast } from 'sonner';
+import { Wordmark } from '../components/Logo';
 import { useAuth } from '../contexts/AuthContext';
 import { describeAuthFieldError } from '../lib/authErrors';
 import { validateAuthFields, type AuthFieldErrors } from '../lib/signupValidation';
@@ -88,14 +89,8 @@ export function LoginView({ mode, onModeChange, onBack }: LoginViewProps) {
     });
   };
 
-  const providerButtonClassName =
-    'flex items-center justify-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-medium bg-white/5 border border-white/10 text-white hover:bg-white/10 active:scale-[0.99] transition disabled:opacity-50 disabled:pointer-events-none';
-  const inputClassName = (hasError: boolean) =>
-    `w-full px-4 py-3 rounded-xl bg-white/5 border text-sm text-white placeholder-gray-500 focus:outline-none focus-visible:ring-2 ${
-      hasError
-        ? 'border-red-500/60 focus-visible:ring-red-500'
-        : 'border-white/10 focus-visible:ring-vinyl-accent'
-    }`;
+  const providerButtonClassName = 'btn btn-quiet w-full';
+  const inputClassName = (hasError: boolean) => `field ${hasError ? 'border-red-500/60' : ''}`;
 
   return (
     <div className="min-h-dvh flex items-center justify-center bg-vinyl-950 text-white px-4">
@@ -107,20 +102,12 @@ export function LoginView({ mode, onModeChange, onBack }: LoginViewProps) {
         >
           ← Back
         </button>
-        {/* Brand mark, mirroring the in-app logo */}
-        <div className="flex items-center justify-center gap-2.5 mb-8">
-          <span className="relative w-8 h-8 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 shadow-[0_0_18px_rgba(255,107,107,0.35)]">
-            <span className="absolute inset-[10px] rounded-full bg-vinyl-950"></span>
-          </span>
-          <span className="text-2xl font-bold tracking-tight">
-            sleeve<span className="text-vinyl-accent">snap</span>
-          </span>
+        <div className="mb-8 flex justify-center">
+          <Wordmark className="text-2xl" />
         </div>
 
         <div
-          className={`rounded-2xl bg-white/[0.03] border p-6 space-y-4 transition-colors ${
-            mode === 'sign-up' ? 'border-vinyl-accent/30' : 'border-white/10'
-          }`}
+          className="panel space-y-4 p-6"
         >
           <div className="text-center space-y-1">
             <h1 className="text-lg font-semibold">
@@ -199,7 +186,7 @@ export function LoginView({ mode, onModeChange, onBack }: LoginViewProps) {
             <button
               type="submit"
               disabled={busy !== null}
-              className="w-full px-4 py-3 rounded-xl text-sm font-semibold bg-vinyl-accent text-vinyl-950 hover:brightness-110 active:scale-[0.99] transition disabled:opacity-50"
+              className="btn btn-main w-full"
             >
               {busy === 'email'
                 ? 'One moment…'

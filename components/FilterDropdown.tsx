@@ -50,15 +50,15 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`flex items-center gap-1.5 pl-3.5 pr-3 py-1.5 rounded-full border text-[13px] font-medium transition-colors ${
+        className={`btn px-4 ${
           isNarrowed
-            ? 'bg-vinyl-accent/10 border-vinyl-accent/30 text-vinyl-accent'
-            : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
+            ? 'border border-vinyl-accent text-white hover:bg-white/10'
+            : 'btn-quiet'
         } ${accentClassName ?? ''}`}
       >
         {label}
         {isNarrowed && (
-          <span className="min-w-4.5 px-1 py-px rounded-full bg-vinyl-accent text-white text-[10px] font-bold text-center leading-4">
+          <span className="min-w-4.5 px-1 py-px rounded-full bg-vinyl-accent text-vinyl-950 text-[10px] font-bold text-center leading-4">
             {selectedCount}
           </span>
         )}

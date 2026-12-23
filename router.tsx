@@ -26,8 +26,10 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: CollectionView,
-  validateSearch: (search: Record<string, unknown>): { highlight?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { highlight?: string; customise?: true } => ({
     highlight: typeof search.highlight === 'string' ? search.highlight : undefined,
+    // Customising the shelf takes over the page, so Back leaves it.
+    customise: search.customise === true ? true : undefined,
   }),
 });
 

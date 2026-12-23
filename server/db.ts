@@ -71,6 +71,18 @@ export function initDb(): void {
       preferred_region TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS record_details (
+      mbid        TEXT PRIMARY KEY,
+      details     TEXT NOT NULL,
+      fetched_at  INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS album_genres (
+      release_group_id TEXT PRIMARY KEY,
+      genres           TEXT NOT NULL,
+      fetched_at       INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS scan_history (
       id                  TEXT PRIMARY KEY,
       created_at          INTEGER NOT NULL,
@@ -133,6 +145,7 @@ export function initDb(): void {
   addColumnIfMissing('thumbnail_url', 'TEXT');
   addColumnIfMissing('cover_source', 'TEXT');
   addColumnIfMissing('album_year', 'TEXT');
+  addColumnIfMissing('vinyl', 'TEXT');
   fillAlbumYears();
 
   // One-time backfill for rows that predate cover_source: infer from
@@ -161,6 +174,7 @@ export function initDb(): void {
   };
   addUserSettingsColumnIfMissing('preferred_format', 'TEXT');
   addUserSettingsColumnIfMissing('preferred_region', 'TEXT');
+  addUserSettingsColumnIfMissing('shelf', 'TEXT');
 
   console.log('[db] Database initialised at', DB_PATH);
 }

@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -20,7 +20,10 @@ import { startLiveConfig } from './liveConfig.js';
 import { startLandingWarmup } from './services/landingCovers.js';
 import { createStorageProvider } from './storage/index.js';
 import { createCapturesRouter } from './routes/captures.js';
+import { createAlbumGenreFiller } from './services/albumGenres.js';
+import { createRecordDetailsRouter } from './routes/recordDetails.js';
 import { createCaptureWorker } from './services/captures/captureWorker.js';
+import { fetchRecordDetails, fetchReleaseGroupGenres } from './services/search/musicbrainzCatalogGateway.js';
 import { identifyVinyl } from './services/visionProvider/index.js';
 import { apiLimiter, createSignedInGuards } from './rateLimiters.js';
 
@@ -92,8 +95,28 @@ const captureWorker = createCaptureWorker({
 // Resumes unfinished photos once everyone's real limits are known.
 void liveConfigLoaded.finally(() => captureWorker.start());
 
+const musicBrainzAppName = process.env.MUSICBRAINZ_APP_NAME ?? 'sleevesnap';
+
+// Opening the collection fills in the genres of any new albums, for the record shelf.
+const albumGenreFiller = createAlbumGenreFiller({
+  fetchGenres: (releaseGroupId) => fetchReleaseGroupGenres(releaseGroupId, musicBrainzAppName),
+});
+
 // API routes
-app.use('/api/collection', signedIn.api, collectionRouter);
+app.use(
+  '/api/collection',
+  signedIn.api,
+  (_req: Request, _res: Response, next: NextFunction) => {
+    albumGenreFiller.kick();
+    next();
+  },
+  collectionRouter,
+);
+app.use(
+  '/api/records',
+  signedIn.api,
+  createRecordDetailsRouter({ fetchDetails: (source) => fetchRecordDetails(source, musicBrainzAppName) }),
+);
 app.use('/api/settings', signedIn.api, settingsRouter);
 app.use('/api/scan', signedIn.scan, scanRouter);
 app.use('/api/scan-history', signedIn.api, createScanHistoryRouter(storage));

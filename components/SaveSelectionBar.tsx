@@ -18,7 +18,7 @@ export function SaveSelectionBar({ summary, canSave, isSaving, onSave, className
         type="button"
         onClick={onSave}
         disabled={!canSave || isSaving}
-        className="shrink-0 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:from-vinyl-accent-soft hover:to-red-400 disabled:opacity-40"
+        className="btn btn-main shrink-0"
       >
         {isSaving ? 'Saving…' : 'Save'}
       </button>

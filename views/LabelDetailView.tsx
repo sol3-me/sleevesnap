@@ -2,6 +2,7 @@ import { Link, getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
+import { Segmented } from '../components/Segmented';
 import { useAddToCollectionMutation, useCollectionQuery } from '../hooks/useCollection';
 import { resolveArtistEntityByName, resolveLabelEntityByName } from '../lib/entityResolvers';
 import { getReleaseGroupReleases, searchVinylReleaseGroups } from '../services/vinylService';
@@ -16,7 +17,6 @@ type DetailTabKey = 'albums' | 'singles' | 'others';
 
 interface DetailTabConfig {
   key: DetailTabKey;
-  label: string;
   includePrimaryTypes?: string[];
   excludePrimaryTypes?: string[];
 }
@@ -27,10 +27,12 @@ interface DetailTabState {
 }
 
 const DETAIL_TABS: DetailTabConfig[] = [
-  { key: 'albums', label: 'Albums', includePrimaryTypes: ['album'] },
-  { key: 'singles', label: 'Singles', includePrimaryTypes: ['single', 'ep'] },
-  { key: 'others', label: 'Other', excludePrimaryTypes: ['album', 'single', 'ep'] },
+  { key: 'albums', includePrimaryTypes: ['album'] },
+  { key: 'singles', includePrimaryTypes: ['single', 'ep'] },
+  { key: 'others', excludePrimaryTypes: ['album', 'single', 'ep'] },
 ];
+
+const DETAIL_TAB_LABELS: Record<DetailTabKey, string> = { albums: 'Albums', singles: 'Singles', others: 'Other' };
 
 const TAB_CONFIG_BY_KEY: Record<DetailTabKey, DetailTabConfig> = {
   albums: DETAIL_TABS[0],
@@ -368,7 +370,7 @@ export function LabelDetailView() {
     : `${activeSearchPage.total.toLocaleString()}+ matching release groups`;
 
   return (
-    <div className="p-4 md:p-8 pb-28 md:pb-24">
+    <div className="page p-4 pb-28 md:p-8">
       <div className="mb-4">
         <Link
           to="/discover"
@@ -389,19 +391,7 @@ export function LabelDetailView() {
       <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white">{labelName}</h2>
       <p className="text-xs text-gray-500 mt-1">Label ID: {labelId}</p>
 
-      <div className="mt-4 inline-flex rounded-xl border border-white/10 bg-vinyl-800/60 p-1">
-        {DETAIL_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key)}
-            className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${activeTab === tab.key ? 'bg-vinyl-accent text-white' : 'text-gray-300 hover:text-white'
-              }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Releases to show" options={DETAIL_TAB_LABELS} value={activeTab} onChange={setActiveTab} className="mt-4 w-fit" />
 
       {!isSearching && activeTabState.initialized && activeSearchPage.total > 0 && (
         <div className="mt-4 mb-4 text-xs text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
@@ -413,7 +403,7 @@ export function LabelDetailView() {
       {isSearching ? (
         <div className="space-y-3 mt-4" aria-label="Loading label releases" role="status">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-24 bg-vinyl-800/60 rounded-2xl border border-white/5 animate-pulse" />
+            <div key={i} className="panel h-24 animate-pulse" />
           ))}
         </div>
       ) : (
@@ -432,8 +422,8 @@ export function LabelDetailView() {
             getReleaseActionLabel={(_, disabled) => (disabled ? 'In Collection' : 'Add to Collection')}
             getReleaseActionClassName={(_, disabled) =>
               disabled
-                ? 'self-end text-xs font-semibold bg-green-500/15 border border-green-500/20 text-green-400 px-3.5 py-1.5 rounded-full cursor-default'
-                : 'self-end text-xs font-semibold bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-3.5 py-1.5 rounded-full transition-colors'}
+                ? 'btn-small self-end border border-green-500/20 bg-green-500/15 text-green-400 disabled:opacity-100'
+                : 'btn-small btn-main self-end'}
             onReleaseAction={(record) => {
               void handleAddToCollection(record);
             }}

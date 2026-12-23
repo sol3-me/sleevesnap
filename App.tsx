@@ -10,9 +10,7 @@ import { router } from './router';
 function AuthLoadingSplash() {
   return (
     <div className="min-h-dvh flex items-center justify-center bg-vinyl-950">
-      <span className="relative w-10 h-10 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 animate-spin-slow">
-        <span className="absolute inset-[13px] rounded-full bg-vinyl-950"></span>
-      </span>
+      <span className="relative h-10 w-10 animate-spin rounded-full border-4 border-white/15 border-t-vinyl-accent" />
     </div>
   );
 }

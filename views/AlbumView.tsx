@@ -4,16 +4,14 @@ import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { AlbumCover } from '../components/AlbumCover';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { CoverPickerModal } from '../components/CoverPickerModal';
 import { EditionList } from '../components/EditionList';
 import { Icons } from '../components/Icons';
+import { OwnedPressings } from '../components/OwnedPressings';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
 import {
   useCollectionQuery,
   useRemoveAlbumMutation,
-  useRevertCoverMutation,
   useSaveAlbumMutation,
-  useSetCoverPhotoMutation,
 } from '../hooks/useCollection';
 import { useOpenArtist } from '../hooks/useOpenArtist';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
@@ -48,10 +46,7 @@ export function AlbumView() {
 const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
   const navigate = routeApi.useNavigate();
   const openArtist = useOpenArtist();
-  const [isChangingCover, setIsChangingCover] = useState(false);
   const [isConfirmingRemoval, setIsConfirmingRemoval] = useState(false);
-  const setCoverPhoto = useSetCoverPhotoMutation();
-  const revertCover = useRevertCoverMutation();
   const removeAlbum = useRemoveAlbumMutation();
 
   const releaseGroupId = album.cover.releaseGroupId ?? album.records.find((record) => record.releaseGroupId)?.releaseGroupId;
@@ -73,9 +68,6 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
       <div className="mt-4 flex gap-4 md:gap-6">
         <div className="shrink-0">
           <AlbumCover urls={albumCoverUrls(album)} alt={`${album.title} cover`} className="h-32 w-32 md:h-52 md:w-52" />
-          <button type="button" onClick={() => setIsChangingCover(true)} className={`mt-2 py-1 text-xs ${linkClassName}`}>
-            Change cover
-          </button>
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-bold tracking-tight text-white md:text-3xl">{album.title}</h2>
@@ -100,6 +92,8 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
           </div>
         </div>
       </div>
+
+      <OwnedPressings album={album} />
 
       {releaseGroupId ? (
         <OwnedEditions album={album} releaseGroupId={releaseGroupId} />
@@ -133,21 +127,6 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
         confirmLabel="Remove"
         onConfirm={remove}
         onCancel={() => setIsConfirmingRemoval(false)}
-      />
-      <CoverPickerModal
-        record={isChangingCover ? album.cover : null}
-        coverUrls={albumCoverUrls(album)}
-        isSaving={setCoverPhoto.isPending || revertCover.isPending}
-        onClose={() => setIsChangingCover(false)}
-        onUploadPhoto={(photo) =>
-          setCoverPhoto.mutate(
-            { id: album.cover.id, photo },
-            { onError: () => toast.error('Failed to set cover photo. Please try again.') },
-          )
-        }
-        onRevertToMusicBrainz={() =>
-          revertCover.mutate(album.cover.id, { onError: () => toast.error('Failed to revert cover. Please try again.') })
-        }
       />
     </>
   );

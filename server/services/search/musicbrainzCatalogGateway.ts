@@ -1,3 +1,5 @@
+import type { DetailsSource, RecordDetails } from '../../routes/recordDetails.js';
+import { toRecordDetails, type MusicBrainzReleaseDetails } from './recordDetails.js';
 import { db } from '../../db.js';
 import { createRateLimiter } from './requestRateLimiter.js';
 
@@ -870,6 +872,48 @@ async function fetchReleaseGroupDiscogsMasterUrl(
     } catch {
         return undefined;
     }
+}
+
+/** An album's genres, those with the most votes first. Throws if MusicBrainz couldn't answer. */
+/** Null if MusicBrainz doesn't have it any more. Without an edition, any pressing of the album has its songs. */
+export async function fetchRecordDetails(source: DetailsSource, appName: string): Promise<RecordDetails | null> {
+    const isEdition = 'releaseId' in source;
+    const url = new URL(`https://musicbrainz.org/ws/2/release${isEdition ? `/${encodeURIComponent(source.releaseId)}` : ''}`);
+    url.searchParams.set('fmt', 'json');
+    url.searchParams.set('inc', 'recordings labels media');
+    if (!isEdition) {
+        url.searchParams.set('release-group', source.releaseGroupId);
+        url.searchParams.set('status', 'official');
+        url.searchParams.set('limit', '25');
+    }
+
+    const res = await fetchMusicBrainz(url.toString(), appName);
+    if (!res.ok) {
+        if (res.status === 400 || res.status === 404) return null;
+        throw new Error(`MusicBrainz answered ${res.status}`);
+    }
+    if (isEdition) return toRecordDetails((await res.json()) as MusicBrainzReleaseDetails);
+
+    const { releases = [] } = (await res.json()) as { releases?: MusicBrainzReleaseDetails[] };
+    const onVinyl = releases.find(({ media }) => media?.some(({ format }) => format?.includes('Vinyl')));
+    const release = onVinyl ?? releases[0];
+    // Its label and barcode are only right for that edition.
+    return release ? { songs: toRecordDetails(release).songs } : null;
+}
+
+export async function fetchReleaseGroupGenres(releaseGroupId: string, appName: string): Promise<string[]> {
+    const url = new URL(`https://musicbrainz.org/ws/2/release-group/${encodeURIComponent(releaseGroupId)}`);
+    url.searchParams.set('fmt', 'json');
+    url.searchParams.set('inc', 'genres');
+
+    const res = await fetchMusicBrainz(url.toString(), appName, 1);
+    if (!res.ok) {
+        // An album that's been removed will never have genres, so there's no point asking again.
+        if (res.status === 400 || res.status === 404) return [];
+        throw new Error(`MusicBrainz answered ${res.status}`);
+    }
+    const { genres = [] } = (await res.json()) as { genres?: Array<{ name: string; count: number }> };
+    return genres.sort((a, b) => b.count - a.count).map(({ name }) => name);
 }
 
 function mapRelease(

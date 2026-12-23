@@ -62,16 +62,14 @@ export function ConfirmDialog({
             ref={cancelButtonRef}
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 rounded-full border border-white/10 text-gray-300 hover:bg-white/5 transition-colors text-sm font-medium"
+            className="btn btn-quiet"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`px-4 py-2 rounded-full text-sm font-medium text-white transition-colors ${
-              destructive ? 'bg-red-500 hover:bg-red-600' : 'bg-vinyl-accent hover:bg-vinyl-accent/90'
-            }`}
+            className={`btn ${destructive ? 'bg-red-600 text-white hover:bg-red-700' : 'btn-main'}`}
           >
             {confirmLabel}
           </button>

@@ -30,7 +30,7 @@ export const AiGuessChips: React.FC<AiGuessChipsProps> = ({ guesses, onApplyGues
         <button
           key={`${guess.artist}-${guess.title}-${idx}`}
           onClick={() => onApplyGuess(guess)}
-          className={`px-3 py-1.5 rounded-full border text-xs transition-colors hover:brightness-125 ${style.chipBg} ${style.chipBorder} ${style.text}`}
+          className={`px-3 py-1.5 rounded-full border text-xs transition-colors ${style.chipBg} ${style.chipBorder} ${style.text}`}
         >
           {`${guess.artist} - ${guess.title}`}
           <span className="ml-1 opacity-75">{confidenceTierLabel(tier)}{guess.validated ? ' ✓' : ''}</span>

@@ -6,6 +6,8 @@ export interface UserSettings {
   cardSize: CardSize;
   preferredFormat: string | null;
   preferredRegion: string | null;
+  /** The record shelf's saved choices, null if never changed. Missing until they've loaded. */
+  shelf?: object | null;
 }
 
 export type UserSettingsUpdate = Partial<UserSettings>;

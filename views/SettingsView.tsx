@@ -15,7 +15,7 @@ import { FORMAT_FAMILY_OPTIONS } from '../lib/filters';
 import { listRegionOptions } from '../lib/regionLabel';
 
 const selectClassName =
-  'w-full bg-vinyl-800/80 text-white border border-white/10 rounded-xl px-3 py-2.5 text-sm focus:border-vinyl-accent/60 focus:ring-2 focus:ring-vinyl-accent/20 focus:outline-none transition-colors';
+  'field';
 
 function PreferencesSection() {
   const { data: settings } = useSettingsQuery();
@@ -36,7 +36,7 @@ function PreferencesSection() {
   const regionSelectValue = regionTouched ? settings.preferredRegion ?? '' : settings.preferredRegion ?? guessedRegion;
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 mb-4">
+    <section className="panel mb-4 p-5">
       <h3 className="text-sm font-semibold text-white mb-1">Collection defaults</h3>
       <p className="text-sm text-gray-400 mb-4">
         Used to pick a pressing automatically when you add an album without choosing a specific edition
@@ -100,13 +100,13 @@ function AccountInfoSection() {
     : providerLabel;
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 mb-4">
+    <section className="panel mb-4 p-5">
       <h3 className="text-sm font-semibold text-white mb-4">Account</h3>
       <div className="flex items-center gap-3">
         {user.photoURL ? (
           <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="w-12 h-12 rounded-full shrink-0" />
         ) : (
-          <span className="flex items-center justify-center w-12 h-12 rounded-full shrink-0 bg-vinyl-accent/20 text-vinyl-accent text-lg font-semibold">
+          <span className="flex items-center justify-center w-12 h-12 rounded-full shrink-0 bg-white/10 text-white text-lg font-semibold">
             {initial}
           </span>
         )}
@@ -134,7 +134,7 @@ function AiScansSection() {
   };
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 mb-4">
+    <section className="panel mb-4 p-5">
       <h3 className="text-sm font-semibold text-white mb-1">AI scans</h3>
       <p className="text-sm text-gray-400">
         {quota.used} of {quota.limit} used today.
@@ -144,7 +144,7 @@ function AiScansSection() {
           type="button"
           disabled={quota.used === 0 || resetMutation.isPending}
           onClick={() => void handleReset()}
-          className="mt-4 px-4 py-2 rounded-full border border-white/10 bg-white/5 text-sm font-medium text-gray-200 hover:bg-white/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/5"
+          className="btn btn-quiet mt-4"
         >
           {resetMutation.isPending ? 'Resetting…' : 'Reset my AI scans'}
         </button>
@@ -187,7 +187,7 @@ function DataSection() {
   };
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 mb-4">
+    <section className="panel mb-4 p-5">
       <h3 className="text-sm font-semibold text-white mb-1">Data</h3>
       <p className="text-sm text-gray-400 mb-4">Back up your collection to a file, or restore it on another device.</p>
       <div className="flex flex-wrap gap-3">
@@ -195,7 +195,7 @@ function DataSection() {
           type="button"
           disabled={collection.length === 0}
           onClick={handleExport}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/10 bg-white/5 text-sm font-medium text-gray-200 hover:bg-white/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/5"
+          className="btn btn-quiet"
         >
           <Icons.Download />
           Export collection
@@ -204,7 +204,7 @@ function DataSection() {
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={importMutation.isPending}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/10 bg-white/5 text-sm font-medium text-gray-200 hover:bg-white/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="btn btn-quiet"
         >
           <Icons.Upload />
           {importMutation.isPending ? 'Importing…' : 'Import collection'}
@@ -241,7 +241,7 @@ export function SettingsView() {
   };
 
   return (
-    <div className="p-4 md:p-8 pb-28 md:pb-24 max-w-2xl">
+    <div className="mx-auto max-w-2xl p-4 pb-28 md:p-8">
       <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white mb-6 md:mb-8">Settings</h2>
 
       <AccountInfoSection />
@@ -261,7 +261,7 @@ export function SettingsView() {
           type="button"
           disabled={collection.length === 0}
           onClick={() => setShowClearConfirm(true)}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-red-500/30 bg-red-500/10 text-sm font-medium text-red-400 hover:bg-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-500/10"
+          className="btn border border-red-500/40 text-red-400 hover:bg-red-500/10"
         >
           <Icons.Trash />
           Clear collection

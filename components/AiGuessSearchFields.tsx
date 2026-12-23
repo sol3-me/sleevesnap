@@ -35,7 +35,7 @@ const FIELD_LABELS: Record<keyof GuessFieldsValue, string> = {
 };
 
 const inputClassName =
-  'w-full bg-vinyl-800/80 text-white placeholder:text-gray-500 border border-white/10 border-l-4 rounded-xl px-4 py-3 pr-10 text-sm focus:border-vinyl-accent/60 focus:ring-2 focus:ring-vinyl-accent/20 focus:outline-none transition-colors';
+  'field border-l-4 pr-10';
 
 const ChevronDownIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>

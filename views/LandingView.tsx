@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LandingWallBackground } from '../components/LandingWallBackground';
 import { Icons } from '../components/Icons';
+import { Wordmark } from '../components/Logo';
 import { useLandingCovers, useLandingWallTiles } from '../hooks/useLandingWall';
 import { DEMO_PHASE_MS, advanceDemo, type DemoState } from '../lib/landingDemo';
 import { pickWallCovers, WALL_PALETTE, type LandingCover } from '../lib/landingWall';
@@ -29,20 +30,6 @@ function CameraIcon() {
       <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
       <circle cx="12" cy="13" r="3" />
     </svg>
-  );
-}
-
-/** Brand mark, mirroring LoginView and the in-app logo. */
-function BrandMark() {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span className="relative w-7 h-7 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 shadow-[0_0_18px_rgba(255,107,107,0.35)]">
-        <span className="absolute inset-[9px] rounded-full bg-vinyl-950"></span>
-      </span>
-      <span className="text-xl font-bold tracking-tight">
-        sleeve<span className="text-vinyl-accent">snap</span>
-      </span>
-    </span>
   );
 }
 
@@ -156,9 +143,6 @@ export function LandingView({ onSignIn, onSignUp, onAbout }: LandingViewProps) {
   const tiles = useLandingWallTiles(covers, WALL_PALETTE);
   const demoAlbums = useMemo(() => pickWallCovers(covers, 3), [covers]);
 
-  const accentButtonClassName =
-    'inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold bg-vinyl-accent text-vinyl-950 hover:brightness-110 active:scale-[0.99] transition';
-
   return (
     // Own scroll viewport (the app shell locks <body> with overflow-hidden).
     // The inner wrapper is at least full height so the footer sits at the
@@ -167,7 +151,7 @@ export function LandingView({ onSignIn, onSignUp, onAbout }: LandingViewProps) {
     <div className="h-dvh overflow-y-auto bg-vinyl-950 text-white">
       <div className="min-h-full flex flex-col">
         <header className="shrink-0 flex items-center px-4 sm:px-6 py-3 border-b border-white/5">
-        <BrandMark />
+        <Wordmark className="text-xl" />
         <div className="ml-auto flex items-center gap-1 sm:gap-3">
           <button
             type="button"
@@ -186,7 +170,7 @@ export function LandingView({ onSignIn, onSignUp, onAbout }: LandingViewProps) {
           <button
             type="button"
             onClick={onSignUp}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-vinyl-accent/40 text-vinyl-accent bg-vinyl-accent/10 hover:bg-vinyl-accent/20 hover:border-vinyl-accent/60 transition-colors"
+            className="btn btn-quiet px-4"
           >
             <CameraIcon />
             Scan
@@ -206,7 +190,7 @@ export function LandingView({ onSignIn, onSignUp, onAbout }: LandingViewProps) {
             anywhere. sleevesnap helps you keep track of the music you actually own.
           </p>
           <div className="flex items-center gap-4">
-            <button type="button" onClick={onSignUp} className={accentButtonClassName}>
+            <button type="button" onClick={onSignUp} className="btn btn-main">
               <CameraIcon />
               Try a demo scan
             </button>
@@ -239,7 +223,7 @@ export function LandingView({ onSignIn, onSignUp, onAbout }: LandingViewProps) {
               <span className="text-sm text-gray-300">It&apos;s on your shelf. Next one.</span>
             </li>
           </ol>
-          <button type="button" onClick={onSignUp} className={accentButtonClassName}>
+          <button type="button" onClick={onSignUp} className="btn btn-main">
             Start your shelf — it&apos;s free
           </button>
         </div>

@@ -713,7 +713,7 @@ export const Scanner: React.FC<ScannerProps> = ({
         <Link
           to="/albums/$albumId"
           params={{ albumId: ownedAlbum.id }}
-          className="flex w-full items-center justify-center rounded-full border border-green-500/20 bg-green-500/15 px-4 py-2 text-sm font-semibold text-green-400 transition-colors hover:bg-green-500/25 sm:min-w-[130px]"
+          className="btn w-full border border-green-500/20 bg-green-500/15 text-green-400 hover:bg-green-500/25 sm:min-w-[130px]"
         >
           View your copy
         </Link>
@@ -726,10 +726,10 @@ export const Scanner: React.FC<ScannerProps> = ({
         aria-pressed={isSelected}
         disabled={saveAlbum.isPending}
         onClick={() => (isSelected ? setSelection(null) : chooseAlbum(group))}
-        className={`flex w-full items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-60 sm:min-w-[130px] ${
+        className={`btn w-full sm:min-w-[130px] ${
           isSelected
-            ? 'border-green-500/40 bg-green-500/15 text-green-400'
-            : 'border-transparent bg-gradient-to-br from-vinyl-accent to-red-500 text-white hover:from-vinyl-accent-soft hover:to-red-400'
+            ? 'border border-green-500/40 bg-green-500/15 text-green-400'
+            : 'btn-main'
         }`}
       >
         {isSelected && <Icons.Check />}
@@ -756,7 +756,7 @@ export const Scanner: React.FC<ScannerProps> = ({
         )}
         <button
           onClick={onCancel}
-          className="justify-self-end px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
+          className="btn btn-quiet justify-self-end px-4"
         >
           Close
         </button>
@@ -794,7 +794,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                   <button
                     type="button"
                     onClick={retryKeptPhoto}
-                    className="rounded-full bg-vinyl-accent/20 px-4 py-1.5 font-semibold text-vinyl-accent transition-colors hover:bg-vinyl-accent/30"
+                    className="btn-small btn-main"
                   >
                     Try it again
                   </button>
@@ -811,14 +811,14 @@ export const Scanner: React.FC<ScannerProps> = ({
               <>
                 <button
                   onClick={handleOpenCamera}
-                  className="flex flex-col items-center justify-center gap-2 w-full py-6 rounded-2xl bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white font-semibold shadow-lg shadow-vinyl-accent/25 transition-all active:scale-95"
+                  className="btn btn-main w-full flex-col rounded-2xl py-6"
                 >
                   <CameraIcon />
                   Take Photo
                 </button>
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center justify-center gap-2 w-full py-3 rounded-full border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 transition-colors text-sm font-medium"
+                  className="btn btn-quiet w-full"
                 >
                   <UploadIcon />
                   Upload Image
@@ -828,14 +828,14 @@ export const Scanner: React.FC<ScannerProps> = ({
               <>
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex flex-col items-center justify-center gap-2 w-full py-10 rounded-2xl bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white font-semibold shadow-lg shadow-vinyl-accent/25 transition-all active:scale-95"
+                  className="btn btn-main w-full flex-col rounded-2xl py-10"
                 >
                   <UploadIcon />
                   Upload Image
                 </button>
                 <button
                   onClick={handleOpenCamera}
-                  className="flex items-center justify-center gap-2 w-full py-3 rounded-full border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 transition-colors text-sm font-medium"
+                  className="btn btn-quiet w-full"
                 >
                   <CameraIcon />
                   Use Webcam
@@ -852,7 +852,7 @@ export const Scanner: React.FC<ScannerProps> = ({
 
           <button
             onClick={() => void openHistory()}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-vinyl-accent/30 bg-vinyl-accent/10 text-vinyl-accent hover:bg-vinyl-accent/20 hover:border-vinyl-accent/50 transition-colors text-sm font-medium"
+            className="btn text-gray-300 hover:bg-white/10 hover:text-white"
           >
             <HistoryIcon />
             View past scans
@@ -900,7 +900,7 @@ export const Scanner: React.FC<ScannerProps> = ({
           <div className="shrink-0 flex items-center justify-center gap-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <button
               onClick={stopCamera}
-              className="p-4 rounded-full bg-white/10 border border-white/10 hover:bg-white/20 transition-all"
+              className="rounded-full bg-white/10 p-4 transition-colors hover:bg-white/20"
               aria-label="Cancel camera"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
@@ -909,7 +909,7 @@ export const Scanner: React.FC<ScannerProps> = ({
             <button
               onClick={captureFromCamera}
               disabled={!isVideoReady}
-              className="w-20 h-20 rounded-full border-4 border-white flex items-center justify-center bg-vinyl-accent/20 hover:bg-vinyl-accent/40 transition-all active:scale-95 disabled:opacity-60"
+              className="w-20 h-20 rounded-full border-4 border-white flex items-center justify-center transition-colors hover:bg-white/20 disabled:opacity-40"
               aria-label="Capture"
             >
               <div className="w-16 h-16 bg-white rounded-full" />
@@ -945,7 +945,7 @@ export const Scanner: React.FC<ScannerProps> = ({
             ) : (
               <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center z-10">
                 <div className="w-16 h-16 border-4 border-vinyl-accent border-t-transparent rounded-full animate-spin mb-4" />
-                <p className="text-lg font-bold animate-pulse">Matching sleeve…</p>
+                <p className="text-lg font-bold">Matching sleeve…</p>
               </div>
             )}
           </div>
@@ -989,13 +989,13 @@ export const Scanner: React.FC<ScannerProps> = ({
                 setIsSearchFormExpanded(true);
                 setStage('no_match');
               }}
-              className="flex-1 py-3 rounded-full border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 font-medium text-sm transition-colors"
+              className="btn btn-quiet flex-1"
             >
               Not quite — search
             </button>
             <button
               onClick={() => onAlreadyInCollection(matchedRecord)}
-              className="flex-1 py-3 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white font-semibold text-sm transition-colors"
+              className="btn btn-main flex-1"
             >
               That's it!
             </button>
@@ -1148,7 +1148,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                 <button
                   onClick={handleSearch}
                   disabled={stage === 'searching' || !hasAnyIntentField(searchFields)}
-                  className="bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-4 py-3 rounded-xl font-semibold text-sm disabled:opacity-50 transition-colors"
+                  className="btn btn-main"
                 >
                   {stage === 'searching' ? '…' : 'Search'}
                 </button>

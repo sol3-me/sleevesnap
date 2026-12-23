@@ -14,13 +14,26 @@ export interface Album {
   records: VinylRecord[];
 }
 
-export const ALBUM_SORTS = { added: 'Date added', title: 'Title', artist: 'Artist', year: 'Release year' } as const;
-export const ALBUM_GROUPINGS = { none: 'No grouping', artist: 'Artist', year: 'Year', decade: 'Decade' } as const;
+export const ALBUM_SORTS = { added: 'Added', title: 'Title', artist: 'Artist', year: 'Year' } as const;
+export const ALBUM_GROUPINGS = { none: 'None', artist: 'Artist', decade: 'Decade' } as const;
 export type AlbumSort = keyof typeof ALBUM_SORTS;
 export type AlbumGrouping = keyof typeof ALBUM_GROUPINGS;
 
+export type SortDirection = 'asc' | 'desc';
+
+/** What the collection is sorted by, and which way. */
+export interface AlbumOrder {
+  sort: AlbumSort;
+  direction: SortDirection;
+}
+
+/** The way round you'd expect each sort to start: newest additions first, and everything else from the beginning. */
+export const NATURAL_DIRECTION: Record<AlbumSort, SortDirection> = { added: 'desc', title: 'asc', artist: 'asc', year: 'asc' };
+
 export interface AlbumSection {
   heading: string;
+  /** The heading, short enough for a shelf divider. */
+  tab: string;
   albums: Album[];
 }
 
@@ -63,42 +76,73 @@ export function findAlbum(albums: Album[], id: string): Album | undefined {
   return albums.find((album) => album.id === id || album.records.some((record) => record.id === id));
 }
 
+type Compare = (a: Album, b: Album) => number;
+
 const byText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 /** Record shops file The Beatles under B. */
-const filedUnder = (name: string) => name.trim().replace(/^the\s+/i, '');
-const byTitle = (a: Album, b: Album) => byText(filedUnder(a.title), filedUnder(b.title));
-const byArtist = (a: Album, b: Album) => byText(filedUnder(a.artist), filedUnder(b.artist));
-// Unknown years go last.
-const byYear = (a: Album, b: Album) => byText(a.year ?? '9999', b.year ?? '9999');
+export const filedUnder = (name: string) => name.trim().replace(/^the\s+/i, '');
+const byTitle: Compare = (a, b) => byText(filedUnder(a.title), filedUnder(b.title));
+const byArtist: Compare = (a, b) => byText(filedUnder(a.artist), filedUnder(b.artist));
+const byYear: Compare = (a, b) => byText(a.year ?? '', b.year ?? '');
+const unknownYearsLast: Compare = (a, b) => Number(!a.year) - Number(!b.year);
 
-const COMPARE: Record<AlbumSort, (a: Album, b: Album) => number> = {
-  added: (a, b) => b.dateAdded - a.dateAdded,
-  title: byTitle,
-  artist: (a, b) => byArtist(a, b) || byYear(a, b) || byTitle(a, b),
-  year: (a, b) => byYear(a, b) || byArtist(a, b) || byTitle(a, b),
+// What each sort goes by, then what settles a tie. Turning a sort around leaves ties alone,
+// so artists run from Z to A with each one's albums still in release order.
+const COMPARE: Record<AlbumSort, [Compare, ...Compare[]]> = {
+  added: [(a, b) => a.dateAdded - b.dateAdded],
+  title: [byTitle],
+  artist: [byArtist, unknownYearsLast, byYear, byTitle],
+  year: [byYear, byArtist, byTitle],
 };
 
-const HEADING: Record<Exclude<AlbumGrouping, 'none'>, (album: Album) => string> = {
-  artist: (album) => album.artist.trim(),
-  year: (album) => album.year ?? 'Unknown year',
-  decade: (album) => (album.year ? `${album.year.slice(0, 3)}0s` : 'Unknown year'),
-};
-
-export function arrangeAlbums(albums: Album[], grouping: AlbumGrouping, sort: AlbumSort): AlbumSection[] {
-  const sorted = [...albums].sort(COMPARE[sort]);
-  if (sorted.length === 0) return [];
-  if (grouping === 'none') return [{ heading: '', albums: sorted }];
-
-  const sections = new Map<string, AlbumSection>();
-  for (const album of sorted) {
-    const heading = HEADING[grouping](album);
-    const section = sections.get(heading.toLowerCase());
-    if (section) section.albums.push(album);
-    else sections.set(heading.toLowerCase(), { heading, albums: [album] });
-  }
-  const compareSections = grouping === 'artist' ? byArtist : byYear;
-  return Array.from(sections.values()).sort((a, b) => compareSections(a.albums[0], b.albums[0]));
+export function sortAlbums(albums: Album[], { sort, direction }: AlbumOrder): Album[] {
+  const [main, ...ties] = COMPARE[sort];
+  const steps: Compare[] = [direction === 'asc' ? main : (a, b) => main(b, a), ...ties];
+  if (sort === 'year') steps.unshift(unknownYearsLast);
+  return [...albums].sort((a, b) => {
+    for (const step of steps) {
+      const result = step(a, b);
+      if (result !== 0) return result;
+    }
+    return 0;
+  });
 }
+
+const OTHER = '#';
+// These don't come apart into a plain letter and an accent.
+const PLAIN_LETTER: Record<string, string> = { Ø: 'O', Œ: 'O', Æ: 'A', Ł: 'L', Đ: 'D', Ð: 'D', Þ: 'T', ẞ: 'S' };
+
+function letterFor({ artist }: Album): string {
+  const first = filedUnder(artist).normalize('NFD').charAt(0).toUpperCase();
+  const letter = PLAIN_LETTER[first] ?? first;
+  return /^[A-Z]$/.test(letter) ? letter : OTHER;
+}
+
+/** Files albums by artist or decade, both on the shelf and in the covers below it. Inside a group they keep the order given. */
+export function groupAlbums(albums: Album[], grouping: AlbumGrouping, { sort, direction }: AlbumOrder): AlbumSection[] {
+  if (albums.length === 0) return [];
+  if (grouping === 'none') return [{ heading: '', tab: '', albums }];
+
+  const isArtist = grouping === 'artist';
+  const sections = new Map<string, AlbumSection>();
+  for (const album of albums) {
+    const key = isArtist ? letterFor(album) : (album.year?.slice(0, 3) ?? '');
+    const section = sections.get(key);
+    if (section) section.albums.push(album);
+    else if (isArtist) sections.set(key, { heading: key, tab: key, albums: [album] });
+    else sections.set(key, { heading: key ? `${key}0s` : 'Unknown year', tab: key ? `${key.slice(2)}0s` : '?', albums: [album] });
+  }
+  // The groups only turn around when they're what is being sorted: Z to A, or newest decade first.
+  const turn = direction === 'desc' && sort === (isArtist ? 'artist' : 'year') ? -1 : 1;
+  // Unknown years, and artists that don't start with a letter, always go last.
+  const isLast = (key: string) => key === '' || key === OTHER;
+  return [...sections]
+    .sort(([a], [b]) => Number(isLast(a)) - Number(isLast(b)) || (a < b ? -turn : turn))
+    .map(([, section]) => section);
+}
+
+export const arrangeAlbums = (albums: Album[], grouping: AlbumGrouping, order: AlbumOrder): AlbumSection[] =>
+  groupAlbums(sortAlbums(albums, order), grouping, order);
 
 /** Photos the user took are served by us; official artwork comes from the Cover Art Archive. */
 export const isOwnPhoto = (url: string) => url.includes('/covers/');

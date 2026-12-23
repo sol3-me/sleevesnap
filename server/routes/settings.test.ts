@@ -27,7 +27,7 @@ const USERS: Record<string, { uid: string; email: string }> = {
 
 async function startTestServer(): Promise<{ server: http.Server; port: number }> {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '20mb' }));
   app.use(
     '/api/settings',
     createAuthMiddleware(async (token) => {
@@ -258,6 +258,40 @@ test('PUT /api/settings requires auth', async () => {
   try {
     const res = await requestJson(port, '/api/settings', 'PUT', undefined, { cardSize: 'L' });
     assert.equal(res.statusCode, 401);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('PUT /api/settings saves the shelf, and other changes leave it alone', async () => {
+  const { server, port } = await startTestServer();
+  try {
+    const before = await requestJson(port, '/api/settings', 'GET', 'token-b');
+    assert.equal(before.json.shelf, null);
+
+    const shelf = { theme: 'metal', dividers: false };
+    const saved = await requestJson(port, '/api/settings', 'PUT', 'token-a', { shelf });
+    assert.equal(saved.statusCode, 200);
+    assert.deepEqual(saved.json.shelf, shelf);
+
+    await requestJson(port, '/api/settings', 'PUT', 'token-a', { cardSize: 'L' });
+    const after = await requestJson(port, '/api/settings', 'GET', 'token-a');
+    assert.deepEqual(after.json.shelf, shelf);
+
+    const other = await requestJson(port, '/api/settings', 'GET', 'token-b');
+    assert.equal(other.json.shelf, null);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('PUT /api/settings rejects a shelf that is not an object or is far too big', async () => {
+  const { server, port } = await startTestServer();
+  try {
+    for (const shelf of ['metal', 7, ['metal'], { notes: 'x'.repeat(300_000) }]) {
+      const res = await requestJson(port, '/api/settings', 'PUT', 'token-a', { shelf });
+      assert.equal(res.statusCode, 400);
+    }
   } finally {
     await closeServer(server);
   }
