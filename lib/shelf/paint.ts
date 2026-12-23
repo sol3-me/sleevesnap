@@ -3,7 +3,8 @@ import { SLEEVE, SPINE } from './bookcase';
 import { inkOn, isLight, type CoverColours } from './colour';
 import { WOODS } from './looks';
 import { seededRandom } from './random';
-import type { ShelfSettings, VinylLook } from './settings';
+import type { VinylLook } from '../../types';
+import type { ShelfSettings } from './settings';
 
 export type Picture = ImageBitmap | HTMLCanvasElement | OffscreenCanvas;
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;

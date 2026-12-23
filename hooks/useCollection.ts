@@ -9,9 +9,10 @@ import {
   type SaveAlbumRequest,
   revertRecordCoverToMusicBrainz,
   setRecordCoverPhoto,
+  setRecordVinyl,
 } from '../services/storageService';
 import { withSavedAlbum } from '../lib/artistAlbums';
-import { VinylRecord } from '../types';
+import { VinylLook, VinylRecord } from '../types';
 
 export const collectionQueryKey = ['collection'] as const;
 
@@ -93,8 +94,17 @@ export function useImportCollectionMutation() {
 
 function replaceRecordInCache(queryClient: ReturnType<typeof useQueryClient>, updated: VinylRecord) {
   queryClient.setQueryData<VinylRecord[]>(collectionQueryKey, (prev) =>
-    (prev ?? []).map((r) => (r.id === updated.id ? updated : r)),
+    // Genres only come with the whole collection.
+    (prev ?? []).map((r) => (r.id === updated.id ? { ...updated, genres: r.genres } : r)),
   );
+}
+
+export function useSetVinylMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, vinyl }: { id: string; vinyl: VinylLook | null }) => setRecordVinyl(id, vinyl),
+    onSuccess: (updated) => replaceRecordInCache(queryClient, updated),
+  });
 }
 
 export function useSetCoverPhotoMutation() {

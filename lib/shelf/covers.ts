@@ -60,6 +60,9 @@ function smallUrls(album: Album): string[] {
   return best && isOwnPhoto(best) && thumbnailUrl && isOwnPhoto(thumbnailUrl) ? [thumbnailUrl, ...urls] : urls;
 }
 
+/** Some saved links are to small copies, which look soft once a sleeve faces you. */
+const largeUrls = (album: Album) => albumCoverUrls(album).map((url) => url.replace(/\/front-250$/, '/front-500'));
+
 async function firstThatLoads(urls: string[]): Promise<HTMLImageElement | undefined> {
   for (const url of urls) {
     try {
@@ -70,6 +73,15 @@ async function firstThatLoads(urls: string[]): Promise<HTMLImageElement | undefi
   }
   return undefined;
 }
+
+const plainColours = ({ artist, title }: Album): CoverColours => ({
+  main: PLAIN_COLOURS[Math.floor(randomFor(`${artist}/${title}`)() * PLAIN_COLOURS.length)],
+  accent: '#f3efe6',
+});
+
+/** The colours found on an earlier visit to the shelf, or plain ones. */
+export const rememberedColours = (album: Album): CoverColours =>
+  readRemembered().get(albumCoverUrls(album)[0] ?? '') ?? plainColours(album);
 
 export function createCoverStore(onChange: (album: Album) => void): CoverStore {
   const remembered = readRemembered();
@@ -123,10 +135,7 @@ export function createCoverStore(onChange: (album: Album) => void): CoverStore {
 
   return {
     colours(album) {
-      const known = remembered.get(keyFor(album));
-      if (known) return known;
-      const random = randomFor(`${album.artist}/${album.title}`);
-      return { main: PLAIN_COLOURS[Math.floor(random() * PLAIN_COLOURS.length)], accent: '#f3efe6' };
+      return remembered.get(keyFor(album)) ?? plainColours(album);
     },
     picture(album) {
       const key = keyFor(album);
@@ -134,7 +143,7 @@ export function createCoverStore(onChange: (album: Album) => void): CoverStore {
       if (ready || !key) return ready;
       if (!asked.has(key)) {
         asked.add(key);
-        const paint = load(album, albumCoverUrls(album), (image) => {
+        const paint = load(album, largeUrls(album), (image) => {
           pictures.get(key, () => paintOnce(COVER_PIXELS, COVER_PIXELS, (c) => drawSquare(c, image, COVER_PIXELS)));
           remember(album, image);
           // It can be asked for again once newer pictures have pushed it out.

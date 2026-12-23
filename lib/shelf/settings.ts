@@ -1,3 +1,4 @@
+import type { VinylLook } from '../../types';
 import {
   DECORATIONS,
   DIVIDERS,
@@ -7,23 +8,16 @@ import {
   SLEEVE_PLACES,
   SPEEDS,
   THEMES,
-  VINYL_KINDS,
   WOODS,
   type DecorationSet,
   type ShelfTheme,
-  type VinylKind,
 } from './looks';
-
-export interface VinylLook {
-  kind: VinylKind;
-  main: string;
-  /** Only used by the two-colour kinds. */
-  second: string;
-}
 
 /** Everything about the shelf that a user can change. Saved to their account. */
 export interface ShelfSettings {
   show: boolean;
+  /** Full height, rather than about half. */
+  expanded: boolean;
   /** Hides the player, decorations, gaps and patterns, without forgetting what was picked. */
   justRecords: boolean;
   theme: ShelfTheme;
@@ -48,10 +42,8 @@ export interface ShelfSettings {
   speed: number;
   player: keyof typeof PLAYERS;
   sleeve: keyof typeof SLEEVE_PLACES;
-  /** The id of the album that's on the player. */
+  /** The id of the record that's on the player. */
   playing: string | null;
-  /** The vinyl's look, by album id. */
-  vinyl: Record<string, VinylLook>;
 }
 
 /** The part of the settings a style decides. */
@@ -63,6 +55,7 @@ export function themeLook(theme: ShelfTheme) {
 export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
   ...themeLook('living'),
   show: true,
+  expanded: false,
   justRecords: false,
   decorations: true,
   picks: {},
@@ -78,7 +71,6 @@ export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
   player: 'classic',
   sleeve: 'wall',
   playing: null,
-  vinyl: {},
 };
 
 export const PLAIN_VINYL: VinylLook = { kind: 'solid', main: '#121214', second: '#f4f1ea' };
@@ -102,16 +94,10 @@ export function readShelfSettings(saved: unknown): ShelfSettings {
   const picks = Object.entries(isRecord(from.picks) ? from.picks : {}).filter(
     (entry): entry is [string, string] => typeof entry[1] === 'string',
   );
-  const vinyl = Object.entries(isRecord(from.vinyl) ? from.vinyl : {}).filter(
-    (entry): entry is [string, VinylLook] =>
-      isRecord(entry[1]) &&
-      Object.hasOwn(VINYL_KINDS, String(entry[1].kind)) &&
-      isColour(entry[1].main) &&
-      isColour(entry[1].second),
-  );
 
   return {
     show: flag(from.show, fallback.show),
+    expanded: flag(from.expanded, fallback.expanded),
     justRecords: flag(from.justRecords, fallback.justRecords),
     theme: oneOf(THEMES, from.theme, fallback.theme),
     wall: colour(from.wall, fallback.wall),
@@ -133,7 +119,6 @@ export function readShelfSettings(saved: unknown): ShelfSettings {
     player: oneOf(PLAYERS, from.player, fallback.player),
     sleeve: oneOf(SLEEVE_PLACES, from.sleeve, fallback.sleeve),
     playing: typeof from.playing === 'string' ? from.playing : null,
-    vinyl: Object.fromEntries(vinyl),
   };
 }
 

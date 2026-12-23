@@ -38,7 +38,7 @@ function useRememberedChoice<Choice extends string>(key: string, options: Record
 }
 
 export function CollectionView() {
-  const { highlight } = routeApi.useSearch();
+  const { highlight, customise: isCustomising = false } = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
   const { data: collection } = useCollectionQuery();
   const isMobileLayout = useIsMobileLayout();
@@ -71,16 +71,20 @@ export function CollectionView() {
     <div className="p-4 md:p-8 pb-28 md:pb-24">
       {/* Desktop-only quick-add FAB — mobile covers this with the bottom
           nav's raised scan button. */}
-      <Link
-        to="/discover"
-        className="hidden md:flex fixed bottom-8 right-8 items-center gap-2 bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white pl-4 pr-5 py-3 rounded-full font-semibold text-sm shadow-lg shadow-vinyl-accent/25 transition-all hover:-translate-y-0.5 z-30"
-      >
-        <Icons.Plus />
-        Add Record
-      </Link>
+      {!isCustomising && (
+        <Link
+          to="/discover"
+          className="hidden md:flex fixed bottom-8 right-8 items-center gap-2 bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white pl-4 pr-5 py-3 rounded-full font-semibold text-sm shadow-lg shadow-vinyl-accent/25 transition-all hover:-translate-y-0.5 z-30"
+        >
+          <Icons.Plus />
+          Add Record
+        </Link>
+      )}
 
       <RecordShelf
         albums={shelfAlbums}
+        isCustomising={isCustomising}
+        onCustomise={(customise) => void navigate({ search: customise ? { customise } : {} })}
         heading={
           <div className="md:flex md:items-baseline md:gap-3">
             <h2 className="text-2xl font-bold leading-tight tracking-tight text-white md:text-3xl">Collection</h2>
@@ -91,7 +95,7 @@ export function CollectionView() {
         }
       />
 
-      {albums.length === 0 ? (
+      {isCustomising ? null : albums.length === 0 ? (
         <div className="flex flex-col items-center text-center py-20 px-6 bg-vinyl-900/60 rounded-3xl border border-dashed border-white/10">
           <div className="text-gray-600 mb-4 animate-spin-slow">
             <Icons.Disc />

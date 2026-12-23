@@ -32,6 +32,11 @@ const VIEWER = 1100;
 const FULL_CIRCLE = Math.PI * 2;
 const SPIN_SECONDS = 3.2;
 const PHONE_WIDTH = 600;
+const BADGE_REACH = 24;
+/** Space for the divider tags, which hang below their shelf. */
+const TAG_ROOM = 52;
+const PENCIL = new Path2D('M-7 7l1-4L3-6a2 2 0 0 1 3 3L-3 6zM1-4l3 3');
+const PLAY = new Path2D('M-4-7L7 0-4 7z');
 
 export interface ShelfSelection {
   album: Album;
@@ -43,7 +48,11 @@ export interface ShelfSelection {
 export interface ShelfEvents {
   onSelect(selection: ShelfSelection | null): void;
   onZoom(isZoomedOut: boolean): void;
-  onOpen(album: Album): void;
+  /** The sleeve that's out, or the one that's playing, was tapped. */
+  onPickUp(album: Album): void;
+  /** The vinyl sticking out of the sleeve was tapped. */
+  onPlay(album: Album): void;
+  onEdit(album: Album): void;
   /** A decoration was tapped while customising. */
   onSwap(spot: string, current: string): void;
 }
@@ -62,6 +71,8 @@ export interface ShelfView {
   /** What to show, after "Just the records" has been applied. */
   settings: ShelfSettings;
   isEditing: boolean;
+  /** The record someone is holding, so its sleeve isn't on the shelf or the wall. */
+  heldId?: string;
   /** The album to start at, if nothing is selected yet. */
   startAt?: string;
 }
@@ -73,6 +84,8 @@ export interface ShelfScene {
   /** Goes straight to a place while a slider is dragged. */
   scrub(place: number): void;
   setZoomedOut(isOut: boolean): void;
+  /** Where a sleeve that faces you is in the window, if it's showing. */
+  sleeveOnScreen(id: string): DOMRect | undefined;
   destroy(): void;
 }
 
@@ -126,7 +139,10 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
 
   let isPhone = false;
   let width = 0;
+  /** Changes gradually when the shelf is expanded or made compact. */
   let height = 0;
+  const tallness = spring();
+  let fullHeight = 0;
   let density = 1;
   /** Scroll pixels per record. */
   let step = 40;
@@ -160,6 +176,8 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
   let jumpTimer: ReturnType<typeof setTimeout> | undefined;
   let isOnScreen = true;
   let ornamentHits: Array<{ spot: string; box: Box }> = [];
+  /** Buttons drawn on the record that's out. */
+  let badges: Array<{ x: number; y: number; use: (album: Album) => void }> = [];
 
   const albums = () => view?.albums ?? [];
   const settings = () => (view as ShelfView).settings;
@@ -218,6 +236,13 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     return { x: playerX() + wide + 22, y: -WALL_SLEEVE, ...size };
   };
 
+  /** How much of a phone's view is above and below the bottom of the shelf you're on, in shelf units. */
+  function phoneView() {
+    const tall = height / near;
+    const below = Math.max(44, tall * 0.3 - 78);
+    return { above: tall - below, below };
+  }
+
   function pose(index: number, out: number): Pose {
     const { tilt } = bookcase.spines[index];
     const { left } = bookcase.rows[bookcase.spines[index].row];
@@ -225,12 +250,14 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     const straightened = tilt * (1 - Math.min(1, out * 3));
     if (isPhone) {
       // Held up above its shelf, so every spine stays in reach of a thumb.
-      const size = clamp(((0.82 * height) / near - 246) / SLEEVE, 0.9, 1.4);
+      const { above } = phoneView();
+      const size = clamp((above - SLEEVE - 46) / SLEEVE, 0.85, 1.4);
+      const lift = Math.min(SLEEVE + 28, above - 8 - SLEEVE * size);
       const turned = clamp((out - 0.12) / 0.88, 0, 1);
       const outX = left + (bookcase.oneWidth - SLEEVE * size * (1 + RECORD_OUT)) / 2;
       return {
         x: mix(x, outX, turned),
-        y: base - (SLEEVE + 28) * out,
+        y: base - lift * out,
         size: 1 + (size - 1) * turned,
         turn: 90 * (1 - turned),
         tilt: straightened,
@@ -273,18 +300,29 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
 
   // ---- Setting up
 
-  /** The stage keeps one height at every zoom, so the page never shifts underneath it. */
-  function measure() {
+  /** The height to settle at. */
+  function idealHeight() {
     const tall = window.innerHeight;
-    const isEditing = view?.isEditing ?? false;
-    if (isEditing) height = clamp(tall * (isPhone ? 0.36 : 0.46), 240, 460);
-    else height = isPhone ? clamp(tall - 326, 320, 640) : clamp(tall * 0.62, 420, 760);
-    height = Math.round(height);
-    near = isPhone ? Math.max(0.74, width / (bookcase.oneWidth + 8)) : clamp(width / (bookcase.oneWidth + 60), 1.1, 1.5);
-    if (isEditing && !isPhone) near = Math.min(near, 1.1);
-    stage.style.height = `${height}px`;
+    if (view?.isEditing) return Math.round(clamp(tall * (isPhone ? 0.36 : 0.46), 240, 460));
+    const expanded = isPhone ? clamp(tall - 372, 340, 600) : clamp(tall * 0.62, 460, 760);
+    return Math.round(view?.settings.expanded ? expanded : Math.max(isPhone ? 280 : 250, expanded / 2));
+  }
+
+  function setHeight(to: number) {
+    height = to;
+    stage.style.height = `${to}px`;
+    const acrossOne = isPhone ? width / (bookcase.oneWidth + 8) : width / (bookcase.oneWidth + 60);
+    near = isPhone ? Math.max(0.74, acrossOne) : clamp(acrossOne, 1.1, 1.5);
+    // On a wide, short stage, one whole shelf still has to fit.
+    if (!isPhone) near = Math.min(near, to / (ROW + TAG_ROOM));
+  }
+
+  /** The canvas is as tall as it will need to be, so it isn't replaced on every step of a change. */
+  function sizeCanvas() {
+    fullHeight = Math.ceil(Math.max(height, idealHeight()));
+    canvas.style.height = `${fullHeight}px`;
     canvas.width = Math.round(width * density);
-    canvas.height = Math.round(height * density);
+    canvas.height = Math.round(fullHeight * density);
   }
 
   function build() {
@@ -311,7 +349,9 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     step = isPhone ? 30 : 40;
     const album = playing();
     away = album && settings().sleeve !== 'off' ? albums().indexOf(album) : -1;
-    measure();
+    if (isFresh || height === 0) settle(tallness, idealHeight());
+    setHeight(tallness.at);
+    sizeCanvas();
 
     track.style.width = `${width + lastPlace() * step}px`;
     track.replaceChildren(
@@ -344,7 +384,9 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     const middle = left + bookcase.oneWidth / 2;
     const slack = Math.max(0, (whole - visible) / 2);
     const x = clamp(slotX(index), middle - slack, middle + slack);
-    const y = isPhone ? base - (0.32 * height) / near : base - OPENING / 2 - 14;
+    // With only just enough height for one shelf, sit a little lower to fit its tags.
+    const lower = height / near < ROW + TAG_ROOM * 2 ? 12 : -14;
+    const y = isPhone ? base + phoneView().below - height / near / 2 : base - OPENING / 2 + lower;
     if (seconds === 0) {
       settle(eyeX, x);
       settle(eyeY, y);
@@ -383,6 +425,12 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     const note = (isMoving: boolean) => {
       isBusy = isMoving || isBusy;
     };
+    const goal = idealHeight();
+    if (tallness.at !== goal) {
+      if (isStill) settle(tallness, goal);
+      else note(advance(tallness, goal, 11 / slow, seconds, 0.4));
+      setHeight(tallness.at);
+    }
     if (isPresenting && !opened.has(front)) opened.set(front, spring());
     for (const [index, amount] of opened) {
       const to = isPresenting && index === front ? 1 : 0;
@@ -435,12 +483,14 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     drawWood(room);
     drawDividers(makeRoomOn, seen);
 
+    badges = [];
     const isPlayerSeen = seen.y < 0 && seen.x < bookcase.oneWidth;
     if (isPlayerSeen) drawPlayer();
     // The one in front is drawn last, over any still going back.
-    for (const [index, { at }] of opened) if (index !== front) drawOpenRecord(index, at);
+    const isHeld = (index: number) => view?.heldId !== undefined && albums()[index]?.id === view.heldId;
+    for (const [index, { at }] of opened) if (index !== front && !isHeld(index)) drawOpenRecord(index, at);
     const inFront = opened.get(front);
-    if (inFront) drawOpenRecord(front, inFront.at);
+    if (inFront && !isHeld(front)) drawOpenRecord(front, inFront.at);
     const isFlying = drawFlights(now);
 
     if (isPresenting) for (const offset of [0, 1, -1]) covers.picture(albums()[indexAt(placeOf(front) + offset)]);
@@ -624,7 +674,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
   };
 
   function drawVinyl(album: Album, x: number, y: number, radius: number, narrowed: number, tipped: number) {
-    const look = settings().vinyl[album.id] ?? PLAIN_VINYL;
+    const look = album.cover.vinyl ?? PLAIN_VINYL;
     const label = covers.colours(album);
     const key = [look.kind, look.main, look.second, label.main, label.accent].join('/');
     const picture = vinyls.get(key, () => paintVinyl(look, label));
@@ -691,6 +741,40 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     }
     if (spineWidth > 0.2) g.drawImage(spineOf(album, true), 0, -wide, spineWidth, wide);
     g.restore();
+    if (out > 0.85 && !view?.isEditing) drawBadges(index, (out - 0.85) / 0.15);
+  }
+
+  /** A pencil on the sleeve, and a play button on the vinyl beside it. */
+  function drawBadges(index: number, strength: number) {
+    const { outX, outSize, y } = pose(index, 1);
+    const radius = 17 / camera.scale;
+    const badge = (x: number, middle: number, use: (album: Album) => void, paint: () => void) => {
+      badges.push({ x, y: middle, use });
+      g.save();
+      g.globalAlpha = strength;
+      g.translate(x, middle);
+      g.scale(radius / 17, radius / 17);
+      g.fillStyle = '#0b0b0dcc';
+      g.beginPath();
+      g.arc(0, 0, 17, 0, FULL_CIRCLE);
+      g.fill();
+      g.strokeStyle = '#ffffff55';
+      g.lineWidth = 1;
+      g.stroke();
+      paint();
+      g.restore();
+    };
+    badge(outX + outSize - radius * 1.5, y - outSize + radius * 1.5, events.onEdit, () => {
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 1.8;
+      g.lineJoin = 'round';
+      g.stroke(PENCIL);
+    });
+    if (settings().justRecords) return;
+    badge(outX + outSize * (1 + RECORD_OUT / 2 - 0.02), y - outSize / 2, events.onPlay, () => {
+      g.fillStyle = '#ffffff';
+      g.fill(PLAY);
+    });
   }
 
   function drawSleeve(album: Album, { x, y, width: wide, height: tall }: Box, border: number) {
@@ -722,7 +806,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
       drawPart('front');
     }
     if (!album || sleeve === 'off') return;
-    if (!isArriving) drawSleeve(album, playingSleeveBox(), sleeve === 'wall' ? 1 : 0);
+    if (!isArriving && view?.heldId !== album.id) drawSleeve(album, playingSleeveBox(), sleeve === 'wall' ? 1 : 0);
     if (sleeve === 'wall') {
       g.font = `19px ${themeFont(theme)}`;
       g.textAlign = 'center';
@@ -862,7 +946,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
   scroller.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Enter' && !isZoomedOut && albums()[selected]) events.onOpen(albums()[selected]);
+      if (event.key === 'Enter' && !isZoomedOut && albums()[selected]) events.onPickUp(albums()[selected]);
       const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
       if (!by) return;
       event.preventDefault();
@@ -934,16 +1018,25 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
       events.onSwap(ornament.spot, decorations.get(ornament.spot) ?? '');
       return;
     }
+    const badge = badges.find((spot) => Math.hypot(spot.x - x, spot.y - y) * camera.scale < BADGE_REACH);
+    if (badge) {
+      badge.use(albums()[selected]);
+      return;
+    }
     if ((opened.get(selected)?.at ?? 0) > 0.8) {
       const { x: left, y: base, outSize } = pose(selected, 1);
-      if (isIn({ x: left, y: base - outSize, width: outSize * (1 + RECORD_OUT), height: outSize })) {
-        events.onOpen(albums()[selected]);
+      if (isIn({ x: left, y: base - outSize, width: outSize, height: outSize })) {
+        events.onPickUp(albums()[selected]);
+        return;
+      }
+      if (isIn({ x: left + outSize, y: base - outSize, width: outSize * RECORD_OUT, height: outSize })) {
+        if (!settings().justRecords) events.onPlay(albums()[selected]);
         return;
       }
     }
     if (y < 0) {
       const album = playing();
-      if (album && Math.abs(x - bookcase.oneWidth / 2) < playerWidth() / 2 + 40) events.onOpen(album);
+      if (album && Math.abs(x - bookcase.oneWidth / 2) < playerWidth() / 2 + 40) events.onPickUp(album);
       return;
     }
 
@@ -989,16 +1082,18 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     if (differs('pattern', 'wood')) room = paintRoom(g, now);
     if (differs('theme')) void loadThemeFont(now.theme).then(requestDraw);
 
-    const isRearranged = previous?.albums !== next.albums || previous?.dividers !== next.dividers;
+    const isSame = (before: Album[] = [], after: Album[]) =>
+      before.length === after.length && before.every(({ id }, index) => id === after[index].id);
+    const isRearranged = !isSame(previous?.albums, next.albums) || String([...(previous?.dividers ?? [])]) !== String([...next.dividers]);
+    if (previous?.albums !== next.albums) covers.findColours(next.albums);
     if (isRearranged || wasPhone !== isPhone || differs('perShelf', 'gaps', 'gapSeed', 'leaning')) {
       build();
-      if (previous?.albums !== next.albums) covers.findColours(next.albums);
       layout(Math.max(0, next.albums.findIndex(({ id }) => id === selectedId)), true);
       return;
     }
     if (differs('decorFrom', 'decorSeed', 'picks')) decorate();
     if (differs('playing') && !differs('player', 'sleeve')) changeRecord(previousAlbum, previousBox);
-    else if (differs('playing', 'player', 'sleeve') || previous?.isEditing !== next.isEditing) layout(selected, false);
+    else if (differs('playing', 'player', 'sleeve', 'expanded') || previous?.isEditing !== next.isEditing) layout(selected, false);
     else requestDraw();
   }
 
@@ -1039,6 +1134,25 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     setZoomedOut(isOut) {
       hasTouched = false;
       setZoomedOut(isOut);
+    },
+    sleeveOnScreen(id) {
+      const index = albums().findIndex((album) => album.id === id);
+      let box: Box | undefined;
+      if (index >= 0 && (opened.get(index)?.at ?? 0) > 0.5) {
+        const { x, y, size } = pose(index, opened.get(index)?.at ?? 1);
+        box = { x, y: y - SLEEVE * size, width: SLEEVE * size, height: SLEEVE * size };
+      } else if (playing()?.id === id && settings().sleeve !== 'off') {
+        box = playingSleeveBox();
+      }
+      if (!box) return undefined;
+      const { left, top } = stage.getBoundingClientRect();
+      const { scale } = camera;
+      return new DOMRect(
+        left + width / 2 + (box.x - camera.x) * scale,
+        top + height / 2 + (box.y - camera.y) * scale,
+        box.width * scale,
+        box.height * scale,
+      );
     },
     destroy() {
       cleanup.abort();

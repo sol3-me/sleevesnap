@@ -6,6 +6,8 @@ import { FRAME_RATIO, videoSquare } from './viewfinder';
 /** Small enough to search quickly on a phone, with enough detail to place the corners. */
 const SEARCH_SIZE = 224;
 const MAX_STRAIGHTENED_SIZE = 1280;
+/** Phone cameras take far bigger photos than a sleeve needs. */
+const MAX_SEARCHED_SIZE = 2000;
 
 /**
  * Takes the photo inside the viewfinder frame, returned as bare base64. With
@@ -27,6 +29,19 @@ export function takeSleevePhoto(video: HTMLVideoElement, container: DOMRect, sho
     straightened(area) ??
     toUploadPhoto(area.canvas, { left: margin, top: margin, width: frame.size, height: frame.size })
   );
+}
+
+/** Squares up a photo of a sleeve taken with the phone's own camera, or crops it if the corners aren't clear. */
+export async function sleevePhotoFromFile(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const size = Math.min(bitmap.width, bitmap.height);
+    const [left, top] = [(bitmap.width - size) / 2, (bitmap.height - size) / 2];
+    const area = drawSquare(bitmap, left, top, size, Math.min(size, MAX_SEARCHED_SIZE));
+    return straightened(area) ?? toUploadPhoto(bitmap, { left, top, width: size, height: size });
+  } finally {
+    bitmap.close();
+  }
 }
 
 function straightened(area: CanvasRenderingContext2D): string | null {

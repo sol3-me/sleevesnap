@@ -1,5 +1,5 @@
 import { apiFetch } from '../lib/apiFetch';
-import { VinylRecord } from '../types';
+import { RecordDetails, VinylLook, VinylRecord } from '../types';
 
 // ---------------------------------------------------------------------------
 // Collection – persisted server-side via REST API
@@ -64,6 +64,23 @@ export const importCollection = async (records: VinylRecord[]): Promise<ImportCo
     body: JSON.stringify({ records }),
   });
   if (!res.ok) throw new Error('Failed to import collection');
+  return res.json();
+};
+
+/** Changes what a pressing's vinyl looks like. Null is plain black. */
+export const setRecordVinyl = async (id: string, vinyl: VinylLook | null): Promise<VinylRecord> => {
+  const res = await apiFetch(`/api/collection/${encodeURIComponent(id)}/vinyl`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vinyl }),
+  });
+  if (!res.ok) throw new Error('Failed to save vinyl.');
+  return ((await res.json()) as { record: VinylRecord }).record;
+};
+
+export const getRecordDetails = async (id: string): Promise<RecordDetails> => {
+  const res = await apiFetch(`/api/records/${encodeURIComponent(id)}/details`);
+  if (!res.ok) throw new Error('Failed to load songs.');
   return res.json();
 };
 

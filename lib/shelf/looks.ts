@@ -1,3 +1,5 @@
+import type { VinylLook } from '../../types';
+
 /** What can be picked for the shelf, and what each choice is called. */
 
 export const WOODS = {
@@ -37,13 +39,14 @@ export const PLAYERS = {
   retro: 'Retro suitcase',
   gramophone: 'Gramophone',
   vertical: 'Vertical',
+  pocket: 'Pocket',
   none: 'None',
 } as const;
 
 export const SLEEVE_PLACES = { wall: 'On the wall', top: 'Beside the player', off: "Don't show it" } as const;
 export const GAPS = { mix: 'Some shelves', all: 'Every shelf', none: 'None' } as const;
 export const DIVIDERS = { artist: 'Artist, A to Z', decade: 'Decade' } as const;
-export const VINYL_KINDS = { solid: 'Solid', clear: 'See-through', splatter: 'Splatter', marble: 'Marble', half: 'Half and half' } as const;
+export const VINYL_KINDS = { solid: 'Solid', clear: 'See-through', splatter: 'Splatter', marble: 'Marble', half: 'Half and half' } as const satisfies Record<VinylLook['kind'], string>;
 export const SPEEDS = ['Very slow', 'Slow', 'Relaxed', 'Gentle', 'Balanced', 'Brisk', 'Quick', 'Fast', 'Very fast'] as const;
 
 export const WALL_COLOURS = ['#a9dad4', '#d5dcc6', '#f0d9a8', '#ffc9de', '#cbc6f7', '#b5b0b0', '#f3efe6', '#e08c6a', '#5f8fb0', '#7b2d36', '#2b2a31'];
@@ -52,4 +55,3 @@ export const VINYL_COLOURS = ['#121214', '#f4f1ea', '#d7263d', '#ff7a1a', '#ffd2
 
 export type ShelfTheme = keyof typeof THEMES;
 export type DecorationSet = keyof typeof DECORATIONS;
-export type VinylKind = keyof typeof VINYL_KINDS;
