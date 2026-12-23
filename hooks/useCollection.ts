@@ -10,6 +10,7 @@ import {
   revertRecordCoverToMusicBrainz,
   setRecordCoverPhoto,
 } from '../services/storageService';
+import { withSavedAlbum } from '../lib/artistAlbums';
 import { VinylRecord } from '../types';
 
 export const collectionQueryKey = ['collection'] as const;
@@ -42,6 +43,22 @@ export function useSaveAlbumMutation() {
   return useMutation({
     mutationFn: (album: SaveAlbumRequest) => saveAlbum(album),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
+  });
+}
+
+/**
+ * For ticking several albums in a row: puts the saved album straight into the
+ * loaded collection, instead of fetching the whole collection after each one.
+ */
+export function useTickAlbumMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (album: SaveAlbumRequest) => saveAlbum(album),
+    onSuccess: async (saved) => {
+      // A fetch that started before this save would put the old collection back.
+      await queryClient.cancelQueries({ queryKey: collectionQueryKey });
+      queryClient.setQueryData<VinylRecord[]>(collectionQueryKey, (current) => withSavedAlbum(current ?? [], saved));
+    },
   });
 }
 

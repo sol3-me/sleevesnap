@@ -1,13 +1,16 @@
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { AlbumTick } from '../components/AlbumTick';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
-import { useAddToCollectionMutation, useCollectionQuery } from '../hooks/useCollection';
+import { useCollectionQuery, useRemoveAlbumMutation, useTickAlbumMutation } from '../hooks/useCollection';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
+import { editionsToSave, toggleEdition } from '../lib/albumSelection';
+import { isJustTicked, ownedRecords, sectionArtistAlbums, studioProgress } from '../lib/artistAlbums';
 import { resolveArtistEntityByName } from '../lib/entityResolvers';
-import { pickRepresentativeRelease } from '../lib/filters';
 import { getReleaseGroupReleases, searchVinylReleaseGroups } from '../services/vinylService';
-import { SearchGroupReleases, SearchResultGroup, SearchResultPage, VinylRecord } from '../types';
+import { SearchGroupReleases, SearchRelease, SearchResultGroup, SearchResultPage } from '../types';
 
 const routeApi = getRouteApi('/artists/$artistId');
 
@@ -68,8 +71,11 @@ export function ArtistDetailView() {
   const { artistId } = routeApi.useParams();
   const search = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
-  const { data: collection } = useCollectionQuery();
-  const addMutation = useAddToCollectionMutation();
+  const { data: collection, isFetched: isCollectionLoaded, isError: isCollectionError } = useCollectionQuery();
+  const tickAlbum = useTickAlbumMutation();
+  const removeAlbum = useRemoveAlbumMutation();
+  const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
+  const [albumToRemove, setAlbumToRemove] = useState<SearchResultGroup | null>(null);
   const representativePreferences = useRepresentativePreferences();
 
   const artistName = search.name?.trim() || 'Unknown Artist';
@@ -309,58 +315,59 @@ export function ArtistDetailView() {
     }
   };
 
-  const handleAddToCollection = async (record: VinylRecord) => {
-    const success = await addMutation.mutateAsync(record);
-    if (success) {
-      toast.success(`Added "${record.title}" to collection`);
-    } else {
-      toast(`"${record.title}" is already in your collection`);
-    }
-  };
-
-  // Mainstream path: add a sensible pressing straight from the collapsed
-  // card, no need to expand and pick a specific region first.
-  const handleQuickAdd = async (group: SearchResultGroup) => {
+  const whileSaving = async (group: SearchResultGroup, change: () => Promise<unknown>) => {
+    setSavingIds((ids) => new Set(ids).add(group.releaseGroupId));
     try {
-      const detail = await loadReleasesForGroup(group.releaseGroupId);
-      const releases = detail?.releases ?? groupReleases[group.releaseGroupId]?.releases ?? [];
-      if (releases.length === 0) {
-        toast.error(`Couldn't load releases for "${group.title}". Please try again.`);
-        return;
-      }
-      await handleAddToCollection(pickRepresentativeRelease(releases, representativePreferences));
+      await change();
     } catch {
-      toast.error(`Couldn't load releases for "${group.title}". Please try again.`);
+      toast.error(`Couldn't save "${group.title}". Please try again.`);
+    } finally {
+      setSavingIds((ids) => new Set([...ids].filter((id) => id !== group.releaseGroupId)));
     }
   };
 
-  const collectionMbids = useMemo(
-    () => new Set(collection.map((r) => r.musicBrainzId).filter((id): id is string => Boolean(id))),
-    [collection],
-  );
+  const saveEditions = (group: SearchResultGroup, editions: SearchRelease[]) =>
+    whileSaving(group, () =>
+      tickAlbum.mutateAsync({
+        albumId: group.releaseGroupId,
+        artist: group.artist,
+        title: group.title,
+        editions,
+        releaseDate: group.firstReleaseDate,
+      }),
+    );
 
-  const collectionArtistTitleKeys = useMemo(
-    () =>
-      new Set(
-        collection
-          .filter((r) => !r.musicBrainzId)
-          .map((r) => `${r.artist.toLowerCase()}::${r.title.toLowerCase()}`),
-      ),
-    [collection],
-  );
+  const removeFromCollection = (group: SearchResultGroup) =>
+    whileSaving(group, () => removeAlbum.mutateAsync(ownedRecords(collection, group)));
 
-  const isReleaseOwned = useCallback(
-    (release: { musicBrainzId?: string; artist: string; title: string }) =>
-      release.musicBrainzId
-        ? collectionMbids.has(release.musicBrainzId)
-        : collectionArtistTitleKeys.has(`${release.artist.toLowerCase()}::${release.title.toLowerCase()}`),
-    [collectionMbids, collectionArtistTitleKeys],
-  );
+  // Any edition counts as having the album, so ticking doesn't ask which one.
+  const toggleAlbum = (group: SearchResultGroup) => {
+    const owned = ownedRecords(collection, group);
+    if (owned.length === 0) void saveEditions(group, []);
+    else if (isJustTicked(owned)) void removeFromCollection(group);
+    else setAlbumToRemove(group);
+  };
 
-  const collectionReleaseGroupIds = useMemo(
-    () => new Set(collection.map((r) => r.releaseGroupId).filter((id): id is string => Boolean(id))),
-    [collection],
-  );
+  const editionIdsOwned = (group: SearchResultGroup) =>
+    ownedRecords(collection, group).flatMap((record) => record.musicBrainzId ?? []);
+
+  const toggleOwnedEdition = (release: SearchRelease, group: SearchResultGroup) => {
+    if (!release.musicBrainzId || savingIds.has(group.releaseGroupId)) return;
+    const next = toggleEdition(null, group.releaseGroupId, editionIdsOwned(group), release.musicBrainzId);
+    if (next.editionIds.length === 0) {
+      setAlbumToRemove(group);
+      return;
+    }
+    const releases = groupReleases[group.releaseGroupId]?.releases ?? [];
+    void saveEditions(group, editionsToSave(next, releases, ownedRecords(collection, group)));
+  };
+
+  // Until the collection has loaded, every album would wrongly look unowned.
+  const canTick = isCollectionLoaded && !isCollectionError;
+  const sections =
+    activeTab === 'albums' ? sectionArtistAlbums(activeSearchPage.groups) : [{ heading: '', groups: activeSearchPage.groups }];
+  const progress =
+    activeTab === 'albums' && canTick ? studioProgress(activeSearchPage.groups, activeSearchPage.hasMore, collection) : null;
 
   const totalLabel = activeSearchPage.isTotalExact
     ? `${activeSearchPage.total.toLocaleString()} matching release groups`
@@ -404,6 +411,9 @@ export function ArtistDetailView() {
 
       {!isSearching && activeTabState.initialized && activeSearchPage.total > 0 && (
         <div className="mt-4 mb-4 text-xs text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
+          {progress && (
+            <span className="font-semibold text-green-400">{`You have ${progress.owned} of ${progress.total} studio albums`}</span>
+          )}
           <span>{totalLabel}</span>
           <span>{`${activeSearchPage.groups.length.toLocaleString()} loaded`}</span>
         </div>
@@ -416,33 +426,40 @@ export function ArtistDetailView() {
           ))}
         </div>
       ) : (
-        <div className="mt-4">
-          <ReleaseGroupResultsList
-            groups={activeSearchPage.groups}
-            groupReleases={groupReleases}
-            expandedGroups={expandedGroups}
-            loadingGroupIds={loadingGroupIds}
-            showReleaseCount={false}
-            showFormatBuckets
-            onToggleGroup={(group) => {
-              void toggleGroupExpanded(group.releaseGroupId);
-            }}
-            onQuickAdd={handleQuickAdd}
-            preferences={representativePreferences}
-            isGroupOwned={(releaseGroupId) => collectionReleaseGroupIds.has(releaseGroupId)}
-            isReleaseActionDisabled={isReleaseOwned}
-            getReleaseActionLabel={(_, disabled) => (disabled ? 'In Collection' : 'Add to Collection')}
-            getReleaseActionClassName={(_, disabled) =>
-              disabled
-                ? 'self-end text-xs font-semibold bg-green-500/15 border border-green-500/20 text-green-400 px-3.5 py-1.5 rounded-full cursor-default'
-                : 'self-end text-xs font-semibold bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-3.5 py-1.5 rounded-full transition-colors'}
-            onReleaseAction={(record) => {
-              void handleAddToCollection(record);
-            }}
-            onArtistNameClick={(artistNameFromCard) => {
-              void openArtistDetailFromCard(artistNameFromCard);
-            }}
-          />
+        <div className="mt-4 space-y-8">
+          {sections.map(({ heading, groups }) => (
+            <section key={heading}>
+              {heading && <h3 className="mb-3 text-sm font-semibold text-gray-300">{heading}</h3>}
+              <ReleaseGroupResultsList
+                groups={groups}
+                groupReleases={groupReleases}
+                expandedGroups={expandedGroups}
+                loadingGroupIds={loadingGroupIds}
+                showReleaseCount={false}
+                showFormatBuckets
+                onToggleGroup={(group) => {
+                  void toggleGroupExpanded(group.releaseGroupId);
+                }}
+                renderGroupAction={(group) =>
+                  canTick && (
+                    <AlbumTick
+                      title={group.title}
+                      isOwned={ownedRecords(collection, group).length > 0}
+                      isSaving={savingIds.has(group.releaseGroupId)}
+                      onToggle={() => toggleAlbum(group)}
+                    />
+                  )
+                }
+                preferences={representativePreferences}
+                getTickedIds={editionIdsOwned}
+                isReleaseActionDisabled={() => !canTick}
+                onReleaseAction={toggleOwnedEdition}
+                onArtistNameClick={(artistNameFromCard) => {
+                  void openArtistDetailFromCard(artistNameFromCard);
+                }}
+              />
+            </section>
+          ))}
         </div>
       )}
 
@@ -462,6 +479,18 @@ export function ArtistDetailView() {
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={albumToRemove !== null}
+        title={`Remove "${albumToRemove?.title}"?`}
+        description="Any editions, photo or notes saved with it will be removed too."
+        confirmLabel="Remove"
+        onConfirm={() => {
+          if (albumToRemove) void removeFromCollection(albumToRemove);
+          setAlbumToRemove(null);
+        }}
+        onCancel={() => setAlbumToRemove(null)}
+      />
     </div>
   );
 }
