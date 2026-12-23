@@ -2,6 +2,7 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlbumCard } from '../components/AlbumCard';
 import { Icons } from '../components/Icons';
+import { RecordShelf } from '../components/shelf/RecordShelf';
 import { useCollectionQuery } from '../hooks/useCollection';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../hooks/useSettings';
@@ -49,6 +50,7 @@ export function CollectionView() {
 
   const albums = useMemo(() => toAlbums(collection), [collection]);
   const sections = useMemo(() => arrangeAlbums(albums, grouping, sort), [albums, grouping, sort]);
+  const shelfAlbums = useMemo(() => arrangeAlbums(albums, 'none', sort)[0]?.albums ?? [], [albums, sort]);
   const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
 
@@ -77,35 +79,17 @@ export function CollectionView() {
         Add Record
       </Link>
 
-      <div className="flex justify-between items-center mb-4">
-        <div className="flex items-baseline gap-3">
-          <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white">Collection</h2>
-          <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-gray-400">
-            {albums.length} {albums.length === 1 ? 'album' : 'albums'}
-          </span>
-        </div>
-        <div
-          role="group"
-          aria-label="Collection card size"
-          className="flex items-center gap-1 px-1.5 py-1 rounded-full border border-white/10 bg-white/5"
-        >
-          {CARD_SIZES.map((size) => (
-            <button
-              key={size}
-              type="button"
-              onClick={() => updateSettingsMutation.mutate({ cardSize: size })}
-              aria-pressed={settings.cardSize === size}
-              className={`w-7 h-7 rounded-full text-xs font-semibold transition-colors ${
-                settings.cardSize === size
-                  ? 'bg-vinyl-accent/20 text-vinyl-accent'
-                  : 'text-gray-500 hover:text-gray-300'
-              }`}
-            >
-              {size}
-            </button>
-          ))}
-        </div>
-      </div>
+      <RecordShelf
+        albums={shelfAlbums}
+        heading={
+          <div className="md:flex md:items-baseline md:gap-3">
+            <h2 className="text-2xl font-bold leading-tight tracking-tight text-white md:text-3xl">Collection</h2>
+            <p className="text-xs font-medium text-gray-400 md:text-sm">
+              {albums.length} {albums.length === 1 ? 'album' : 'albums'}
+            </p>
+          </div>
+        }
+      />
 
       {albums.length === 0 ? (
         <div className="flex flex-col items-center text-center py-20 px-6 bg-vinyl-900/60 rounded-3xl border border-dashed border-white/10">
@@ -133,9 +117,30 @@ export function CollectionView() {
         </div>
       ) : (
         <>
-          <div className="mb-5 flex gap-2">
+          <div className="mb-5 flex flex-wrap gap-2">
             <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={setSort} />
             <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={setGrouping} />
+            <div
+              role="group"
+              aria-label="Collection card size"
+              className="flex items-center gap-1 px-1.5 py-1 rounded-full border border-white/10 bg-white/5"
+            >
+              {CARD_SIZES.map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => updateSettingsMutation.mutate({ cardSize: size })}
+                  aria-pressed={settings.cardSize === size}
+                  className={`w-7 h-7 rounded-full text-xs font-semibold transition-colors ${
+                    settings.cardSize === size
+                      ? 'bg-vinyl-accent/20 text-vinyl-accent'
+                      : 'text-gray-500 hover:text-gray-300'
+                  }`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
           </div>
 
           {sections.map((section) => (

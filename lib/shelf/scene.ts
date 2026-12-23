@@ -1,0 +1,1054 @@
+import type { Album } from '../albums';
+import { ORNAMENTS, PLAYER_ART } from './artwork';
+import { BOARD, buildBookcase, OPENING, POST, ROW, SLEEVE, SPINE, type Bookcase } from './bookcase';
+import { isLight, shade } from './colour';
+import { createCoverStore } from './covers';
+import { chooseDecorations } from './decorate';
+import { loadThemeFont, themeFont } from './fonts';
+import { advance, clamp, ease, mix, RADIANS, settle, spring, type Spring } from './motion';
+import {
+  COVER_PIXELS,
+  loadArtwork,
+  ORNAMENT_TOP,
+  paintPlainCover,
+  paintRoom,
+  paintShine,
+  paintSpine,
+  paintVinyl,
+  PictureCache,
+  PLAYER_EDGE,
+  type Picture,
+  type RoomPaint,
+} from './paint';
+import { PLAIN_VINYL, type ShelfSettings } from './settings';
+
+/** How far a record slides out of its sleeve, and how much the sleeve grows, on a wide screen. */
+const RECORD_OUT = 0.42;
+const SLEEVE_GROWTH = 0.1;
+/** The sleeve of the record that's playing. */
+const WALL_SLEEVE = 150;
+/** How far away the viewer is, for perspective. */
+const VIEWER = 1100;
+const FULL_CIRCLE = Math.PI * 2;
+const SPIN_SECONDS = 3.2;
+const PHONE_WIDTH = 600;
+
+export interface ShelfSelection {
+  album: Album;
+  /** Its place among the records on the shelf, which leaves out the one that's playing. */
+  place: number;
+  count: number;
+}
+
+export interface ShelfEvents {
+  onSelect(selection: ShelfSelection | null): void;
+  onZoom(isZoomedOut: boolean): void;
+  onOpen(album: Album): void;
+  /** A decoration was tapped while customising. */
+  onSwap(spot: string, current: string): void;
+}
+
+export interface ShelfElements {
+  stage: HTMLElement;
+  canvas: HTMLCanvasElement;
+  /** Scrolls sideways over the canvas, so swiping feels like any other scrolling. */
+  scroller: HTMLElement;
+  track: HTMLElement;
+}
+
+export interface ShelfView {
+  albums: Album[];
+  dividers: Map<number, string>;
+  /** What to show, after "Just the records" has been applied. */
+  settings: ShelfSettings;
+  isEditing: boolean;
+  /** The album to start at, if nothing is selected yet. */
+  startAt?: string;
+}
+
+export interface ShelfScene {
+  update(view: ShelfView): void;
+  /** Moves along by this many records. */
+  step(by: number): void;
+  /** Goes straight to a place while a slider is dragged. */
+  scrub(place: number): void;
+  setZoomedOut(isOut: boolean): void;
+  destroy(): void;
+}
+
+interface Pose {
+  x: number;
+  y: number;
+  size: number;
+  /** 90 is edge-on, 0 faces you. */
+  turn: number;
+  tilt: number;
+  /** Where its left edge ends up once it's fully out, and how wide the sleeve is then. */
+  outX: number;
+  outSize: number;
+}
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+/** A sleeve on its way between the shelf and the player. */
+interface Flight {
+  album: Album;
+  isLeaving: boolean;
+  from: Box;
+  to: Box;
+  duration: number;
+  startedAt?: number;
+}
+
+/**
+ * Draws the shelf on one canvas and handles swiping, tapping and zooming.
+ * React says what to show; this owns everything that changes every frame.
+ */
+export function createShelfScene({ stage, canvas, scroller, track }: ShelfElements, events: ShelfEvents): ShelfScene {
+  const g = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const cleanup = new AbortController();
+  const listen = { signal: cleanup.signal };
+
+  let view: ShelfView | undefined;
+  let bookcase: Bookcase = buildBookcase(0, { perShelf: 50, gaps: 'none', gapSeed: 1, leaning: false }, false);
+  let decorations = new Map<string, string>();
+  let room: RoomPaint | undefined;
+  let artwork = new Map<string, Picture>();
+  const shine = paintShine();
+  const spines = new PictureCache(500);
+  const vinyls = new PictureCache(30);
+  const plainCovers = new PictureCache(20);
+  const covers = createCoverStore(() => requestDraw());
+
+  let isPhone = false;
+  let width = 0;
+  let height = 0;
+  let density = 1;
+  /** Scroll pixels per record. */
+  let step = 40;
+  /** The scale when zoomed in. */
+  let near = 1;
+  const camera = { x: 0, y: 0, scale: 1 };
+
+  let selected = -1;
+  /** The record on the player, which leaves an empty slot, and one on its way back. */
+  let away = -1;
+  let returning = -1;
+  const flights: Flight[] = [];
+  /** How far out of the shelf each moving record is, from 0 to 1. */
+  const opened = new Map<number, Spring>();
+  const eyeX = spring();
+  const eyeY = spring();
+  const zoom = spring(1);
+  const ripple = spring();
+  const sway = spring();
+  let isZoomedOut = true;
+
+  let shownAt = 0;
+  let glide = 0;
+  let isFlicking = false;
+  let isJumping = false;
+  let hasTouched = false;
+  let spinAngle = 0;
+  let lastFrameAt = 0;
+  let frame = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let jumpTimer: ReturnType<typeof setTimeout> | undefined;
+  let isOnScreen = true;
+  let ornamentHits: Array<{ spot: string; box: Box }> = [];
+
+  const albums = () => view?.albums ?? [];
+  const settings = () => (view as ShelfView).settings;
+  /** 1 at the normal speed, bigger is slower. */
+  const slowness = () => 2 ** ((5 - settings().speed) / 3);
+  const slotX = (index: number) => bookcase.rows[bookcase.spines[index].row].left + POST + bookcase.spines[index].x;
+  const baseOf = (index: number) => bookcase.rows[bookcase.spines[index].row].top + BOARD + OPENING;
+
+  // ---- Swiping only counts records that are on the shelf, so the one that's playing is stepped over
+
+  const count = () => albums().length - (away >= 0 ? 1 : 0);
+  const lastPlace = () => Math.max(0, count() - 1);
+  const placeOf = (index: number) => index - (away >= 0 && index > away ? 1 : 0);
+  const indexAt = (place: number) => {
+    const inRange = clamp(place, 0, lastPlace());
+    return Math.min(away >= 0 && inRange >= away ? inRange + 1 : inRange, albums().length - 1);
+  };
+  const scrollFor = (index: number) => placeOf(index) * step;
+  const scrolledTo = () => {
+    const place = clamp(scroller.scrollLeft / step, 0, lastPlace());
+    const before = Math.floor(place);
+    return mix(indexAt(before), indexAt(before + 1), place - before);
+  };
+  const nearestRecord = (at: number) => {
+    const index = Math.round(at);
+    if (index !== away) return index;
+    return indexAt(at >= away ? placeOf(away + 1) : away - 1);
+  };
+
+  // ---- Where things are
+
+  const playing = () => {
+    const id = view?.settings.playing;
+    return id ? albums().find((album) => album.id === id) : undefined;
+  };
+  const player = () => {
+    const { player: kind } = settings();
+    return kind === 'none' ? undefined : PLAYER_ART[kind];
+  };
+  const playerWidth = () => {
+    const isOnWall = playing() && settings().sleeve === 'wall';
+    const beside = playing() && settings().sleeve === 'top' ? WALL_SLEEVE + 26 : 0;
+    return (player()?.width ?? (isOnWall ? WALL_SLEEVE + 20 : 0)) + beside;
+  };
+  /** How much room everything standing on top of the bookcase needs. */
+  const topHeight = () => {
+    const tall = player()?.height ?? 0;
+    if (playing() && settings().sleeve === 'wall') return tall + WALL_SLEEVE + 78;
+    return Math.max(tall, playing() ? WALL_SLEEVE : 0, settings().decorations ? 150 : 0) + 34;
+  };
+  const playerX = () => (bookcase.oneWidth - playerWidth()) / 2;
+  const playingSleeveBox = (): Box => {
+    const { width: wide = 0, height: tall = 0 } = player() ?? {};
+    const size = { width: WALL_SLEEVE, height: WALL_SLEEVE };
+    if (settings().sleeve === 'wall') return { x: (bookcase.oneWidth - WALL_SLEEVE) / 2, y: -tall - WALL_SLEEVE - 24, ...size };
+    return { x: playerX() + wide + 22, y: -WALL_SLEEVE, ...size };
+  };
+
+  function pose(index: number, out: number): Pose {
+    const { tilt } = bookcase.spines[index];
+    const { left } = bookcase.rows[bookcase.spines[index].row];
+    const [x, base] = [slotX(index), baseOf(index)];
+    const straightened = tilt * (1 - Math.min(1, out * 3));
+    if (isPhone) {
+      // Held up above its shelf, so every spine stays in reach of a thumb.
+      const size = clamp(((0.82 * height) / near - 246) / SLEEVE, 0.9, 1.4);
+      const turned = clamp((out - 0.12) / 0.88, 0, 1);
+      const outX = left + (bookcase.oneWidth - SLEEVE * size * (1 + RECORD_OUT)) / 2;
+      return {
+        x: mix(x, outX, turned),
+        y: base - (SLEEVE + 28) * out,
+        size: 1 + (size - 1) * turned,
+        turn: 90 * (1 - turned),
+        tilt: straightened,
+        outX,
+        outSize: SLEEVE * size,
+      };
+    }
+    const outSize = SLEEVE * (1 + SLEEVE_GROWTH);
+    const wide = outSize * (1 + RECORD_OUT);
+    const outX = clamp(x + SPINE / 2 - wide / 2, left + 8, left + bookcase.oneWidth - wide - 8);
+    return {
+      x: mix(x, outX, out),
+      y: base - 8 * out,
+      size: 1 + SLEEVE_GROWTH * out,
+      turn: 90 * (1 - out),
+      tilt: straightened,
+      outX,
+      outSize,
+    };
+  }
+
+  /** How far the other records on a shelf move aside for the ones coming out. */
+  function makeRoom(row: number): (index: number, x: number, isOrnament?: boolean) => number {
+    const openings = isPhone ? [] : [...opened].filter(([index, { at }]) => at > 0 && bookcase.spines[index].row === row);
+    if (openings.length === 0) return (_index, x) => x;
+    const pushes = openings.map(([index, { at }]) => {
+      const { outX, outSize } = pose(index, 1);
+      const x = slotX(index);
+      return { index, left: (x - outX) * at, right: (outX + outSize * (1 + RECORD_OUT) + 12 - x - SPINE) * at };
+    });
+    return (index, x, isOrnament = false) => {
+      let moved = x;
+      for (const push of pushes) {
+        if (index < push.index || (isOrnament && index === push.index)) moved -= push.left;
+        else if (index > push.index) moved += push.right;
+      }
+      return moved;
+    };
+  }
+
+  // ---- Setting up
+
+  /** The stage keeps one height at every zoom, so the page never shifts underneath it. */
+  function measure() {
+    const tall = window.innerHeight;
+    const isEditing = view?.isEditing ?? false;
+    if (isEditing) height = clamp(tall * (isPhone ? 0.36 : 0.46), 240, 460);
+    else height = isPhone ? clamp(tall - 326, 320, 640) : clamp(tall * 0.62, 420, 760);
+    height = Math.round(height);
+    near = isPhone ? Math.max(0.74, width / (bookcase.oneWidth + 8)) : clamp(width / (bookcase.oneWidth + 60), 1.1, 1.5);
+    if (isEditing && !isPhone) near = Math.min(near, 1.1);
+    stage.style.height = `${height}px`;
+    canvas.width = Math.round(width * density);
+    canvas.height = Math.round(height * density);
+  }
+
+  function build() {
+    bookcase = buildBookcase(albums().length, settings(), isPhone);
+    returning = -1;
+    flights.length = 0;
+    decorate();
+  }
+
+  function decorate() {
+    const bookcases = Math.ceil(bookcase.rows.length / bookcase.tall);
+    const spots = [
+      ...Array.from({ length: bookcases * 2 }, (_, place) => `top:${place}`),
+      ...bookcase.rows.flatMap(({ ornaments }) => ornaments.map(({ key }) => key)),
+    ];
+    const genres = albums().map(({ records }) => records.find((record) => record.genres)?.genres);
+    decorations = chooseDecorations(spots, genres, settings());
+  }
+
+  function layout(keep: number, isFresh: boolean) {
+    width = stage.clientWidth;
+    if (!width || albums().length === 0) return;
+    density = Math.min(window.devicePixelRatio || 1, 2);
+    step = isPhone ? 30 : 40;
+    const album = playing();
+    away = album && settings().sleeve !== 'off' ? albums().indexOf(album) : -1;
+    measure();
+
+    track.style.width = `${width + lastPlace() * step}px`;
+    track.replaceChildren(
+      ...Array.from({ length: count() }, (_, place) => {
+        const stop = document.createElement('i');
+        stop.style.cssText = `position:absolute;top:0;width:2px;height:1px;scroll-snap-align:center;pointer-events:none;left:${width / 2 + place * step - 1}px`;
+        return stop;
+      }),
+    );
+    const index = nearestRecord(clamp(keep, 0, albums().length - 1));
+    scroller.scrollLeft = scrollFor(index);
+    shownAt = scrolledTo();
+    glide = 0;
+    isFlicking = false;
+    if (isFresh) {
+      opened.clear();
+      aimCamera(index, 0);
+    }
+    selected = -1;
+    cancelAnimationFrame(frame);
+    draw(performance.now());
+  }
+
+  /** Frames the whole shelf wherever it fits, so flipping along it doesn't move the camera at all. */
+  function aimCamera(index: number, seconds: number): boolean {
+    const { left } = bookcase.rows[bookcase.spines[index].row];
+    const base = baseOf(index);
+    const visible = width / near;
+    const whole = bookcase.oneWidth + (isPhone ? 8 : 48);
+    const middle = left + bookcase.oneWidth / 2;
+    const slack = Math.max(0, (whole - visible) / 2);
+    const x = clamp(slotX(index), middle - slack, middle + slack);
+    const y = isPhone ? base - (0.32 * height) / near : base - OPENING / 2 - 14;
+    if (seconds === 0) {
+      settle(eyeX, x);
+      settle(eyeY, y);
+      return false;
+    }
+    const stiffness = 6 / slowness();
+    const isMovingX = advance(eyeX, x, stiffness, seconds, 0.05);
+    const isMovingY = advance(eyeY, y, stiffness, seconds, 0.05);
+    return isMovingX || isMovingY;
+  }
+
+  // ---- Each frame
+
+  function moveOn(now: number): { isBusy: boolean; front: number; isPresenting: boolean } {
+    const gone = now - lastFrameAt;
+    lastFrameAt = now;
+    const seconds = (gone > 120 || gone <= 0 ? 16 : Math.min(gone, 40)) / 1000;
+    const slow = slowness();
+    const isStill = reducedMotion.matches;
+
+    const target = scrolledTo();
+    const before = shownAt;
+    if (isStill || isJumping || Math.abs(target - shownAt) < 0.002) shownAt = target;
+    else shownAt += (target - shownAt) * (1 - Math.exp(-seconds / (0.07 * slow)));
+    glide = isJumping ? 0 : glide + ((shownAt - before) / seconds - glide) * (1 - Math.exp(-seconds / 0.06));
+    if (Math.abs(glide) < 0.05) glide = 0;
+
+    // Records only come out once you've settled on one. Flicking past just ripples the spines.
+    const lag = Math.abs(target - shownAt);
+    isFlicking = Math.abs(glide) > (isFlicking ? 2.2 : 5.5) || lag > (isFlicking ? 0.4 : 1.3);
+    const front = nearestRecord(shownAt);
+    const isPresenting =
+      !isZoomedOut && zoom.at < 0.22 && !isFlicking && front !== away && front !== returning && count() > 0;
+
+    let isBusy = shownAt !== target || glide !== 0;
+    const note = (isMoving: boolean) => {
+      isBusy = isMoving || isBusy;
+    };
+    if (isPresenting && !opened.has(front)) opened.set(front, spring());
+    for (const [index, amount] of opened) {
+      const to = isPresenting && index === front ? 1 : 0;
+      if (isStill) settle(amount, to);
+      else note(advance(amount, to, (to ? 8 : 10) / slow, seconds, 0.001));
+      if (to === 0 && amount.at === 0) opened.delete(index);
+    }
+    if (isStill) {
+      settle(zoom, isZoomedOut ? 1 : 0);
+      aimCamera(front, 0);
+    } else {
+      note(advance(zoom, isZoomedOut ? 1 : 0, 5 / slow, seconds, 0.0004));
+      note(advance(ripple, isFlicking && !isZoomedOut ? 1 : 0, 12, seconds, 0.003));
+      note(advance(sway, isFlicking ? clamp(glide / 22, -1, 1) : 0, 8, seconds, 0.003));
+      note(aimCamera(front, zoom.at > 0.97 ? 0 : seconds));
+    }
+
+    const far = clamp(zoom.at, 0, 1);
+    const fits = Math.min(
+      width / (bookcase.width + (isPhone ? 30 : 60)),
+      height / (bookcase.height + topHeight() + 46),
+      near * 1.02,
+    );
+    camera.scale = Math.exp(mix(Math.log(near), Math.log(fits), far));
+    // Moving and zooming together keeps the shelf you're on in place on screen.
+    const range = 1 / fits - 1 / near;
+    const pan = Math.abs(range) < 1e-3 ? far : clamp((1 / camera.scale - 1 / near) / range, 0, 1);
+    camera.x = mix(eyeX.at, bookcase.width / 2, pan);
+    camera.y = mix(eyeY.at, (bookcase.height + 32 - topHeight()) / 2, pan);
+
+    if (settings().spinning) spinAngle = (spinAngle + (seconds * FULL_CIRCLE) / (SPIN_SECONDS * slow)) % FULL_CIRCLE;
+    return { isBusy, front, isPresenting };
+  }
+
+  function draw(now: number) {
+    frame = 0;
+    if (!width || !view || !room || albums().length === 0) return;
+    // The browser moves the scroll itself when the width changes. Wait for the new layout, or that would lose our place.
+    if (stage.clientWidth !== width) return;
+    const { isBusy, front, isPresenting } = moveOn(now);
+
+    const { scale } = camera;
+    const seen = { x: camera.x - width / 2 / scale, y: camera.y - height / 2 / scale, width: width / scale, height: height / scale };
+    g.setTransform(density * scale, 0, 0, density * scale, -seen.x * scale * density, -seen.y * scale * density);
+    ornamentHits = [];
+
+    drawRoom(room, seen);
+    const makeRoomOn = bookcase.rows.map((_, row) => makeRoom(row));
+    bookcase.rows.forEach((_, row) => drawShelf(row, makeRoomOn[row], seen));
+    drawWood(room);
+    drawDividers(makeRoomOn, seen);
+
+    const isPlayerSeen = seen.y < 0 && seen.x < bookcase.oneWidth;
+    if (isPlayerSeen) drawPlayer();
+    // The one in front is drawn last, over any still going back.
+    for (const [index, { at }] of opened) if (index !== front) drawOpenRecord(index, at);
+    const inFront = opened.get(front);
+    if (inFront) drawOpenRecord(front, inFront.at);
+    const isFlying = drawFlights(now);
+
+    if (isPresenting) for (const offset of [0, 1, -1]) covers.picture(albums()[indexAt(placeOf(front) + offset)]);
+    select(front);
+    clearTimeout(idleTimer);
+    if (isBusy || isFlying) requestDraw();
+    // At rest, a spinning record only needs half the frames.
+    else if (settings().spinning && !reducedMotion.matches && isOnScreen && (opened.size > 0 || (isPlayerSeen && playing()))) {
+      idleTimer = setTimeout(requestDraw, 24);
+    }
+  }
+
+  function requestDraw() {
+    clearTimeout(idleTimer);
+    if (!cleanup.signal.aborted) frame ||= requestAnimationFrame(draw);
+  }
+
+  function drawRoom({ wall }: RoomPaint, seen: Box) {
+    const { wall: colour, decorations: hasDecorations } = settings();
+    const floor = bookcase.height;
+    g.fillStyle = colour;
+    g.fillRect(seen.x, seen.y, seen.width, seen.height);
+    g.fillStyle = wall;
+    g.fillRect(seen.x, seen.y, seen.width, seen.height);
+    if (seen.y + seen.height > floor) {
+      g.fillStyle = shade(colour, 0.62);
+      g.fillRect(seen.x, floor, seen.width, seen.y + seen.height - floor);
+      g.fillStyle = '#ffffffb0';
+      g.fillRect(seen.x, floor - 22, seen.width, 22);
+      g.fillStyle = '#0003';
+      g.fillRect(seen.x, floor, seen.width, 5);
+    }
+    eachBookcase((left, top, _shelves, place) => {
+      g.fillStyle = '#00000038';
+      g.fillRect(left + 12, top + 10, bookcase.oneWidth + 6, floor - top - 10);
+      g.fillStyle = shade(colour, isLight(colour) ? 0.9 : 1.25);
+      g.fillRect(left + POST, top, bookcase.inner, floor - top);
+      if (!hasDecorations) return;
+      const space = place > 0 ? bookcase.oneWidth * 0.3 : (bookcase.oneWidth - playerWidth()) / 2 - 22;
+      if (space <= 40) return;
+      drawOrnament(`top:${place * 2}`, left + 8 + space / 2, top + 2, space, 170);
+      drawOrnament(`top:${place * 2 + 1}`, left + bookcase.oneWidth - 8 - space / 2, top + 2, space, 170);
+    });
+  }
+
+  function eachBookcase(use: (left: number, top: number, shelves: number, place: number) => void) {
+    for (let first = 0; first < bookcase.rows.length; first += bookcase.tall) {
+      const { left, top } = bookcase.rows[first];
+      use(left, top, Math.min(bookcase.tall, bookcase.rows.length - first), first / bookcase.tall);
+    }
+  }
+
+  function drawOrnament(spot: string, x: number, base: number, space: number, tallest: number) {
+    const name = decorations.get(spot);
+    if (!name) return;
+    const [fullWidth, fullHeight] = ORNAMENTS[name];
+    const size = Math.min(1, space / fullWidth, tallest / fullHeight);
+    const [wide, tall] = [fullWidth * size, fullHeight * size];
+    ornamentHits.push({ spot, box: { x: x - wide / 2 - 8, y: base - tall - 8, width: wide + 16, height: tall + 8 } });
+    if (view?.isEditing) {
+      g.setLineDash([8, 6]);
+      g.strokeStyle = isLight(settings().wall) ? '#000a' : '#fffc';
+      g.lineWidth = 1.6 / Math.sqrt(camera.scale);
+      g.strokeRect(x - wide / 2 - 7, base - tall - 9, wide + 14, tall + 9);
+      g.setLineDash([]);
+    }
+    const picture = artwork.get(name);
+    const above = ORNAMENT_TOP * size;
+    if (picture) g.drawImage(picture, x - wide / 2, base - tall - above, wide, tall + above);
+  }
+
+  const liftOf = (index: number) => ripple.at * 15 * Math.exp(-(((index - shownAt) / 1.3) ** 2));
+  const slantOf = (index: number) => sway.at * 5 * Math.exp(-(((index - shownAt) / 6) ** 2));
+
+  function spineOf(album: Album, isDetailed: boolean): Picture {
+    const { main } = covers.colours(album);
+    return spines.get([album.id, main, isDetailed, isPhone].join('/'), () =>
+      paintSpine(`${album.title}  ·  ${album.artist}`, main, isDetailed ? 3 : 0.75, isPhone ? 12.5 : 11),
+    );
+  }
+
+  function drawShelf(row: number, moved: ReturnType<typeof makeRoom>, seen: Box) {
+    const { start, end, top, left, ornaments } = bookcase.rows[row];
+    const inside = left + POST;
+    const base = top + BOARD + OPENING;
+    const isHidden =
+      base + BOARD + 40 < seen.y || top > seen.y + seen.height || inside + bookcase.inner < seen.x || inside > seen.x + seen.width;
+    if (isHidden) return;
+    const isDetailed = camera.scale * density > 0.55;
+
+    g.save();
+    g.beginPath();
+    g.rect(inside, top, bookcase.inner, OPENING + BOARD);
+    g.clip();
+    const shadow = g.createLinearGradient(0, top + BOARD, 0, top + BOARD + 60);
+    shadow.addColorStop(0, '#0003');
+    shadow.addColorStop(1, '#0000');
+    g.fillStyle = shadow;
+    g.fillRect(inside, top + BOARD, bookcase.inner, 60);
+    if (settings().decorations) {
+      for (const { key, before, at, room: space } of ornaments) drawOrnament(key, inside + moved(before, at, true), base, space, 178);
+    }
+    for (let index = start; index < end; index++) {
+      if (index === away || index === returning || opened.has(index)) continue;
+      const x = moved(index, bookcase.spines[index].x);
+      if (x < -80 || x > bookcase.inner + 80) continue;
+      const angle = slantOf(index) - bookcase.spines[index].tilt;
+      const y = base - liftOf(index);
+      const picture = spineOf(albums()[index], isDetailed);
+      if (Math.abs(angle) < 0.02) {
+        g.drawImage(picture, inside + x, y - SLEEVE, SPINE, SLEEVE);
+      } else {
+        g.save();
+        g.translate(inside + x, y);
+        g.rotate(angle * RADIANS);
+        g.drawImage(picture, 0, -SLEEVE, SPINE, SLEEVE);
+        g.restore();
+      }
+    }
+    g.restore();
+  }
+
+  function drawWood({ board, post }: RoomPaint) {
+    // Patterns start from the origin, so each piece is drawn from its own corner.
+    const piece = (x: number, y: number, wide: number, tall: number, fill: CanvasPattern) => {
+      g.save();
+      g.translate(x, y);
+      g.fillStyle = fill;
+      g.fillRect(0, 0, wide, tall);
+      g.restore();
+    };
+    eachBookcase((left, top, shelves) => {
+      for (let shelf = 0; shelf <= shelves; shelf++) {
+        piece(left, top + shelf * ROW, bookcase.oneWidth, BOARD, board);
+        g.fillStyle = '#0003';
+        g.fillRect(left + POST, top + shelf * ROW + BOARD, bookcase.inner, 4);
+      }
+      piece(left, top, POST, bookcase.height - top, post);
+      piece(left + bookcase.oneWidth - POST, top, POST, bookcase.height - top, post);
+    });
+  }
+
+  /** Tabs that hang over the front of the shelf, narrower where the next one is close. */
+  function drawDividers(makeRoomOn: Array<ReturnType<typeof makeRoom>>, seen: Box) {
+    const { dividerColour, theme } = settings();
+    const tabs = [...(view?.dividers ?? [])].map(([index, text]) => {
+      const { row, x } = bookcase.spines[index];
+      const { left } = bookcase.rows[row];
+      return { text, row, x: clamp(left + POST + makeRoomOn[row](index, x), left + 8, left + bookcase.oneWidth - 30) };
+    });
+    g.textBaseline = 'middle';
+    g.textAlign = 'center';
+    tabs.forEach(({ text, row, x }, place) => {
+      const y = bookcase.rows[row].top + BOARD + OPENING - 3;
+      if (y + 60 < seen.y || y > seen.y + seen.height) return;
+      const next = tabs[place + 1];
+      const space = (next?.row === row ? next.x : bookcase.rows[row].left + bookcase.oneWidth) - x - 1.5;
+      g.font = `700 25px ${themeFont(theme)}`;
+      const textWidth = g.measureText(text).width;
+      const wide = Math.min(Math.max(36, textWidth + 18), space);
+      if (wide < 12) return;
+      const size = Math.min(1, (wide - 3) / textWidth);
+      g.fillStyle = '#0005';
+      g.fillRect(x + 2, y + 4, wide, 45);
+      g.fillStyle = dividerColour;
+      g.fillRect(x, y, wide, 45);
+      g.fillStyle = '#fff3';
+      g.fillRect(x, y, wide, 2);
+      g.fillStyle = isLight(dividerColour) ? '#1c1410' : '#ffffff';
+      g.font = `700 ${25 * size}px ${themeFont(theme)}`;
+      g.fillText(text, x + wide / 2, y + 23.5);
+    });
+    g.textAlign = 'left';
+  }
+
+  const coverOf = (album: Album): Picture => {
+    const picture = covers.picture(album);
+    if (picture) return picture;
+    const colours = covers.colours(album);
+    return plainCovers.get(`${album.id}/${colours.main}`, () => paintPlainCover(album.title, album.artist, colours));
+  };
+
+  function drawVinyl(album: Album, x: number, y: number, radius: number, narrowed: number, tipped: number) {
+    const look = settings().vinyl[album.id] ?? PLAIN_VINYL;
+    const label = covers.colours(album);
+    const key = [look.kind, look.main, look.second, label.main, label.accent].join('/');
+    const picture = vinyls.get(key, () => paintVinyl(look, label));
+    g.save();
+    g.translate(x, y);
+    g.scale(narrowed, tipped);
+    g.save();
+    g.rotate(spinAngle);
+    g.drawImage(picture, -radius, -radius, radius * 2, radius * 2);
+    g.restore();
+    g.drawImage(shine, -radius, -radius, radius * 2, radius * 2);
+    g.restore();
+  }
+
+  /** A record coming out: its spine, cover and vinyl, turned in space and drawn a strip at a time. */
+  function drawOpenRecord(index: number, out: number) {
+    const album = albums()[index];
+    const { x, y, size, turn, tilt } = pose(index, out);
+    const wide = SLEEVE * size;
+    const sin = Math.sin(turn * RADIANS);
+    const cos = Math.cos(turn * RADIANS);
+    const spineWidth = SPINE * size * sin;
+    const slideOut = ease(clamp((out - 0.45) / 0.55, 0, 1));
+
+    g.save();
+    g.translate(x, y - liftOf(index) * (1 - out));
+    g.rotate((slantOf(index) * (1 - out) - tilt) * RADIANS);
+    if (slideOut > 0) {
+      drawVinyl(album, spineWidth + (wide / 2 + slideOut * wide * RECORD_OUT) * cos, -wide / 2, wide * 0.475, cos, 1);
+    }
+    if (out > 0.3) {
+      g.fillStyle = `rgba(0,0,0,${0.22 * out})`;
+      g.fillRect(spineWidth + 5, -wide + 7, wide * cos, wide - 3);
+    }
+
+    // The far edge of the cover is smaller. The middle of the view slides across as it turns.
+    const middle = (wide / 2) * out;
+    const edgeAt = (along: number) => {
+      const shrink = VIEWER / (VIEWER + along * sin);
+      return { x: spineWidth + middle + (along * cos - middle) * shrink, top: -wide / 2 - (wide / 2) * shrink, tall: wide * shrink };
+    };
+    const strips = sin < 0.01 ? 1 : clamp(Math.ceil((wide * cos * camera.scale) / 5), 2, 48);
+    const picture = coverOf(album);
+    for (let strip = 0; strip < strips; strip++) {
+      const from = edgeAt((wide * strip) / strips);
+      const to = edgeAt((wide * (strip + 1)) / strips);
+      if (to.x <= from.x) continue;
+      const { top, tall } = edgeAt((wide * (strip + 0.5)) / strips);
+      const overlap = strip < strips - 1 ? 0.6 : 0;
+      const source = COVER_PIXELS / strips;
+      g.drawImage(picture, source * strip, 0, source, COVER_PIXELS, from.x, top, to.x - from.x + overlap, tall);
+    }
+    const [hinge, edge] = [edgeAt(0), edgeAt(wide)];
+    if (edge.x > hinge.x) {
+      g.fillStyle = `rgba(0,0,0,${0.35 * (1 - out)})`;
+      g.beginPath();
+      g.moveTo(hinge.x, hinge.top);
+      g.lineTo(edge.x, edge.top);
+      g.lineTo(edge.x, edge.top + edge.tall);
+      g.lineTo(hinge.x, hinge.top + hinge.tall);
+      g.fill();
+      g.fillStyle = 'rgba(0,0,0,.28)';
+      g.fillRect(hinge.x, -wide, Math.min(3, edge.x - hinge.x), wide);
+    }
+    if (spineWidth > 0.2) g.drawImage(spineOf(album, true), 0, -wide, spineWidth, wide);
+    g.restore();
+  }
+
+  function drawSleeve(album: Album, { x, y, width: wide, height: tall }: Box, border: number) {
+    const edge = 5 * border;
+    g.fillStyle = 'rgba(0,0,0,.25)';
+    g.fillRect(x + 3 - edge, y + 6 - edge, wide + edge * 2, tall + edge * 2);
+    if (border > 0) {
+      g.fillStyle = '#fff';
+      g.fillRect(x - edge, y - edge, wide + edge * 2, tall + edge * 2);
+    }
+    g.drawImage(coverOf(album), x, y, wide, tall);
+  }
+
+  function drawPlayer() {
+    const { player: kind, sleeve, wall, theme } = settings();
+    const art = player();
+    const album = playing();
+    const isArriving = flights.some((flight) => flight.album === album && flight.isLeaving);
+    const x = playerX();
+    if (art) {
+      const drawPart = (part: 'back' | 'front') => {
+        const picture = artwork.get(`${kind}/${part}`);
+        const edge = PLAYER_EDGE;
+        if (picture) g.drawImage(picture, x - edge, -art.height - edge, art.width + edge * 2, art.height + edge * 2);
+      };
+      const [centreX, centreY, radius, tipped] = art.platter;
+      drawPart('back');
+      if (album && !isArriving) drawVinyl(album, x + centreX, -art.height + centreY, radius, 1, tipped);
+      drawPart('front');
+    }
+    if (!album || sleeve === 'off') return;
+    if (!isArriving) drawSleeve(album, playingSleeveBox(), sleeve === 'wall' ? 1 : 0);
+    if (sleeve === 'wall') {
+      g.font = `19px ${themeFont(theme)}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = isLight(wall) ? '#1c1a18' : '#ffffff';
+      g.fillText('Now playing', bookcase.oneWidth / 2, -(art?.height ?? 0) - WALL_SLEEVE - 46);
+      g.textAlign = 'left';
+    }
+  }
+
+  function drawFlights(now: number): boolean {
+    for (const flight of [...flights]) {
+      flight.startedAt ??= now;
+      const { album, from, to, isLeaving, duration } = flight;
+      const done = clamp((now - flight.startedAt) / duration, 0, 1);
+      const along = done ** 3 * (done * (6 * done - 15) + 10);
+      const box = {
+        x: mix(from.x, to.x, along),
+        y: mix(from.y, to.y, along) - Math.sin(along * Math.PI) * 40,
+        width: mix(from.width, to.width, along),
+        height: mix(from.height, to.height, along),
+      };
+      drawSleeve(album, box, settings().sleeve === 'wall' ? (isLeaving ? along : 1 - along) : 0);
+      if (done === 1) {
+        flights.splice(flights.indexOf(flight), 1);
+        if (!isLeaving) returning = -1;
+        requestDraw();
+      }
+    }
+    return flights.length > 0;
+  }
+
+  function select(index: number) {
+    if (index === selected) return;
+    if (selected >= 0 && hasTouched && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(4);
+    selected = index;
+    events.onSelect({ album: albums()[index], place: placeOf(index), count: count() });
+  }
+
+  // ---- Playing a record carries it from the shelf to the player, and the last one goes back
+
+  function changeRecord(previous: Album | undefined, previousBox: Box | undefined) {
+    const from = selected;
+    const next = playing();
+    const nextIndex = next ? albums().indexOf(next) : -1;
+    const held = opened.get(nextIndex);
+    let start: Box | undefined;
+    if (next && held) {
+      const { x, y, size } = pose(nextIndex, held.at);
+      start = { x, y: y - SLEEVE * size, width: SLEEVE * size, height: SLEEVE * size };
+      opened.delete(nextIndex);
+    }
+    flights.length = 0;
+    returning = -1;
+    layout(from, false);
+    if (!reducedMotion.matches && settings().sleeve !== 'off') {
+      const duration = 1200 * slowness();
+      if (previous && previousBox) {
+        returning = albums().indexOf(previous);
+        const slot = { x: slotX(returning), y: baseOf(returning) - SLEEVE, width: SPINE, height: SLEEVE };
+        flights.push({ album: previous, isLeaving: false, from: previousBox, to: slot, duration });
+      }
+      if (next && start) flights.push({ album: next, isLeaving: true, from: start, to: playingSleeveBox(), duration });
+    }
+    hasTouched = false;
+    setZoomedOut(true);
+    requestDraw();
+  }
+
+  // ---- Getting around
+
+  let glideFrame = 0;
+  let glideTarget = -1;
+  function stopGliding() {
+    cancelAnimationFrame(glideFrame);
+    glideFrame = 0;
+    glideTarget = -1;
+    scroller.style.scrollSnapType = 'x mandatory';
+  }
+  function glideTo(index: number) {
+    stopGliding();
+    const from = scroller.scrollLeft;
+    const to = scrollFor(index);
+    if (reducedMotion.matches) {
+      scroller.scrollLeft = to;
+      return;
+    }
+    glideTarget = index;
+    scroller.style.scrollSnapType = 'none';
+    const duration = clamp(300 + Math.abs(to - from) * 0.7, 320, 1200) * slowness();
+    const startedAt = performance.now();
+    const tick = () => {
+      const done = clamp((performance.now() - startedAt) / duration, 0, 1);
+      scroller.scrollLeft = mix(from, to, ease(done));
+      if (done < 1) glideFrame = requestAnimationFrame(tick);
+      else stopGliding();
+    };
+    tick();
+  }
+  function moveBy(by: number) {
+    glideTo(indexAt(placeOf(glideTarget >= 0 ? glideTarget : Math.max(selected, 0)) + by));
+  }
+  /** The camera travels, but the records in between don't flash past. */
+  function jumpTo(index: number) {
+    stopGliding();
+    isJumping = true;
+    scroller.scrollLeft = scrollFor(index);
+    requestDraw();
+    clearTimeout(jumpTimer);
+    jumpTimer = setTimeout(() => {
+      isJumping = false;
+      requestDraw();
+    }, 120);
+  }
+  function setZoomedOut(isOut: boolean) {
+    if (isZoomedOut === isOut) return;
+    isZoomedOut = isOut;
+    events.onZoom(isOut);
+    requestDraw();
+  }
+
+  const takeOver = () => {
+    hasTouched = true;
+    stopGliding();
+  };
+  scroller.addEventListener(
+    'scroll',
+    () => {
+      // Flipping through records zooms in by itself.
+      if (!isJumping && isZoomedOut && hasTouched) setZoomedOut(false);
+      requestDraw();
+    },
+    { passive: true, ...listen },
+  );
+  scroller.addEventListener('touchstart', takeOver, { passive: true, ...listen });
+  scroller.addEventListener('wheel', takeOver, { passive: true, ...listen });
+  scroller.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Enter' && !isZoomedOut && albums()[selected]) events.onOpen(albums()[selected]);
+      const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!by) return;
+      event.preventDefault();
+      hasTouched = true;
+      setZoomedOut(false);
+      moveBy(by);
+    },
+    listen,
+  );
+
+  // Touch scrolls by itself; a mouse needs dragging.
+  let drag: { startX: number; startScroll: number; lastX: number; lastAt: number; speed: number } | undefined;
+  let hasDragged = false;
+  scroller.addEventListener(
+    'pointerdown',
+    (event) => {
+      hasDragged = false;
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      stopGliding();
+      const { clientX, timeStamp } = event;
+      drag = { startX: clientX, startScroll: scroller.scrollLeft, lastX: clientX, lastAt: timeStamp, speed: 0 };
+    },
+    listen,
+  );
+  window.addEventListener(
+    'pointermove',
+    ({ clientX, timeStamp }) => {
+      if (!drag || (!hasDragged && Math.abs(clientX - drag.startX) < 5)) return;
+      hasDragged = hasTouched = true;
+      scroller.style.scrollSnapType = 'none';
+      scroller.style.cursor = 'grabbing';
+      scroller.scrollLeft = drag.startScroll - (clientX - drag.startX);
+      drag.speed = drag.speed * 0.6 + ((drag.lastX - clientX) / Math.max(timeStamp - drag.lastAt, 1)) * 0.4;
+      drag.lastX = clientX;
+      drag.lastAt = timeStamp;
+    },
+    listen,
+  );
+  const endDrag = () => {
+    if (!drag) return;
+    const { speed } = drag;
+    drag = undefined;
+    if (!hasDragged) return;
+    scroller.style.cursor = '';
+    glideTo(indexAt(Math.round(scroller.scrollLeft / step + clamp((speed * 200) / step, -9, 9))));
+  };
+  window.addEventListener('pointerup', endDrag, listen);
+  window.addEventListener('pointercancel', endDrag, listen);
+
+  scroller.addEventListener(
+    'click',
+    (event) => {
+      if (hasDragged) {
+        hasDragged = false;
+        return;
+      }
+      const box = stage.getBoundingClientRect();
+      const x = camera.x + (event.clientX - box.left - width / 2) / camera.scale;
+      const y = camera.y + (event.clientY - box.top - height / 2) / camera.scale;
+      tap(x, y);
+    },
+    listen,
+  );
+
+  function tap(x: number, y: number) {
+    const isIn = (box: Box) => x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
+    const ornament = view?.isEditing ? ornamentHits.find(({ box }) => isIn(box)) : undefined;
+    if (ornament) {
+      events.onSwap(ornament.spot, decorations.get(ornament.spot) ?? '');
+      return;
+    }
+    if ((opened.get(selected)?.at ?? 0) > 0.8) {
+      const { x: left, y: base, outSize } = pose(selected, 1);
+      if (isIn({ x: left, y: base - outSize, width: outSize * (1 + RECORD_OUT), height: outSize })) {
+        events.onOpen(albums()[selected]);
+        return;
+      }
+    }
+    if (y < 0) {
+      const album = playing();
+      if (album && Math.abs(x - bookcase.oneWidth / 2) < playerWidth() / 2 + 40) events.onOpen(album);
+      return;
+    }
+
+    const row = bookcase.rows.findIndex(
+      ({ left, top }) => x > left && x < left + bookcase.oneWidth && y > top && y < top + ROW,
+    );
+    if (row < 0) return;
+    const { start, end, left } = bookcase.rows[row];
+    const moved = makeRoom(row);
+    let closest = -1;
+    let closestDistance = 40;
+    for (let index = start; index < end; index++) {
+      if (index === away) continue;
+      const distance = Math.abs(left + POST + moved(index, bookcase.spines[index].x) + SPINE / 2 - x);
+      if (distance < closestDistance) [closest, closestDistance] = [index, distance];
+    }
+    if (closest < 0) return;
+    hasTouched = false;
+    if (zoom.at > 0.5 || bookcase.spines[closest].row !== bookcase.spines[selected]?.row) jumpTo(closest);
+    else glideTo(closest);
+    setZoomedOut(false);
+  }
+
+  // ---- What React asks for
+
+  function update(next: ShelfView) {
+    const previous = view;
+    const was = previous?.settings;
+    const { settings: now } = next;
+    const selectedId = albums()[selected]?.id ?? next.startAt;
+    const previousAlbum = playing();
+    const previousBox = previousAlbum && was?.sleeve !== 'off' ? playingSleeveBox() : undefined;
+    const differs = (...keys: Array<keyof ShelfSettings>) => !was || keys.some((key) => was[key] !== now[key]);
+    const wasPhone = isPhone;
+
+    view = next;
+    isPhone = stage.clientWidth < PHONE_WIDTH;
+    if (next.albums.length === 0) {
+      selected = -1;
+      events.onSelect(null);
+      return;
+    }
+    if (differs('pattern', 'wood')) room = paintRoom(g, now);
+    if (differs('theme')) void loadThemeFont(now.theme).then(requestDraw);
+
+    const isRearranged = previous?.albums !== next.albums || previous?.dividers !== next.dividers;
+    if (isRearranged || wasPhone !== isPhone || differs('perShelf', 'gaps', 'gapSeed', 'leaning')) {
+      build();
+      if (previous?.albums !== next.albums) covers.findColours(next.albums);
+      layout(Math.max(0, next.albums.findIndex(({ id }) => id === selectedId)), true);
+      return;
+    }
+    if (differs('decorFrom', 'decorSeed', 'picks')) decorate();
+    if (differs('playing') && !differs('player', 'sleeve')) changeRecord(previousAlbum, previousBox);
+    else if (differs('playing', 'player', 'sleeve') || previous?.isEditing !== next.isEditing) layout(selected, false);
+    else requestDraw();
+  }
+
+  void loadArtwork().then((pictures) => {
+    artwork = pictures;
+    requestDraw();
+  });
+  void document.fonts.ready.then(() => {
+    spines.clear();
+    requestDraw();
+  });
+  const resizing = new ResizeObserver(() => {
+    if (!view || stage.clientWidth === width) return;
+    const crossesOver = stage.clientWidth < PHONE_WIDTH !== isPhone;
+    if (crossesOver) {
+      isPhone = !isPhone;
+      build();
+    }
+    layout(Math.max(selected, 0), true);
+  });
+  resizing.observe(stage);
+  const watching = new IntersectionObserver(([entry]) => {
+    isOnScreen = entry.isIntersecting;
+    if (isOnScreen) requestDraw();
+  });
+  watching.observe(stage);
+
+  return {
+    update,
+    step(by) {
+      setZoomedOut(false);
+      moveBy(by);
+    },
+    scrub(place) {
+      takeOver();
+      scroller.scrollLeft = place * step;
+    },
+    setZoomedOut(isOut) {
+      hasTouched = false;
+      setZoomedOut(isOut);
+    },
+    destroy() {
+      cleanup.abort();
+      resizing.disconnect();
+      watching.disconnect();
+      covers.destroy();
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(glideFrame);
+      clearTimeout(idleTimer);
+      clearTimeout(jumpTimer);
+    },
+  };
+}
