@@ -21,7 +21,7 @@ interface AlbumCardProps {
 export const AlbumCard: React.FC<AlbumCardProps> = ({ album, density, onPick }: AlbumCardProps) => {
   const text = TEXT[density];
   const className =
-    'block h-full w-full overflow-hidden rounded-2xl border border-white/5 bg-vinyl-800 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-white/15 hover:shadow-xl hover:shadow-black/40';
+    'block h-full w-full overflow-hidden panel text-left transition-colors hover:border-white/25';
   const contents = (
     <>
       <AlbumCover urls={albumCoverUrls(album)} className="aspect-square w-full rounded-none" />

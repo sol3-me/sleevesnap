@@ -6,7 +6,7 @@ import { createCoverStore } from './covers';
 import { chooseDecorations } from './decorate';
 import { loadThemeFont, themeFont } from './fonts';
 import { advance, clamp, ease, mix, RADIANS, settle, spring, type Spring } from './motion';
-import { openSleeve } from './openSleeve';
+import { openSleeve, VINYL_OUT as RECORD_OUT } from './openSleeve';
 import {
   COVER_PIXELS,
   loadArtwork,
@@ -23,8 +23,7 @@ import {
 } from './paint';
 import { PLAIN_VINYL, type ShelfSettings } from './settings';
 
-/** How far a record slides out of its sleeve, and how much the sleeve grows, on a wide screen. */
-const RECORD_OUT = 0.42;
+/** How much a sleeve grows as it comes out, on a wide screen. */
 const SLEEVE_GROWTH = 0.1;
 /** The sleeve of the record that's playing. */
 const WALL_SLEEVE = 150;

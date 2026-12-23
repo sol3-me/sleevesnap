@@ -15,12 +15,14 @@ export interface Album {
 }
 
 export const ALBUM_SORTS = { added: 'Date added', title: 'Title', artist: 'Artist', year: 'Release year' } as const;
-export const ALBUM_GROUPINGS = { none: 'No grouping', artist: 'Artist', year: 'Year', decade: 'Decade' } as const;
+export const ALBUM_GROUPINGS = { none: 'No grouping', artist: 'Artist, A to Z', decade: 'Decade' } as const;
 export type AlbumSort = keyof typeof ALBUM_SORTS;
 export type AlbumGrouping = keyof typeof ALBUM_GROUPINGS;
 
 export interface AlbumSection {
   heading: string;
+  /** The heading, short enough for a shelf divider. */
+  tab: string;
   albums: Album[];
 }
 
@@ -78,27 +80,40 @@ const COMPARE: Record<AlbumSort, (a: Album, b: Album) => number> = {
   year: (a, b) => byYear(a, b) || byArtist(a, b) || byTitle(a, b),
 };
 
-const HEADING: Record<Exclude<AlbumGrouping, 'none'>, (album: Album) => string> = {
-  artist: (album) => album.artist.trim(),
-  year: (album) => album.year ?? 'Unknown year',
-  decade: (album) => (album.year ? `${album.year.slice(0, 3)}0s` : 'Unknown year'),
-};
+const OTHER = '#';
+// These don't come apart into a plain letter and an accent.
+const PLAIN_LETTER: Record<string, string> = { Ø: 'O', Œ: 'O', Æ: 'A', Ł: 'L', Đ: 'D', Ð: 'D', Þ: 'T', ẞ: 'S' };
 
-export function arrangeAlbums(albums: Album[], grouping: AlbumGrouping, sort: AlbumSort): AlbumSection[] {
-  const sorted = [...albums].sort(COMPARE[sort]);
-  if (sorted.length === 0) return [];
-  if (grouping === 'none') return [{ heading: '', albums: sorted }];
-
-  const sections = new Map<string, AlbumSection>();
-  for (const album of sorted) {
-    const heading = HEADING[grouping](album);
-    const section = sections.get(heading.toLowerCase());
-    if (section) section.albums.push(album);
-    else sections.set(heading.toLowerCase(), { heading, albums: [album] });
-  }
-  const compareSections = grouping === 'artist' ? byArtist : byYear;
-  return Array.from(sections.values()).sort((a, b) => compareSections(a.albums[0], b.albums[0]));
+function letterFor({ artist }: Album): string {
+  const first = filedUnder(artist).normalize('NFD').charAt(0).toUpperCase();
+  const letter = PLAIN_LETTER[first] ?? first;
+  return /^[A-Z]$/.test(letter) ? letter : OTHER;
 }
+
+export const sortAlbums = (albums: Album[], sort: AlbumSort): Album[] => [...albums].sort(COMPARE[sort]);
+
+/** Files albums by artist or decade, both on the shelf and in the covers below it. Inside a group they keep the order given. */
+export function groupAlbums(albums: Album[], grouping: AlbumGrouping): AlbumSection[] {
+  if (albums.length === 0) return [];
+  if (grouping === 'none') return [{ heading: '', tab: '', albums }];
+
+  const isArtist = grouping === 'artist';
+  const sections = new Map<string, AlbumSection>();
+  // Each artist's albums stay together, as they would on a real shelf.
+  for (const album of isArtist ? [...albums].sort(byArtist) : albums) {
+    const key = isArtist ? letterFor(album) : (album.year?.slice(0, 3) ?? '');
+    const section = sections.get(key);
+    if (section) section.albums.push(album);
+    else if (isArtist) sections.set(key, { heading: key, tab: key, albums: [album] });
+    else sections.set(key, { heading: key ? `${key}0s` : 'Unknown year', tab: key ? `${key.slice(2)}0s` : '?', albums: [album] });
+  }
+  // Unknown years, and artists that don't start with a letter, go last.
+  const rank = (key: string) => (key === '' || key === OTHER ? '~' : key);
+  return [...sections].sort(([a], [b]) => (rank(a) < rank(b) ? -1 : 1)).map(([, section]) => section);
+}
+
+export const arrangeAlbums = (albums: Album[], grouping: AlbumGrouping, sort: AlbumSort): AlbumSection[] =>
+  groupAlbums(sortAlbums(albums, sort), grouping);
 
 /** Photos the user took are served by us; official artwork comes from the Cover Art Archive. */
 export const isOwnPhoto = (url: string) => url.includes('/covers/');
@@ -124,5 +139,3 @@ export function albumDetails({ year, records }: Album): string {
 export function ownedEditionIds(album: Album | undefined): string[] {
   return (album?.records ?? []).map((record) => record.musicBrainzId).filter((id): id is string => Boolean(id));
 }
-
-export const sortAlbums = (albums: Album[], _sort: AlbumSort): Album[] => albums;

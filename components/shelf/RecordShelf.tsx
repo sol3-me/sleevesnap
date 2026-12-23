@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useShelfSettings } from '../../hooks/useShelfSettings';
+import type { useShelfSettings } from '../../hooks/useShelfSettings';
 import type { Album } from '../../lib/albums';
 import { arrangeShelf, shelfLabel, tabStops } from '../../lib/shelf/arrange';
 import { ORNAMENTS } from '../../lib/shelf/artwork';
@@ -7,6 +7,7 @@ import { toPressings } from '../../lib/shelf/pressings';
 import { createShelfScene, type ShelfScene, type ShelfSelection, type ShelfSpot } from '../../lib/shelf/scene';
 import { shownSettings, type ShelfSettings } from '../../lib/shelf/settings';
 import { Icons } from '../Icons';
+import { Segmented } from '../Segmented';
 import { Gatefold, type SleevePhase } from './Gatefold';
 import { RecordEditor } from './RecordEditor';
 import { ShelfCustomise } from './ShelfCustomise';
@@ -32,6 +33,7 @@ export interface ShelfInView {
 }
 
 interface RecordShelfProps {
+  settings: ReturnType<typeof useShelfSettings>;
   /** The order the shelf follows when it has no dividers. */
   albums: Album[];
   heading: any;
@@ -45,8 +47,8 @@ interface RecordShelfProps {
 }
 
 /** The collection as a bookcase to flick through, with the covers of whichever shelf you're at below. */
-export function RecordShelf({ albums, heading, isCustomising, onCustomise, highlight, children }: RecordShelfProps) {
-  const { shelf, isLoading, change } = useShelfSettings();
+export function RecordShelf({ settings, albums, heading, isCustomising, onCustomise, highlight, children }: RecordShelfProps) {
+  const { shelf, isLoading, change } = settings;
   const isEmpty = albums.length === 0;
 
   const header = (
@@ -55,7 +57,7 @@ export function RecordShelf({ albums, heading, isCustomising, onCustomise, highl
       {shelf && !shelf.show && !isEmpty && (
         <button
           type="button"
-          className="min-h-11 rounded-full border border-white/10 bg-white/5 px-4 text-sm font-semibold text-white hover:bg-white/10"
+          className="btn btn-quiet"
           onClick={() => change({ show: true })}
         >
           Show shelf
@@ -87,7 +89,7 @@ export function RecordShelf({ albums, heading, isCustomising, onCustomise, highl
           <h2 className="min-w-0 flex-1 text-2xl font-bold leading-tight tracking-tight text-white md:text-3xl">Customise your shelf</h2>
           <button
             type="button"
-            className="min-h-11 rounded-full bg-vinyl-accent px-5 text-sm font-semibold text-vinyl-950 hover:bg-vinyl-accent-soft"
+            className="btn btn-main"
             onClick={() => onCustomise(false)}
           >
             Done
@@ -272,6 +274,7 @@ function Shelf({ albums, shelf, change, isCustomising, onCustomise, highlight, c
               usualHeight={() => sceneRef.current?.usualHeight() ?? 0}
               phase={inHand.phase}
               isPlaying={held.id === playing?.id}
+              isSpinning={shelf.spinning}
               sleeveOnScreen={() => sceneRef.current?.sleeveOnScreen(held.id)}
               onClose={closeSleeve}
               onFolded={() => setInHand({ id: held.id, phase: 'returning' })}
@@ -310,21 +313,13 @@ function Shelf({ albums, shelf, change, isCustomising, onCustomise, highlight, c
               <div className="mt-3 flex flex-wrap items-center gap-y-1 border-t border-white/5 pt-2 md:gap-2">
                 <ShelfToggle label="Dividers" isOn={shelf.dividers} onChange={(isOn) => change({ dividers: isOn })} />
                 <ShelfToggle label="Decorations" isOn={shelf.decorations} onChange={(decorations) => change({ decorations })} />
-                <div role="group" aria-label="Browse with" className="ml-auto flex rounded-full bg-white/5 p-1">
-                  {([['tabs', 'Tabs'], ['spines', 'Spines']] as const).map(([way, name]) => (
-                    <button
-                      key={way}
-                      type="button"
-                      aria-pressed={browse === way}
-                      onClick={() => change(way === 'tabs' ? { browse: way, dividers: true } : { browse: way })}
-                      className={`min-h-9 rounded-full px-3 text-xs font-semibold transition-colors md:text-sm ${
-                        browse === way ? 'bg-white/15 text-white' : 'text-gray-400 hover:text-white'
-                      }`}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
+                <Segmented
+                  label="Browse with"
+                  options={{ tabs: 'Tabs', spines: 'Spines' }}
+                  value={browse}
+                  onChange={(way) => change(way === 'tabs' ? { browse: way, dividers: true } : { browse: way })}
+                  className="ml-auto"
+                />
               </div>
             </div>
           </>

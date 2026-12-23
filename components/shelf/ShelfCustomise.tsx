@@ -55,7 +55,7 @@ export function ShelfCustomise({ shelf, change, onHide }: ShelfCustomiseProps) {
           />
           <p className="mb-2 text-xs text-gray-500">Phones show half as many, so you can still read the spines.</p>
           <Choice
-            label="Divide by"
+            label="Group by"
             options={DIVIDERS}
             value={shelf.dividersBy}
             onChange={(dividersBy) => change({ dividersBy, dividers: true })}

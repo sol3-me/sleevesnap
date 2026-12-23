@@ -5,12 +5,13 @@ import { albumCoverUrls, type Album } from '../../lib/albums';
 import { inkOn, shade } from '../../lib/shelf/colour';
 import { rememberedColours } from '../../lib/shelf/covers';
 import { clamp, ease, mix } from '../../lib/shelf/motion';
-import { openSleeve } from '../../lib/shelf/openSleeve';
+import { openSleeve, VINYL_OUT } from '../../lib/shelf/openSleeve';
 import { pressingDetails } from '../../lib/shelf/pressings';
 import { songLength, toSides } from '../../lib/songs';
 import { getRecordDetails } from '../../services/storageService';
 import { AlbumCover } from '../AlbumCover';
 import { Icons } from '../Icons';
+import { VinylDisc } from './VinylDisc';
 
 const PICK_UP_MS = 520;
 const OPEN_MS = 750;
@@ -27,6 +28,8 @@ interface GatefoldProps {
   phase: SleevePhase;
   /** Its record is on the player, which stands to the left. */
   isPlaying: boolean;
+  /** Whether vinyl on the shelf spins. */
+  isSpinning: boolean;
   /** Where its sleeve belongs in the window. The camera can be moving, so it's asked for on every frame. */
   sleeveOnScreen: () => DOMRect | undefined;
   onClose: () => void;
@@ -34,13 +37,14 @@ interface GatefoldProps {
   onReturned: () => void;
 }
 
-/** A sleeve picked up and opened on the stage, to read what's inside. The vinyl stays where it is. */
+/** A sleeve picked up and opened on the stage, to read what's inside. Its vinyl sticks out, unless that's on the player. */
 export const Gatefold: React.FC<GatefoldProps> = ({
   pressing,
   stage,
   usualHeight,
   phase,
   isPlaying,
+  isSpinning,
   sleeveOnScreen,
   onClose,
   onFolded,
@@ -119,6 +123,12 @@ export const Gatefold: React.FC<GatefoldProps> = ({
         style={{ left: home.x, top: home.y, width: page, height: page, perspective: 1800 }}
       >
         <div ref={sleeveRef} className="absolute inset-0" style={{ transformStyle: 'preserve-3d', transformOrigin: '0 0' }}>
+          {/* Exactly as far out as on the shelf, so it doesn't jump when it's picked up or put back. */}
+          {!isPlaying && (
+            <div className="absolute inset-[2.5%]" style={{ transform: `translateX(${(VINYL_OUT / 0.95) * 100}%)` }}>
+              <VinylDisc look={record.vinyl} label={colours} isSpinning={isSpinning} pixels={640} className="h-full w-full" />
+            </div>
+          )}
           <div
             className="absolute inset-0 overflow-y-auto overscroll-contain p-4 shadow-2xl shadow-black/60 md:p-5"
             style={{ backgroundColor: shade(colours.main, 0.92), color: ink, scrollbarWidth: 'thin', scrollbarColor: `${ink}55 transparent` }}

@@ -5,10 +5,8 @@ import { pressingDetails } from '../../lib/shelf/pressings';
 import { AlbumCover } from '../AlbumCover';
 import { Icons } from '../Icons';
 
-const BUTTON =
-  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors max-md:flex-1';
-const QUIET = `${BUTTON} border border-white/15 text-white hover:bg-white/10`;
-const MAIN = `${BUTTON} bg-white text-vinyl-950 hover:bg-gray-200`;
+const QUIET = 'btn btn-quiet px-4 max-md:flex-1';
+const MAIN = 'btn btn-main px-4 max-md:flex-1';
 
 interface ShelfPanelProps {
   /** The one on the player. */

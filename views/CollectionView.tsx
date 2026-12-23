@@ -2,28 +2,32 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlbumCard } from '../components/AlbumCard';
 import { Icons } from '../components/Icons';
+import { Segmented } from '../components/Segmented';
 import { RecordShelf, type ShelfInView } from '../components/shelf/RecordShelf';
 import { useCollectionQuery } from '../hooks/useCollection';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
+import { useShelfSettings } from '../hooks/useShelfSettings';
 import { useSettingsQuery, useUpdateSettingsMutation } from '../hooks/useSettings';
 import {
   ALBUM_GROUPINGS,
   ALBUM_SORTS,
-  arrangeAlbums,
   findAlbum,
+  groupAlbums,
+  sortAlbums,
   toAlbums,
   type Album,
-  type AlbumGrouping,
   type AlbumSort,
 } from '../lib/albums';
 import { collectionGridFor } from '../lib/collectionGrid';
+import { groupingOf, groupingSettings } from '../lib/shelf/arrange';
+import { DEFAULT_SHELF_SETTINGS } from '../lib/shelf/settings';
 
 const routeApi = getRouteApi('/');
 
 // Pixels aren't a mental model users reach for, so size is a discrete S/M/L
 // choice (ux-improvement-plan.md §3.7). The label is what's persisted
 // server-side; lib/collectionGrid.ts decides what it means per layout.
-const CARD_SIZES = ['S', 'M', 'L'] as const;
+const CARD_SIZES = { S: 'S', M: 'M', L: 'L' } as const;
 
 /** A choice remembered on this device. */
 function useRememberedChoice<Choice extends string>(key: string, options: Record<Choice, string>, fallback: Choice) {
@@ -46,12 +50,14 @@ export function CollectionView() {
   const { data: settings } = useSettingsQuery();
   const updateSettingsMutation = useUpdateSettingsMutation();
   const grid = collectionGridFor(settings.cardSize, isMobileLayout);
-  const [sort, setSort] = useRememberedChoice<AlbumSort>('collection-sort', ALBUM_SORTS, 'added');
-  const [grouping, setGrouping] = useRememberedChoice<AlbumGrouping>('collection-grouping', ALBUM_GROUPINGS, 'none');
+  const [sort, setSort] = useRememberedChoice<AlbumSort>('collection-sort', ALBUM_SORTS, 'artist');
+  const shelfSettings = useShelfSettings();
+  // The covers are grouped by whatever divides the shelf.
+  const grouping = groupingOf(shelfSettings.shelf ?? DEFAULT_SHELF_SETTINGS);
 
   const albums = useMemo(() => toAlbums(collection), [collection]);
-  const sections = useMemo(() => arrangeAlbums(albums, grouping, sort), [albums, grouping, sort]);
-  const shelfAlbums = useMemo(() => arrangeAlbums(albums, 'none', sort)[0]?.albums ?? [], [albums, sort]);
+  const sorted = useMemo(() => sortAlbums(albums, sort), [albums, sort]);
+  const sections = useMemo(() => groupAlbums(sorted, grouping), [sorted, grouping]);
   const [isShowingAll, setIsShowingAll] = useState(false);
   const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
@@ -96,48 +102,33 @@ export function CollectionView() {
     };
     return (
       <>
-        {shelf && (
-          <div className="mb-3 mt-6 flex min-h-11 items-center gap-3">
-            <h3 className="min-w-0 flex-1 text-lg font-semibold text-white">
-              {isAll ? 'All your records' : shelf.label ? `On this shelf: ${shelf.label}` : 'On this shelf'}
-            </h3>
-            <button
-              type="button"
-              className="min-h-11 shrink-0 rounded-full border border-white/15 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10"
-              onClick={() => setIsShowingAll(!isShowingAll)}
-            >
-              {isAll ? 'Just this shelf' : `Show all ${albums.length}`}
-            </button>
+        <div className="mb-4 mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
+          {shelf && (
+            <>
+              <h3 className="mr-auto text-lg font-semibold text-white">
+                {isAll ? 'All your records' : shelf.label ? `On this shelf: ${shelf.label}` : 'On this shelf'}
+              </h3>
+              <Segmented
+                label="Covers to show"
+                options={{ shelf: 'This shelf', all: `All ${albums.length}` }}
+                value={isAll ? 'all' : 'shelf'}
+                onChange={(choice) => setIsShowingAll(choice === 'all')}
+              />
+            </>
+          )}
+          <div className="flex w-full items-center gap-2 md:w-auto">
+            <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={setSort} />
+            <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={(next) => shelfSettings.change(groupingSettings(next))} />
+            <Segmented
+              label="Cover size"
+              options={CARD_SIZES}
+              value={settings.cardSize}
+              onChange={(cardSize) => updateSettingsMutation.mutate({ cardSize })}
+            />
           </div>
-        )}
+        </div>
         {isAll ? (
           <>
-            <div className="mb-5 flex flex-wrap gap-2">
-              <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={setSort} />
-              <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={setGrouping} />
-              <div
-                role="group"
-                aria-label="Collection card size"
-                className="flex items-center gap-1 px-1.5 py-1 rounded-full border border-white/10 bg-white/5"
-              >
-                {CARD_SIZES.map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => updateSettingsMutation.mutate({ cardSize: size })}
-                    aria-pressed={settings.cardSize === size}
-                    className={`w-7 h-7 rounded-full text-xs font-semibold transition-colors ${
-                      settings.cardSize === size
-                        ? 'bg-vinyl-accent/20 text-vinyl-accent'
-                        : 'text-gray-500 hover:text-gray-300'
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {sections.map((section) => (
               <section key={section.heading} className="mb-8">
                 {section.heading && (
@@ -159,21 +150,10 @@ export function CollectionView() {
   };
 
   return (
-    <div className="p-4 md:p-8 pb-28 md:pb-24">
-      {/* Desktop-only quick-add FAB — mobile covers this with the bottom
-          nav's raised scan button. */}
-      {!isCustomising && (
-        <Link
-          to="/discover"
-          className="hidden md:flex fixed bottom-8 right-8 items-center gap-2 bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white pl-4 pr-5 py-3 rounded-full font-semibold text-sm shadow-lg shadow-vinyl-accent/25 transition-all hover:-translate-y-0.5 z-30"
-        >
-          <Icons.Plus />
-          Add Record
-        </Link>
-      )}
-
+    <div className="page p-4 pb-28 md:p-8">
       <RecordShelf
-        albums={shelfAlbums}
+        settings={shelfSettings}
+        albums={sorted}
         isCustomising={isCustomising}
         onCustomise={(customise) => void navigate({ search: customise ? { customise } : {} })}
         heading={
@@ -205,13 +185,13 @@ function EmptyCollection() {
       <div className="flex flex-wrap justify-center gap-3">
         <Link
           to="/discover"
-          className="inline-flex items-center gap-2 bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-5 py-2.5 rounded-full font-semibold text-sm transition-colors"
+          className="btn btn-main"
         >
           <Icons.Plus /> Search the catalog
         </Link>
         <Link
           to="/scan"
-          className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 px-5 py-2.5 rounded-full font-semibold text-sm transition-colors"
+          className="btn btn-quiet"
         >
           Scan a sleeve
         </Link>
@@ -232,12 +212,12 @@ function ChoiceMenu<Choice extends string>({
   onChange: (choice: Choice) => void;
 }) {
   return (
-    <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1.5 pl-3.5 pr-2 md:flex-none text-xs font-medium text-gray-500">
+    <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/5 pl-3.5 pr-2 text-xs font-medium text-gray-400 md:flex-none">
       {label}
       <select
         value={value}
         onChange={(event: { target: { value: string } }) => onChange(event.target.value as Choice)}
-        className="min-w-0 flex-1 truncate bg-transparent text-sm text-gray-200 focus:outline-none [&>option]:bg-vinyl-900"
+        className="min-w-0 flex-1 truncate bg-transparent text-xs font-semibold text-white focus:outline-none md:text-sm [&>option]:bg-vinyl-900"
       >
         {(Object.entries(options) as Array<[Choice, string]>).map(([choice, name]) => (
           <option key={choice} value={choice}>
