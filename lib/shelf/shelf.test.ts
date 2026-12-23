@@ -6,6 +6,7 @@ import { arrangeShelf } from './arrange';
 import { buildBookcase } from './bookcase';
 import { coverColours, isLight } from './colour';
 import { chooseDecorations, decorationsForGenres } from './decorate';
+import { pressingDetails, toPressings } from './pressings';
 import { DEFAULT_SHELF_SETTINGS, readShelfSettings, shownSettings } from './settings';
 
 const album = (artist: string, title = 'Untitled', year?: string) => {
@@ -199,10 +200,6 @@ test('saved choices are kept and anything unusable falls back to the default', (
     dividers: false,
     player: 'toString',
     playing: 'album-1',
-    vinyl: {
-      'album-1': { kind: 'splatter', main: '#ffffff', second: '#d7263d' },
-      'album-2': { kind: 'glitter', main: '#ffffff', second: '#d7263d' },
-    },
     extra: 'ignored',
   });
   assert.equal(settings.theme, 'metal');
@@ -213,7 +210,6 @@ test('saved choices are kept and anything unusable falls back to the default', (
   assert.equal(settings.dividers, false);
   assert.equal(settings.player, 'classic');
   assert.equal(settings.playing, 'album-1');
-  assert.deepEqual(settings.vinyl, { 'album-1': { kind: 'splatter', main: '#ffffff', second: '#d7263d' } });
   assert.ok(!('extra' in settings));
 });
 
@@ -228,6 +224,46 @@ test('"Just the records" hides the extras without forgetting them', () => {
   assert.equal(settings.playing, 'album-1');
   assert.equal(shownSettings({ ...settings, justRecords: false }).playing, 'album-1');
   assert.equal(DEFAULT_SHELF_SETTINGS.player, 'classic');
+});
+
+test('the shelf starts compact and remembers being expanded', () => {
+  assert.equal(readShelfSettings(null).expanded, false);
+  assert.equal(readShelfSettings({ expanded: true }).expanded, true);
+});
+
+test('the pocket player can be picked', () => {
+  assert.equal(readShelfSettings({ player: 'pocket' }).player, 'pocket');
+});
+
+// ---- Pressings
+
+const pressing = (id: string, more: Partial<VinylRecord> = {}): VinylRecord => ({
+  id,
+  artist: 'Queens of the Stone Age',
+  title: 'Rated R',
+  albumYear: '2000',
+  releaseGroupId: 'rated-r',
+  dateAdded: 1,
+  ...more,
+});
+
+test('every pressing of an album gets its own place, oldest first and side by side', () => {
+  const owned = toAlbums([
+    pressing('reissue', { year: '2020', coverUrl: 'reissue.jpg' }),
+    pressing('unknown'),
+    pressing('original', { year: '2000', coverUrl: 'original.jpg' }),
+    { id: 'other', artist: 'Radiohead', title: 'Kid A', dateAdded: 2 },
+  ]);
+  const places = arrangeShelf(toPressings(owned), byArtist).albums;
+  assert.deepEqual(places.map(({ id }) => id), ['original', 'reissue', 'unknown', 'other']);
+  assert.deepEqual(places.slice(0, 2).map(({ cover }) => cover.coverUrl), ['original.jpg', 'reissue.jpg']);
+  assert.deepEqual(places.map(({ records }) => records.length), [1, 1, 1, 1]);
+  assert.equal(places[1].year, '2000', 'filed by when the album came out');
+});
+
+test('pressings are described by what sets them apart', () => {
+  assert.equal(pressingDetails(pressing('a', { year: '2020', country: 'DE', format: '12" Vinyl', edition: 'red vinyl' })), '2020 · DE · 12" Vinyl · red vinyl');
+  assert.equal(pressingDetails(pressing('b')), '2000');
 });
 
 // ---- Colours

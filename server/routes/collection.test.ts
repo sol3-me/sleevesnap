@@ -747,3 +747,71 @@ test('a reissue still knows the year the album first came out', async () => {
     assert.deepEqual((await list()).map((r) => r.albumYear), ['1997']);
   });
 });
+
+// ── What each pressing's vinyl looks like ──────────────────────────────────
+
+const RED = { kind: 'splatter', main: '#d7263d', second: '#f4f1ea' };
+const colourIn = (port: number, id: string, vinyl: unknown, token = 'token-a') =>
+  requestJson(port, `/api/collection/${id}/vinyl`, 'PATCH', token, { vinyl });
+const vinylOf = (records: any[]) => Object.fromEntries(records.map((r) => [r.musicBrainzId ?? r.id, r.vinyl]));
+
+test("colouring one pressing leaves the album's other pressings alone", async () => {
+  await withCollection(async ({ save, list, port }) => {
+    const { records } = (await save([edition('lp'), edition('reissue')])).json;
+    const reissue = records.find((r: any) => r.musicBrainzId === 'reissue');
+    const res = await colourIn(port, reissue.id, RED);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.json.record.vinyl, RED);
+    assert.deepEqual(vinylOf(await list()), { lp: undefined, reissue: RED });
+    assert.equal((await colourIn(port, reissue.id, null)).statusCode, 200);
+    assert.deepEqual(vinylOf(await list()), { lp: undefined, reissue: undefined });
+  });
+});
+
+test('a vinyl look that cannot be drawn is refused', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'mine', musicbrainz_id: 'lp' });
+    for (const bad of [undefined, 'red', { ...RED, kind: 'glitter' }, { ...RED, main: 'red' }, { kind: 'solid', main: '#d7263d' }]) {
+      assert.equal((await colourIn(port, 'mine', bad)).statusCode, 400);
+    }
+    assert.deepEqual(vinylOf(await list()), { lp: undefined });
+  });
+});
+
+test("nobody can colour someone else's record", async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'mine', musicbrainz_id: 'lp' });
+    const res = await colourIn(port, 'mine', RED, 'token-b');
+    assert.deepEqual([res.statusCode, res.json], [404, { error: 'Record not found' }]);
+    assert.deepEqual(vinylOf(await list()), { lp: undefined });
+  });
+});
+
+test("a vinyl's look stays with its pressing, and isn't passed on when another replaces it", async () => {
+  await withCollection(async ({ save, list, port }) => {
+    insertRow({ id: 'mine', musicbrainz_id: 'red-lp', release_group_id: GROUP });
+    assert.equal((await colourIn(port, 'mine', RED)).statusCode, 200);
+    await save([edition('black-lp')]);
+    assert.deepEqual(vinylOf(await list()), { 'black-lp': undefined });
+  });
+});
+
+test('saying which edition a record is keeps the look it was given', async () => {
+  await withCollection(async ({ save, list, port }) => {
+    insertRow({ id: 'mine', release_group_id: GROUP });
+    assert.equal((await colourIn(port, 'mine', RED)).statusCode, 200);
+    await save([edition('red-lp')]);
+    assert.deepEqual(vinylOf(await list()), { 'red-lp': RED });
+  });
+});
+
+test('an imported backup brings back vinyl looks, ignoring ones that make no sense', async () => {
+  await withCollection(async ({ list, port }) => {
+    const records = [
+      { ...edition('lp'), id: 'one', vinyl: RED },
+      { ...edition('reissue'), id: 'two', vinyl: { kind: 'glitter' } },
+    ];
+    assert.equal((await requestJson(port, '/api/collection/import', 'POST', 'token-a', { records })).json.added, 2);
+    assert.deepEqual(vinylOf(await list()), { lp: RED, reissue: undefined });
+  });
+});

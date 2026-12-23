@@ -24,6 +24,33 @@ export interface VinylRecord {
   coverSource?: 'user' | 'musicbrainz';
   dateAdded: number;
   notes?: string;
+  /** What this pressing's vinyl looks like. Plain black when missing. */
+  vinyl?: VinylLook;
+}
+
+export interface VinylLook {
+  kind: 'solid' | 'clear' | 'splatter' | 'marble' | 'half';
+  main: string;
+  /** Only used by the two-colour kinds. */
+  second: string;
+}
+
+export interface Song {
+  /** As printed on the release: "A1" on vinyl, "1" on a CD. */
+  number: string;
+  /** Which disc it's on, from 1. */
+  disc: number;
+  title: string;
+  seconds?: number;
+}
+
+/** What's worth reading on a sleeve, from MusicBrainz. */
+export interface RecordDetails {
+  songs: Song[];
+  /** Only known when the exact edition is. */
+  label?: string;
+  catalogNumber?: string;
+  barcode?: string;
 }
 
 export interface SearchRelease extends VinylRecord {
