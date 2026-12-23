@@ -36,7 +36,7 @@ const LAST_ADDED = Date.UTC(2026, 10, 28, 15);
 type Group = Awaited<ReturnType<typeof fetchAllReleaseGroupCandidatesByArtistBrowse>>[number];
 
 const plain = (text: string) =>
-  text.normalize('NFKD').replace(/[‘’“”"'‐]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  text.normalize('NFKD').replace(/[‘’“”"'‐[\]]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const isVinyl = (release: SearchReleaseResult) => /vinyl/i.test(release.format ?? '');
 
 /** MusicBrainz can be too busy for minutes at a time, which is worth waiting out here. */
@@ -104,6 +104,7 @@ await mkdir(path.join(OUT, 'art'), { recursive: true });
 await mkdir(path.join(OUT, 'albums'), { recursive: true });
 const gateway = createMusicBrainzCatalogGateway(APP);
 
+const notFound: string[] = [];
 const artists: ArtistSearchEntity[] = [];
 const groups: Array<Group & { artistId: string; hasArt: boolean }> = [];
 for (const name of new Set(DEMO_ALBUMS.map(({ artist }) => artist))) {
@@ -125,13 +126,15 @@ for (const name of new Set(DEMO_ALBUMS.map(({ artist }) => artist))) {
     ...all.filter(({ primaryType }) => primaryType !== 'Album').sort(popular).slice(0, MAX_SINGLES),
   ]);
   for (const { title } of DEMO_ALBUMS.filter((album) => album.artist === name)) {
-    if (![...picked].some((group) => isStudio(group) && plain(group.title) === plain(title))) throw new Error(`No album ${name} - ${title}`);
+    if (![...picked].some((group) => isStudio(group) && plain(group.title) === plain(title))) notFound.push(`${name} - ${title}`);
   }
   for (const group of [...picked].sort(compareDiscographyCandidates)) {
     groups.push({ ...group, artistId: artist.id, hasArt: false });
   }
   console.log(`[demo] ${name}: ${picked.size} of ${all.length}`);
 }
+
+if (notFound.length > 0) throw new Error(`Not on MusicBrainz under these names: ${notFound.join('; ')}`);
 
 const nameOf = new Map(artists.map(({ id, name }) => [id, plain(name)]));
 const demoAlbumFor = (group: Group & { artistId: string }) =>
