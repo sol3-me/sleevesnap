@@ -29,12 +29,13 @@ export interface LiveConfig extends ScanLimits {
   geminiModel: string;
   openRouterModel: string;
   liveLookup: FeatureRollout;
+  sleeveStraightening: FeatureRollout;
 }
 
 export interface UserAccess {
   limit: number;
   isAdmin: boolean;
-  features: { liveLookup: boolean };
+  features: { liveLookup: boolean; sleeveStraightening: boolean };
 }
 
 const SCOPE = 'live-config';
@@ -60,6 +61,7 @@ function fallbackConfig(): LiveConfig {
     geminiModel: FALLBACK_GEMINI_MODEL,
     openRouterModel: FALLBACK_OPENROUTER_MODEL,
     liveLookup: 'off',
+    sleeveStraightening: 'admins',
   };
 }
 
@@ -155,6 +157,12 @@ export async function refreshLiveConfig(source: LiveConfigSource): Promise<void>
       fallback.openRouterModel,
     ),
     liveLookup: resolve('live_lookup', parseRollout, current.liveLookup, fallback.liveLookup),
+    sleeveStraightening: resolve(
+      'sleeve_straightening',
+      parseRollout,
+      current.sleeveStraightening,
+      fallback.sleeveStraightening,
+    ),
   };
 }
 
@@ -180,9 +188,11 @@ export function accessFor(user: AuthenticatedUser): UserAccess {
   const isAdmin = email !== null && config.admins.includes(email);
   const personal = email !== null && Object.hasOwn(config.people, email) ? config.people[email] : undefined;
 
+  const canSee = (rollout: FeatureRollout) => rollout === 'everyone' || (rollout === 'admins' && isAdmin);
+
   return {
     limit: personal ?? (isAdmin ? config.adminLimit : config.defaultLimit),
     isAdmin,
-    features: { liveLookup: config.liveLookup === 'everyone' || (config.liveLookup === 'admins' && isAdmin) },
+    features: { liveLookup: canSee(config.liveLookup), sleeveStraightening: canSee(config.sleeveStraightening) },
   };
 }

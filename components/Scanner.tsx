@@ -11,6 +11,7 @@ import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../componen
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
 import { useSaveAlbumMutation } from '../hooks/useCollection';
+import { useFeatures } from '../hooks/useFeatures';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { bestGuess, confidenceTier, confidenceTierLabel, guessToFields } from '../lib/aiGuessFields';
@@ -31,9 +32,9 @@ import { openRearCamera } from '../lib/camera';
 import { devicePhotoStore } from '../lib/devicePhotoStore';
 import { createKeptPhoto, wasIdentified } from '../lib/keptPhoto';
 import { triggerImageDownload } from '../lib/downloadImage';
-import { toUploadPhoto } from '../lib/resizePhoto';
+import { takeSleevePhoto } from '../lib/sleevePhoto';
 import { SNAP_TEXT_OUTLINE } from '../lib/snapOutline';
-import { videoSquare, viewfinderSquare } from '../lib/viewfinder';
+import { viewfinderSquare } from '../lib/viewfinder';
 import { logEvent, logWarn } from '../services/telemetry';
 import {
   appendScanHistorySearch,
@@ -145,6 +146,7 @@ export const Scanner: React.FC<ScannerProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const isMounted = useRef(true);
   const { ring, onPointerDown } = useTapToFocus(videoRef);
+  const { sleeveStraightening } = useFeatures();
 
   const [stage, setStage] = useState<Stage>('capture');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -298,16 +300,12 @@ export const Scanner: React.FC<ScannerProps> = ({
 
     // Take the frame before anything else: any delay here is time for the phone
     // to move and blur the photo. The stamp then plays over the finished photo.
-    const source = videoSquare(container.getBoundingClientRect(), {
-      width: video.videoWidth,
-      height: video.videoHeight,
-    });
-    const photo = toUploadPhoto(video, { left: source.left, top: source.top, width: source.size, height: source.size });
+    const photo = takeSleevePhoto(video, container.getBoundingClientRect(), sleeveStraightening);
     setIsStamping(true);
     window.setTimeout(() => setIsStamping(false), STAMP_MS);
     stopCamera();
     processImage(photo, 'camera');
-  }, [isVideoReady, stopCamera]);
+  }, [isVideoReady, stopCamera, sleeveStraightening]);
 
   /** Shared by file-input selection and drag-and-drop. */
   const handleFile = useCallback((file: File, method: CaptureMethod) => {

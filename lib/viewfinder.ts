@@ -10,7 +10,7 @@ export interface Square {
 }
 
 /** Fraction of the shorter side the square capture frame occupies. */
-const FRAME_RATIO = 0.82;
+export const FRAME_RATIO = 0.82;
 
 /** The capture frame, centred within the camera view. */
 export function viewfinderSquare(container: Size): Square {
