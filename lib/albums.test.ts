@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VinylRecord } from '../types';
-import { AlbumGrouping, AlbumSort, arrangeAlbums, findAlbum, toAlbums } from './albums.js';
+import { albumCoverUrls, AlbumGrouping, AlbumSort, arrangeAlbums, findAlbum, toAlbums } from './albums.js';
 
 let nextId = 0;
 const record = (artist: string, title: string, fields: Partial<VinylRecord> = {}): VinylRecord => ({
@@ -42,6 +42,19 @@ test('the year is when the album first came out, or the earliest edition when th
 test("the user's own photo is the album's cover when there is one", () => {
   const [album] = toAlbums([record('Blur', 'Parklife'), record('Blur', 'Parklife', { id: 'mine', coverSource: 'user' })]);
   assert.equal(album?.cover.id, 'mine');
+});
+
+test("going back to the MusicBrainz cover puts the user's photo last, and choosing the photo puts it first", () => {
+  const photo = { coverUrl: '/covers/mine.jpg', thumbnailUrl: 'https://example.com/covers/mine-thumb.jpg', musicBrainzId: 'lp' };
+  const official = [
+    'https://coverartarchive.org/release-group/group-Parklife/front-500',
+    'https://coverartarchive.org/release/lp/front-500',
+  ];
+  const photos = [photo.coverUrl, photo.thumbnailUrl];
+  const urls = (coverSource: 'user' | 'musicbrainz') =>
+    albumCoverUrls(toAlbums([record('Blur', 'Parklife', { ...photo, coverSource })])[0]);
+  assert.deepEqual(urls('musicbrainz'), [...official, ...photos]);
+  assert.deepEqual(urls('user'), [...photos, ...official]);
 });
 
 test('records with no album id join the album with the same artist and title, in either order', () => {
