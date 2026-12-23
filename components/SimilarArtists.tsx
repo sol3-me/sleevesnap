@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useCollectionQuery } from '../hooks/useCollection';
 import { toAlbums } from '../lib/albums';
+import { isDemo } from '../lib/demo/isDemo';
 import { getSimilarArtists } from '../services/artistService';
 
 const nameKey = (name: string) => name.trim().toLowerCase();
@@ -18,6 +19,9 @@ export function SimilarArtists({ artistId }: { artistId: string }) {
     staleTime: Infinity,
     retry: false,
   });
+
+  // The demo is built without them when ListenBrainz can't be asked.
+  if (isDemo && artists.length === 0) return null;
 
   const ownedAlbums = new Map<string, number>();
   for (const { artist } of toAlbums(collection)) {

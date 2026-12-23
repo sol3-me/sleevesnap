@@ -15,6 +15,7 @@ import {
   sortTypeBuckets,
   typeBucketForGroup,
 } from '../lib/filters';
+import { isDemo } from '../lib/demo/isDemo';
 import { resolveArtistEntityByName } from '../lib/entityResolvers';
 import { logEvent, logWarn } from '../services/telemetry';
 import {
@@ -813,7 +814,7 @@ export function DiscoverView() {
 
       {!shouldShowEntityPicker && !isSearching && hasCommittedGroupSearch && searchPage.total === 0 && (
         <div className="text-center text-gray-500 mt-10">
-          No results found. Try a different query.
+          {isDemo ? 'Not in the demo, which only covers the artists in this collection.' : 'No results found. Try a different query.'}
         </div>
       )}
 
