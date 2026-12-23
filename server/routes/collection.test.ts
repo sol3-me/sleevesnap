@@ -815,3 +815,46 @@ test('an imported backup brings back vinyl looks, ignoring ones that make no sen
     assert.deepEqual(vinylOf(await list()), { lp: RED, reissue: undefined });
   });
 });
+
+// ── When each pressing was added ───────────────────────────────────────────
+
+const redate = (port: number, id: string, dateAdded: unknown, token = 'token-a') =>
+  requestJson(port, `/api/collection/${id}/date-added`, 'PATCH', token, { dateAdded });
+const datesOf = (records: any[]) => Object.fromEntries(records.map((r) => [r.musicBrainzId ?? r.id, r.dateAdded]));
+
+test("changing when one pressing was added leaves the album's other pressings alone", async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'one', musicbrainz_id: 'lp', release_group_id: GROUP });
+    insertRow({ id: 'two', musicbrainz_id: 'reissue', release_group_id: GROUP });
+    const before = datesOf(await list());
+    // Before 1970, which is a negative number.
+    const bought = Date.UTC(1965, 5, 1);
+    const res = await redate(port, 'two', bought);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json.record.dateAdded, bought);
+    assert.deepEqual(datesOf(await list()), { ...before, reissue: bought });
+  });
+});
+
+test('a date that makes no sense is refused', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'mine', musicbrainz_id: 'lp' });
+    const before = datesOf(await list());
+    const nextWeek = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    for (const bad of [undefined, null, '2020-01-01', 1.5, nextWeek, Date.UTC(1800, 0, 1)]) {
+      const res = await redate(port, 'mine', bad);
+      assert.deepEqual([res.statusCode, Object.keys(res.json)], [400, ['error']], String(bad));
+    }
+    assert.deepEqual(datesOf(await list()), before);
+  });
+});
+
+test("nobody can change when someone else's record was added", async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'mine', musicbrainz_id: 'lp' });
+    const before = datesOf(await list());
+    const res = await redate(port, 'mine', Date.UTC(2020, 0, 1), 'token-b');
+    assert.deepEqual([res.statusCode, res.json], [404, { error: 'Record not found' }]);
+    assert.deepEqual(datesOf(await list()), before);
+  });
+});
