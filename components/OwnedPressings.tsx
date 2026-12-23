@@ -7,7 +7,7 @@ import { Icons } from './Icons';
 import { RecordEditor } from './shelf/RecordEditor';
 import { VinylDisc } from './shelf/VinylDisc';
 
-/** Every pressing of an album the user has, each with its own sleeve and vinyl to change. */
+/** Every pressing of an album the user has, each with its own sleeve, vinyl and added date to change. */
 export function OwnedPressings({ album }: { album: Album }) {
   const [editingId, setEditingId] = useState<string>();
   const pressings = toPressings([album]);
@@ -26,7 +26,12 @@ export function OwnedPressings({ album }: { album: Album }) {
                 <VinylDisc look={pressing.cover.vinyl} label={rememberedColours(pressing)} pixels={150} className="absolute right-0 top-0.5 h-15 w-15" />
                 <AlbumCover urls={albumCoverUrls(pressing)} className="relative h-16 w-16 rounded-sm" />
               </span>
-              <span className="min-w-0 flex-1 text-sm text-gray-300">{details}</span>
+              <span className="min-w-0 flex-1 text-sm text-gray-300">
+                {details}
+                {pressings.length > 1 && (
+                  <span className="mt-0.5 block text-xs text-gray-500">Added {new Date(pressing.dateAdded).toLocaleDateString()}</span>
+                )}
+              </span>
               <button
                 type="button"
                 aria-label={`Edit ${details}`}

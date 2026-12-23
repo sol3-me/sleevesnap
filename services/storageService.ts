@@ -78,6 +78,17 @@ export const setRecordVinyl = async (id: string, vinyl: VinylLook | null): Promi
   return ((await res.json()) as { record: VinylRecord }).record;
 };
 
+/** Changes when a pressing joined the collection. */
+export const setRecordDateAdded = async (id: string, dateAdded: number): Promise<VinylRecord> => {
+  const res = await apiFetch(`/api/collection/${encodeURIComponent(id)}/date-added`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dateAdded }),
+  });
+  if (!res.ok) throw new Error('Failed to save the date.');
+  return ((await res.json()) as { record: VinylRecord }).record;
+};
+
 export const getRecordDetails = async (id: string): Promise<RecordDetails> => {
   const res = await apiFetch(`/api/records/${encodeURIComponent(id)}/details`);
   if (!res.ok) throw new Error('Failed to load songs.');

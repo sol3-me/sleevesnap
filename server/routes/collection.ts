@@ -188,6 +188,30 @@ collectionRouter.patch('/:id/vinyl', (req, res) => {
   res.json({ record: rowToRecord(db.prepare('SELECT * FROM collection WHERE id = ?').get(req.params.id) as CollectionRow) });
 });
 
+const EARLIEST_DATE_ADDED = Date.UTC(1899, 11, 31);
+const A_DAY = 24 * 60 * 60 * 1000;
+
+// PATCH /api/collection/:id/date-added – when this pressing joined the collection, in milliseconds.
+collectionRouter.patch('/:id/date-added', (req, res) => {
+  const uid = requireUid(req, res);
+  if (!uid) return;
+
+  const { dateAdded } = (req.body ?? {}) as { dateAdded?: unknown };
+  // A day's leeway, as the user's clock may be ahead of this one.
+  const isPossible =
+    Number.isInteger(dateAdded) && (dateAdded as number) >= EARLIEST_DATE_ADDED && (dateAdded as number) <= Date.now() + A_DAY;
+  if (!isPossible) {
+    res.status(400).json({ error: 'dateAdded must be a time from 1900 until now' });
+    return;
+  }
+  const { changes } = db.prepare('UPDATE collection SET date_added = ? WHERE id = ? AND user_id = ?').run(dateAdded, req.params.id, uid);
+  if (changes === 0) {
+    res.status(404).json({ error: 'Record not found' });
+    return;
+  }
+  res.json({ record: rowToRecord(db.prepare('SELECT * FROM collection WHERE id = ?').get(req.params.id) as CollectionRow) });
+});
+
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 const textOrNull = (value: unknown) => (isText(value) ? value : null);
 
