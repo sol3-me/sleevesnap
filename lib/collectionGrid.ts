@@ -25,5 +25,5 @@ export function collectionGridFor(size: CardSize, isMobile: boolean): Collection
     return { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))`, density };
   }
   const width = DESKTOP_CARD_WIDTH_PX[size];
-  return { gridTemplateColumns: `repeat(auto-fill, minmax(${width}px, ${width}px))`, density: 'full' };
+  return { gridTemplateColumns: `repeat(auto-fill, minmax(${width}px, 1fr))`, density: 'full' };
 }
