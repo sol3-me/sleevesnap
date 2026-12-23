@@ -185,12 +185,12 @@ test('Add many keeps photos to review, and adds the album chosen for each', asyn
   await call('POST', '/api/captures', { id: 'other', photo: 'cat' });
   await call('POST', '/api/captures', { id: 'other', photo: 'cat' });
   const tray = async () => (await call<CaptureTray>('GET', '/api/captures')).body;
-  assert.deepEqual((await tray()).items.map(({ id, status }) => [id, status]), [['owned', 'possibly_owned'], ['other', 'waiting_for_scans']]);
+  assert.deepEqual((await tray()).items.map(({ id, status }) => [id, status]), [['owned', 'possibly_owned'], ['other', 'unrecognised']]);
   assert.equal((await tray()).isRunning, false);
 
   const wall = { releaseGroupId: 'wall', artist: 'Pink Floyd', title: 'The Wall', releaseGroupUrl: 'https://musicbrainz.org/release-group/wall' };
   assert.equal((await call<{ status: string }>('PATCH', '/api/captures/other', { action: 'choose', group: wall })).body.status, 'ready');
-  assert.equal((await call<{ status: string }>('PATCH', '/api/captures/owned', { action: 'not_this_one' })).body.status, 'waiting_for_scans');
+  assert.equal((await call<{ status: string }>('PATCH', '/api/captures/owned', { action: 'not_this_one' })).body.status, 'unrecognised');
   assert.deepEqual((await call('POST', '/api/captures/add', { ids: ['other', 'owned'] })).body, { added: ['other'], alreadyOwned: [], skipped: ['owned'] });
   assert.equal((await collection())[0].title, 'The Wall');
   await call('DELETE', '/api/captures/owned');

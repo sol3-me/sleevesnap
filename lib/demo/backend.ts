@@ -1,4 +1,4 @@
-import type { ArtistSearchEntity, CaptureItem, LabelSearchEntity, RecordDetails, SearchResultGroup, Song, VinylLook, VinylRecord } from '../../types';
+import type { ArtistSearchEntity, CaptureItem, LabelSearchEntity, RecordDetails, SearchIntent, SearchResultGroup, Song, VinylLook, VinylRecord } from '../../types';
 import type { UserSettings } from '../../services/settingsService';
 
 export type DemoGroup = Omit<SearchResultGroup, 'releaseGroupUrl' | 'thumbnailUrl'> & { artistId: string };
@@ -53,8 +53,398 @@ export interface DemoBackendDeps {
   now?(): number;
 }
 
-export type ApiHandler = (url: string, init?: RequestInit) => Promise<Response>;
+export type ApiHandler = (input: string, init?: RequestInit) => Promise<Response>;
 
-export function createDemoBackend(_deps: DemoBackendDeps): ApiHandler {
-  return async () => Response.json({ error: 'Not in the demo' }, { status: 404 });
+/** Two photos of one sleeve differ by at most this many bits, as in server/photoMatch.ts. */
+const PHOTO_MATCH_THRESHOLD = 15;
+
+const artOf = (albumId: string) => `/demo-data/art/${albumId}.jpg`;
+const albumPage = (albumId: string) => `https://musicbrainz.org/release-group/${albumId}`;
+const photoUrl = (photo: string) => `data:image/jpeg;base64,${photo}`;
+
+/** Text as it's compared in searches: no case, accents or punctuation. */
+const plain = (text: string) =>
+  text.normalize('NFKD').replace(/[\p{M}'’‘]/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+const hasWords = (text: string, query: string) => {
+  const words = plain(text).split(' ');
+  return plain(query).split(' ').every((wanted) => words.some((word) => word.startsWith(wanted)));
+};
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function differentBits(a: string, b: string): number {
+  let bits = 0;
+  for (let i = 0; i < a.length; i++) {
+    for (let left = parseInt(a[i], 16) ^ parseInt(b[i], 16); left; left >>= 1) bits += left & 1;
+  }
+  return bits;
+}
+
+const toGroup = ({ artistId: _artistId, ...group }: DemoGroup): SearchResultGroup => ({
+  ...group,
+  releaseGroupUrl: albumPage(group.releaseGroupId),
+  thumbnailUrl: artOf(group.releaseGroupId),
+});
+
+/** An edition as the real search returns it, and so as it's saved. */
+function toRelease(edition: DemoEdition, group: DemoGroup): VinylRecord {
+  const { id, title = group.title, artist = group.artist, date, status = 'Official' } = edition;
+  return {
+    id: `search-${id}`,
+    artist,
+    title,
+    year: date?.slice(0, 4),
+    releaseDate: date,
+    genre: group.primaryType,
+    format: edition.format,
+    country: edition.country,
+    releaseStatus: status,
+    edition: edition.edition,
+    musicBrainzId: id,
+    releaseGroupId: group.releaseGroupId,
+    releaseGroupTitle: group.title,
+    releaseGroupUrl: albumPage(group.releaseGroupId),
+    releaseUrl: `https://musicbrainz.org/release/${id}`,
+    thumbnailUrl: artOf(group.releaseGroupId),
+    coverUrl: artOf(group.releaseGroupId),
+    dateAdded: 0,
+  };
+}
+
+interface PageRequest {
+  query?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+function pageOf<T>(items: T[], { query = '', page = 1, pageSize = 10 }: PageRequest) {
+  const start = (page - 1) * pageSize;
+  return { query, page, pageSize, total: items.length, hasMore: start + pageSize < items.length, items: items.slice(start, start + pageSize) };
+}
+
+function searchGroups(catalog: DemoCatalog, query: string | undefined, intent: SearchIntent | undefined): DemoGroup[] {
+  if (!intent) {
+    const wanted = plain(query ?? '');
+    const found = catalog.groups.filter(({ artist, title }) => hasWords(`${artist} ${title}`, wanted));
+    // An album called exactly that goes above everything else by, or named like, it.
+    return found.sort((a, b) => Number(plain(b.title) === wanted) - Number(plain(a.title) === wanted));
+  }
+  const { artistId, artist, title, year, labelId, label, primaryTypes = [], excludePrimaryTypes = [] } = intent;
+  // As on the real server, a label's name only counts when nothing else was asked for.
+  const labelName = artistId || artist || title || year || labelId ? undefined : label;
+  const onLabels =
+    (labelId || labelName) &&
+    new Set(catalog.labels.filter(({ id, name }) => (labelId ? id === labelId : hasWords(name, labelName!))).flatMap(({ groupIds }) => groupIds));
+  const isType = (types: string[], type = '') => types.some((wanted) => sameName(wanted, type));
+  return catalog.groups.filter(
+    (group) =>
+      (artistId ? group.artistId === artistId : !artist || hasWords(group.artist, artist)) &&
+      (!title || hasWords(group.title, title)) &&
+      (!year || group.firstReleaseDate?.startsWith(year.slice(0, 4))) &&
+      (!onLabels || onLabels.has(group.releaseGroupId)) &&
+      (primaryTypes.length === 0 || isType(primaryTypes, group.primaryType)) &&
+      !isType(excludePrimaryTypes, group.primaryType),
+  );
+}
+
+type Handler = (params: string[], body: any) => unknown;
+
+/** Thrown to answer with an error. */
+class Refused extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+/**
+ * Stands in for the server during the demo. It answers the same requests as
+ * server/routes, from files collected in advance, and keeps a visitor's
+ * changes in their own browser. A route it doesn't know is an error, never a
+ * request to the real server.
+ */
+export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
+  const { newId = () => crypto.randomUUID(), now = Date.now } = deps;
+
+  let loading: Promise<{ catalog: DemoCatalog; state: DemoState }> | undefined;
+  const load = () =>
+    (loading ??= start().catch((err) => {
+      loading = undefined;
+      throw err;
+    }));
+
+  async function start() {
+    const catalog = await deps.loadCatalog();
+    const saved = deps.readState();
+    if (saved) return { catalog, state: saved };
+    const collection = await Promise.all(
+      catalog.collection.map(async ({ releaseId, groupId, ...copy }): Promise<VinylRecord> => {
+        const group = catalog.groups.find(({ releaseGroupId }) => releaseGroupId === groupId)!;
+        const edition = (await deps.loadAlbum(groupId)).releases.find(({ id }) => id === releaseId)!;
+        return { ...toRelease(edition, group), ...copy, id: `demo-${releaseId}`, coverSource: 'musicbrainz' };
+      }),
+    );
+    const settings: UserSettings = { cardSize: 'M', preferredFormat: null, preferredRegion: null, shelf: null };
+    return { catalog, state: { collection, settings, captures: [] } };
+  }
+
+  const hashes = new Map<string, Promise<string>>();
+  const hashOf = (photo: string) => {
+    const known = hashes.get(photo) ?? deps.hashPhoto(photo);
+    hashes.set(photo, known);
+    return known;
+  };
+
+  /** The owned record that looks most like a photo, if any is close enough. */
+  async function ownedSleeve(photo: string, collection: VinylRecord[]): Promise<VinylRecord | undefined> {
+    const wanted = await deps.hashPhoto(photo).catch(() => {
+      throw new Refused(400, 'Could not process image');
+    });
+    const compared = await Promise.all(
+      collection.map(async (record) => {
+        const pictures = [record.coverUrl, record.thumbnailUrl].filter((url): url is string => Boolean(url));
+        const bits = await Promise.all(pictures.map((url) => hashOf(url).then((hash) => differentBits(wanted, hash), () => Infinity)));
+        return { record, bits: Math.min(...bits) };
+      }),
+    );
+    const [closest] = compared.sort((a, b) => a.bits - b.bits);
+    return closest && closest.bits <= PHOTO_MATCH_THRESHOLD ? closest.record : undefined;
+  }
+
+  function routes(catalog: DemoCatalog, state: DemoState): Array<[method: string, path: RegExp, handler: Handler]> {
+    const find = (id: string) => {
+      const record = state.collection.find((owned) => owned.id === id);
+      if (!record) throw new Refused(404, 'Record not found');
+      return record;
+    };
+    const change = (id: string, changes: Partial<VinylRecord>) => ({ record: Object.assign(find(id), changes) });
+    const albumYear = (albumId: string) =>
+      catalog.groups.find(({ releaseGroupId }) => releaseGroupId === albumId)?.firstReleaseDate?.slice(0, 4);
+    const isDuplicate = ({ musicBrainzId, artist, title }: VinylRecord) =>
+      state.collection.some((owned) =>
+        musicBrainzId
+          ? owned.musicBrainzId === musicBrainzId
+          : !owned.musicBrainzId && sameName(owned.artist, artist) && sameName(owned.title, title),
+      );
+    const add = (record: VinylRecord) => {
+      if (isDuplicate(record)) return false;
+      state.collection.push({ coverSource: 'musicbrainz', ...record });
+      return true;
+    };
+    const ownedOf = (albumId: string, artist: string, title: string) =>
+      state.collection.filter((record) =>
+        record.releaseGroupId ? record.releaseGroupId === albumId : sameName(record.artist, artist) && sameName(record.title, title),
+      );
+    const withoutEdition = (albumId: string, artist: string, title: string, releaseDate?: string): VinylRecord => ({
+      id: newId(),
+      artist,
+      title,
+      year: releaseDate?.slice(0, 4),
+      albumYear: albumYear(albumId),
+      releaseDate,
+      releaseGroupId: albumId,
+      releaseGroupTitle: title,
+      releaseGroupUrl: albumPage(albumId),
+      coverUrl: artOf(albumId),
+      coverSource: 'musicbrainz',
+      dateAdded: now(),
+    });
+
+    /** As PUT /api/collection/albums/:id: these become the owned editions, reusing the records already there. */
+    const saveAlbum: Handler = ([albumId], { artist, title, editions, releaseDate, photo }) => {
+      const owned = ownedOf(albumId, artist, title).sort((a, b) => a.dateAdded - b.dateAdded);
+      const ownPhoto: Partial<VinylRecord> = photo && owned.length === 0 ? { coverUrl: photoUrl(photo), coverSource: 'user' } : {};
+      if (editions.length === 0) {
+        if (owned.length > 0) throw new Refused(400, 'at least one edition is required for an album you own');
+        const record = { ...withoutEdition(albumId, artist, title, releaseDate), ...ownPhoto };
+        state.collection.push(record);
+        return { records: [record] };
+      }
+
+      const chosen = editions as VinylRecord[];
+      const kept = owned.filter((record) => chosen.some(({ musicBrainzId }) => musicBrainzId === record.musicBrainzId));
+      const dropped = owned.filter((record) => !kept.includes(record));
+      const records = [...kept];
+      for (const { id: _id, dateAdded: _date, notes: _notes, ...edition } of chosen) {
+        if (kept.some(({ musicBrainzId }) => musicBrainzId === edition.musicBrainzId)) continue;
+        const replaced = dropped.shift();
+        if (replaced) {
+          const isOwnCover = replaced.coverSource === 'user';
+          Object.assign(replaced, {
+            ...edition,
+            releaseGroupId: albumId,
+            coverSource: replaced.coverSource,
+            coverUrl: isOwnCover ? replaced.coverUrl : edition.coverUrl,
+            thumbnailUrl: isOwnCover ? replaced.thumbnailUrl : edition.thumbnailUrl,
+            // A different pressing doesn't look like the last one.
+            vinyl: replaced.musicBrainzId ? undefined : replaced.vinyl,
+          });
+          records.push(replaced);
+        } else {
+          const record: VinylRecord = {
+            ...edition,
+            id: newId(),
+            releaseGroupId: albumId,
+            albumYear: albumYear(albumId),
+            genres: owned[0]?.genres,
+            coverSource: 'musicbrainz',
+            dateAdded: now(),
+            ...(records.length === 0 && ownPhoto),
+          };
+          state.collection.push(record);
+          records.push(record);
+        }
+      }
+
+      // What the visitor gave the album outlives the edition it was attached to.
+      const [heir] = records;
+      for (const record of dropped) {
+        heir.dateAdded = Math.min(heir.dateAdded, record.dateAdded);
+        if (record.coverSource === 'user' && heir.coverSource !== 'user') {
+          Object.assign(heir, { coverUrl: record.coverUrl, thumbnailUrl: record.thumbnailUrl, coverSource: 'user' });
+        }
+      }
+      state.collection = state.collection.filter((record) => !dropped.includes(record));
+      return { records };
+    };
+
+    const findCapture = (id: string) => {
+      const item = state.captures.find((capture) => capture.id === id);
+      if (!item) throw new Refused(404, 'Photo not found');
+      return item;
+    };
+
+    const addCaptures: Handler = (_params, { ids }) => {
+      const result = { added: [] as string[], alreadyOwned: [] as string[], skipped: [] as string[] };
+      for (const id of new Set<string>(ids)) {
+        const item = state.captures.find((capture) => capture.id === id);
+        if (item?.status !== 'ready' || !item.chosenGroup) {
+          result.skipped.push(id);
+          continue;
+        }
+        const { releaseGroupId, artist, title, firstReleaseDate } = item.chosenGroup;
+        if (ownedOf(releaseGroupId, artist, title).length > 0) {
+          result.alreadyOwned.push(id);
+        } else {
+          state.collection.push({ ...withoutEdition(releaseGroupId, artist, title, firstReleaseDate), thumbnailUrl: item.photoUrl });
+          result.added.push(id);
+        }
+        state.captures = state.captures.filter((capture) => capture !== item);
+      }
+      return result;
+    };
+
+    return [
+      ['GET', /^\/api\/collection$/, () => [...state.collection].sort((a, b) => b.dateAdded - a.dateAdded)],
+      ['POST', /^\/api\/collection$/, (_params, record) => {
+        if (!add(record)) throw new Refused(409, 'Record already in collection');
+        return { success: true };
+      }],
+      ['DELETE', /^\/api\/collection$/, () => {
+        state.collection = [];
+        return { success: true };
+      }],
+      ['POST', /^\/api\/collection\/import$/, (_params, { records }) => {
+        const added = (records as VinylRecord[]).filter(add).length;
+        return { added, duplicates: records.length - added };
+      }],
+      ['PUT', /^\/api\/collection\/albums\/([^/]+)$/, saveAlbum],
+      ['DELETE', /^\/api\/collection\/([^/]+)$/, ([id]) => {
+        state.collection = state.collection.filter((record) => record.id !== id);
+        return { success: true };
+      }],
+      ['PATCH', /^\/api\/collection\/([^/]+)\/vinyl$/, ([id], { vinyl }) => change(id, { vinyl: vinyl ?? undefined })],
+      ['PATCH', /^\/api\/collection\/([^/]+)\/date-added$/, ([id], { dateAdded }) => change(id, { dateAdded })],
+      ['PATCH', /^\/api\/collection\/([^/]+)\/cover$/, ([id], { photo }) => {
+        const { releaseGroupId } = find(id);
+        const official = releaseGroupId && artOf(releaseGroupId);
+        return photo
+          ? change(id, { coverUrl: photoUrl(photo), thumbnailUrl: photoUrl(photo), coverSource: 'user' })
+          : change(id, { coverUrl: official, thumbnailUrl: official, coverSource: 'musicbrainz' });
+      }],
+
+      ['GET', /^\/api\/records\/([^/]+)\/details$/, async ([id]) => {
+        const { releaseGroupId, musicBrainzId = '' } = find(id);
+        if (!releaseGroupId) return { songs: [] };
+        const { details, songs } = await deps.loadAlbum(releaseGroupId);
+        return details[musicBrainzId] ?? { songs };
+      }],
+
+      ['GET', /^\/api\/settings$/, () => state.settings],
+      ['PUT', /^\/api\/settings$/, (_params, update) => Object.assign(state.settings, update)],
+      ['GET', /^\/api\/features$/, () => ({ liveLookup: false, sleeveStraightening: false })],
+
+      ['POST', /^\/api\/search\/groups$/, (_params, { query, intent, mode, ...page }) => {
+        const { items, ...rest } = pageOf(searchGroups(catalog, query, mode === 'indexed' ? intent : undefined), { query, ...page });
+        return { ...rest, isTotalExact: true, groups: items.map(toGroup) };
+      }],
+      ['GET', /^\/api\/search\/groups\/([^/]+)\/releases$/, async ([albumId]) => {
+        const group = catalog.groups.find(({ releaseGroupId }) => releaseGroupId === albumId);
+        if (!group) throw new Refused(404, 'Not in the demo');
+        const { availableFormats, discogsMasterUrl, releases } = await deps.loadAlbum(albumId);
+        return { releaseGroupId: albumId, availableFormats, discogsMasterUrl, releases: releases.map((edition) => toRelease(edition, group)) };
+      }],
+      ['POST', /^\/api\/search\/(artists|labels)$/, ([kind], request) => {
+        const all: Array<ArtistSearchEntity | LabelSearchEntity> = kind === 'artists' ? catalog.artists : catalog.labels;
+        const { items, ...rest } = pageOf(all.filter(({ name }) => hasWords(name, request.query)), request);
+        return { ...rest, entities: items };
+      }],
+      ['GET', /^\/api\/artists\/([^/]+)\/similar$/, ([id]) => ({ artists: catalog.similar[id] ?? [] })],
+
+      ['POST', /^\/api\/scan$/, async (_params, { base64Image }) => {
+        const record = await ownedSleeve(base64Image, state.collection);
+        return record ? { matched: true, record } : { matched: false, limitReached: true };
+      }],
+      ['GET', /^\/api\/scan\/quota$/, () => ({ used: 0, limit: 0, remaining: 0, canReset: false })],
+      // Only photos an AI has looked at are kept there, so the demo never has any.
+      ['GET', /^\/api\/scan-history$/, () => ({ entries: [] })],
+
+      ['GET', /^\/api\/captures$/, () => ({ items: state.captures, isRunning: false })],
+      ['POST', /^\/api\/captures$/, async (_params, { id, photo }) => {
+        const existing = () => state.captures.find((capture) => capture.id === id);
+        if (existing()) return existing();
+        const owned = await ownedSleeve(photo, state.collection);
+        const item: CaptureItem = {
+          id,
+          photoUrl: photoUrl(photo),
+          createdAt: now(),
+          status: owned ? 'possibly_owned' : 'unrecognised',
+          guesses: [],
+          matchedGroups: [],
+          chosenGroup: null,
+          possibleOwnedId: owned?.id ?? null,
+          error: null,
+        };
+        state.captures.push(item);
+        return item;
+      }],
+      ['POST', /^\/api\/captures\/add$/, addCaptures],
+      ['PATCH', /^\/api\/captures\/([^/]+)$/, ([id], { action, group }) =>
+        Object.assign(
+          findCapture(id),
+          action === 'choose'
+            ? { status: 'ready', chosenGroup: group, possibleOwnedId: null }
+            : { status: 'unrecognised', possibleOwnedId: null },
+        )],
+      ['DELETE', /^\/api\/captures\/([^/]+)$/, ([id]) => {
+        state.captures = state.captures.filter((capture) => capture.id !== id);
+        return { success: true };
+      }],
+    ];
+  }
+
+  return async (url, { method = 'GET', body } = {}) => {
+    try {
+      const { catalog, state } = await load();
+      for (const [verb, path, handler] of routes(catalog, state)) {
+        const match = verb === method ? path.exec(url) : null;
+        if (!match) continue;
+        const answer = await handler(match.slice(1).map(decodeURIComponent), body ? JSON.parse(String(body)) : {});
+        if (method !== 'GET') deps.saveState(state);
+        return Response.json(answer);
+      }
+      return Response.json({ error: 'Not in the demo' }, { status: 404 });
+    } catch (err) {
+      const status = err instanceof Refused ? err.status : 502;
+      return Response.json({ error: err instanceof Refused ? err.message : 'The demo could not load. Check your connection.' }, { status });
+    }
+  };
 }
