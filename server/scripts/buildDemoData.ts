@@ -51,9 +51,17 @@ async function patiently<T>(ask: () => Promise<T>): Promise<T> {
   }
 }
 
-async function getJson<T>(url: string): Promise<T | null> {
+/**
+ * ListenBrainz blocks callers that don't say who they are, so it's only asked
+ * when LISTENBRAINZ_USER_AGENT is set, e.g. "app/1.0 ( contact-url )". Without
+ * it, albums aren't ranked by plays and nobody has similar artists.
+ */
+async function askListenBrainz<T>(url: string): Promise<T | null> {
+  const userAgent = process.env.LISTENBRAINZ_USER_AGENT;
+  if (!userAgent) return null;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
+    const res = await fetch(url, { headers: { 'User-Agent': userAgent }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
+    if (res?.status === 404) return null;
     if (res?.ok) return (await res.json()) as T;
     await new Promise((resolve) => setTimeout(resolve, 2_000 * (attempt + 1)));
   }
@@ -62,7 +70,7 @@ async function getJson<T>(url: string): Promise<T | null> {
 
 /** How often people play each of an artist's albums and singles. */
 async function playCounts(artistId: string): Promise<Map<string, number>> {
-  const found = await getJson<Array<{ release_group_mbid: string; total_listen_count: number }>>(
+  const found = await askListenBrainz<Array<{ release_group_mbid: string; total_listen_count: number }>>(
     `https://api.listenbrainz.org/1/popularity/top-release-groups-for-artist/${artistId}`,
   );
   return new Map((found ?? []).map((group) => [group.release_group_mbid, group.total_listen_count]));
@@ -114,7 +122,8 @@ for (const name of new Set(DEMO_ALBUMS.map(({ artist }) => artist))) {
   artists.push(artist);
 
   const plays = await playCounts(artist.id);
-  const popular = (a: Group, b: Group) => (plays.get(b.releaseGroupId) ?? 0) - (plays.get(a.releaseGroupId) ?? 0);
+  const inDemo = ({ title }: Group) => DEMO_ALBUMS.some((album) => album.artist === name && plain(album.title) === plain(title));
+  const popular = (a: Group, b: Group) => Number(inDemo(b)) - Number(inDemo(a)) || (plays.get(b.releaseGroupId) ?? 0) - (plays.get(a.releaseGroupId) ?? 0);
   const all = (await patiently(() => fetchAllReleaseGroupCandidatesByArtistBrowse(artist.id, 'album|single|ep', APP))).filter(
     ({ title }) => !LEFT_OUT.some((pattern) => pattern.test(title)),
   );
@@ -211,7 +220,7 @@ for (const { id } of artists) {
   const url = new URL('https://labs.api.listenbrainz.org/similar-artists/json');
   url.searchParams.set('artist_mbids', id);
   url.searchParams.set('algorithm', 'session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30');
-  const found = (await getJson<Array<{ artist_mbid: string; name: string }>>(url.href)) ?? [];
+  const found = (await askListenBrainz<Array<{ artist_mbid: string; name: string }>>(url.href)) ?? [];
   // Only artists with a page of their own in the demo.
   similar[id] = found.filter((other) => other.artist_mbid !== id && ids.has(other.artist_mbid)).slice(0, 12)
     .map((other) => ({ id: other.artist_mbid, name: other.name }));
