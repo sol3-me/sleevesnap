@@ -9,6 +9,7 @@ export interface RawLiveConfig {
   gemini_model?: string;
   openrouter_model?: string;
   live_lookup?: string;
+  sleeve_straightening?: string;
 }
 
 export interface LiveConfigSource {
