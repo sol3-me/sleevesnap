@@ -15,7 +15,7 @@ export interface Album {
 }
 
 export const ALBUM_SORTS = { added: 'Date added', title: 'Title', artist: 'Artist', year: 'Release year' } as const;
-export const ALBUM_GROUPINGS = { none: 'No grouping', artist: 'Artist, A to Z', decade: 'Decade' } as const;
+export const ALBUM_GROUPINGS = { none: 'No grouping', artist: 'A to Z', decade: 'Decade' } as const;
 export type AlbumSort = keyof typeof ALBUM_SORTS;
 export type AlbumGrouping = keyof typeof ALBUM_GROUPINGS;
 

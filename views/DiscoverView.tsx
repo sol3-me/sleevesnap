@@ -2,6 +2,7 @@ import { getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AdvancedSearchFields, AdvancedSearchFieldsValue } from '../components/AdvancedSearchFields';
+import { Segmented } from '../components/Segmented';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { Icons } from '../components/Icons';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
@@ -646,24 +647,13 @@ export function DiscoverView() {
             </div>
           )}
 
-          <div className="inline-flex w-fit rounded-xl border border-white/10 bg-vinyl-800/60 p-1 md:ml-auto">
-            <button
-              type="button"
-              onClick={() => setSearchMode('simple')}
-              className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${searchMode === 'simple' ? 'bg-vinyl-accent text-white' : 'text-gray-300 hover:text-white'
-                }`}
-            >
-              Simple Search
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchMode('advanced')}
-              className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${searchMode === 'advanced' ? 'bg-vinyl-accent text-white' : 'text-gray-300 hover:text-white'
-                }`}
-            >
-              Advanced Search
-            </button>
-          </div>
+          <Segmented
+            label="Search type"
+            options={{ simple: 'Simple search', advanced: 'Advanced search' }}
+            value={searchMode}
+            onChange={setSearchMode}
+            className="md:ml-auto"
+          />
         </div>
 
         <div className="flex items-start gap-2">
@@ -673,7 +663,7 @@ export function DiscoverView() {
                 <select
                   value={simpleSearchType}
                   onChange={(e) => setSimpleSearchType(e.target.value as DiscoverSearchType)}
-                  className="bg-vinyl-800/80 text-white border border-white/10 rounded-xl px-3 py-3 text-sm focus:border-vinyl-accent/60 focus:ring-2 focus:ring-vinyl-accent/20 focus:outline-none transition-colors"
+                  className="field w-auto px-3"
                 >
                   <option value="title">Title</option>
                   <option value="artist">Artist</option>
@@ -689,7 +679,7 @@ export function DiscoverView() {
                     onChange={(e) => setInputValue(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && submitSearch()}
                     placeholder={`Search by ${simpleSearchType}...`}
-                    className="w-full bg-vinyl-800/80 text-white placeholder:text-gray-500 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm focus:border-vinyl-accent/60 focus:ring-2 focus:ring-vinyl-accent/20 focus:outline-none transition-colors"
+                    className="field pl-10"
                   />
                 </div>
               </div>
@@ -701,7 +691,7 @@ export function DiscoverView() {
           <button
             onClick={submitSearch}
             disabled={isSearching || isSearchingEntities}
-            className="bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-5 md:px-6 h-12 rounded-xl transition-colors font-semibold text-sm disabled:opacity-50"
+            className="btn btn-main min-h-12"
           >
             Search
           </button>
@@ -719,7 +709,7 @@ export function DiscoverView() {
           {isSearchingEntities ? (
             <div className="space-y-2" role="status" aria-label="Loading entity matches">
               {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="h-14 rounded-xl bg-vinyl-800/60 border border-white/5 animate-pulse" />
+                <div key={i} className="panel h-14 animate-pulse" />
               ))}
             </div>
           ) : activeEntityCount === 0 ? (
@@ -736,7 +726,7 @@ export function DiscoverView() {
                       key={entity.id}
                       type="button"
                       onClick={() => chooseArtistEntity(entity)}
-                      className="w-full text-left rounded-xl border border-white/10 bg-vinyl-800/60 hover:bg-vinyl-700/60 transition-colors p-3"
+                      className="panel w-full p-3 text-left transition-colors hover:border-white/25"
                     >
                       <div className="font-medium text-white text-sm">{entity.name}</div>
                       <div className="mt-1 text-xs text-gray-400">
@@ -751,7 +741,7 @@ export function DiscoverView() {
                       key={entity.id}
                       type="button"
                       onClick={() => chooseLabelEntity(entity)}
-                      className="w-full text-left rounded-xl border border-white/10 bg-vinyl-800/60 hover:bg-vinyl-700/60 transition-colors p-3"
+                      className="panel w-full p-3 text-left transition-colors hover:border-white/25"
                     >
                       <div className="font-medium text-white text-sm">{entity.name}</div>
                       <div className="mt-1 text-xs text-gray-400">
@@ -770,7 +760,7 @@ export function DiscoverView() {
       {!shouldShowEntityPicker && isSearching && (
         <div className="space-y-3" aria-label="Loading search results" role="status">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="bg-vinyl-800/60 rounded-2xl border border-white/5 p-4 flex gap-4 animate-pulse">
+            <div key={i} className="panel flex animate-pulse gap-4 p-4">
               <div className="w-20 h-20 rounded-xl bg-white/5 shrink-0" />
               <div className="flex-1 min-w-0 py-1 space-y-2.5">
                 <div className="h-4 bg-white/10 rounded-md w-1/2" />
@@ -810,8 +800,8 @@ export function DiscoverView() {
           getReleaseActionLabel={(_, disabled) => (disabled ? 'In Collection' : 'Add to Collection')}
           getReleaseActionClassName={(_, disabled) =>
             disabled
-              ? 'self-end text-xs font-semibold bg-green-500/15 border border-green-500/20 text-green-400 px-3.5 py-1.5 rounded-full cursor-default'
-              : 'self-end text-xs font-semibold bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-3.5 py-1.5 rounded-full transition-colors'}
+              ? 'btn-small self-end border border-green-500/20 bg-green-500/15 text-green-400 disabled:opacity-100'
+              : 'btn-small btn-main self-end'}
           onReleaseAction={(record) => {
             void handleAddToCollection(record);
           }}
@@ -838,7 +828,7 @@ export function DiscoverView() {
           <button
             disabled={searchPage.page <= 1 || isSearching}
             onClick={() => goToPage(searchPage.page - 1)}
-            className="px-4 py-2 rounded-full bg-white/5 border border-white/10 hover:bg-white/10 text-sm font-medium text-gray-200 transition-colors disabled:opacity-40 disabled:hover:bg-white/5"
+            className="btn btn-quiet"
           >
             Previous
           </button>
@@ -846,7 +836,7 @@ export function DiscoverView() {
           <button
             disabled={!searchPage.hasMore || isSearching}
             onClick={() => goToPage(searchPage.page + 1)}
-            className="px-4 py-2 rounded-full bg-white/5 border border-white/10 hover:bg-white/10 text-sm font-medium text-gray-200 transition-colors disabled:opacity-40 disabled:hover:bg-white/5"
+            className="btn btn-quiet"
           >
             Next
           </button>

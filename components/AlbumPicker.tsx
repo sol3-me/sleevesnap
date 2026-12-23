@@ -58,7 +58,7 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
                 type="button"
                 disabled={disabled}
                 onClick={() => onChoose(group)}
-                className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-2 text-left transition-colors hover:border-vinyl-accent/50 hover:bg-vinyl-accent/10 disabled:opacity-60"
+                className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-2 text-left transition-colors hover:border-white/25 disabled:opacity-60"
               >
                 <AlbumCover src={group.thumbnailUrl} className="w-12 h-12" />
                 <span className="min-w-0 flex-1">
@@ -84,7 +84,7 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
             type="button"
             onClick={() => void search()}
             disabled={!hasFields || status === 'loading'}
-            className="w-full rounded-full bg-white/10 py-2.5 text-sm font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50"
+            className="btn btn-quiet w-full"
           >
             {status === 'loading' ? 'Searching…' : 'Search MusicBrainz'}
           </button>

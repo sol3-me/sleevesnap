@@ -1,25 +1,12 @@
 import { LandingWallBackground } from '../components/LandingWallBackground';
 import { Icons } from '../components/Icons';
+import { Wordmark } from '../components/Logo';
 import { useLandingCovers, useLandingWallTiles } from '../hooks/useLandingWall';
 import { WALL_PALETTE } from '../lib/landingWall';
 
 type AboutViewProps = {
   onHome: () => void;
 };
-
-/** Brand mark, mirroring LandingView and LoginView. */
-function BrandMark() {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span className="relative w-7 h-7 rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 shadow-[0_0_18px_rgba(255,107,107,0.35)]">
-        <span className="absolute inset-[9px] rounded-full bg-vinyl-950"></span>
-      </span>
-      <span className="text-xl font-bold tracking-tight">
-        sleeve<span className="text-vinyl-accent">snap</span>
-      </span>
-    </span>
-  );
-}
 
 const linkClassName = 'text-vinyl-accent hover:underline';
 
@@ -40,7 +27,7 @@ export function AboutView({ onHome }: AboutViewProps) {
 
         <header className="relative shrink-0 flex items-center px-4 sm:px-6 py-3 border-b border-white/5">
           <button type="button" onClick={onHome} className="flex items-center">
-            <BrandMark />
+            <Wordmark className="text-xl" />
           </button>
           <button
             type="button"

@@ -24,7 +24,7 @@ interface AlbumTickListProps {
   preferences: RepresentativePreferences;
 }
 
-const linkClassName = 'inline-flex items-center gap-1 text-gray-500 transition-colors hover:text-vinyl-accent';
+const linkClassName = 'inline-flex items-center gap-1 text-gray-500 transition-colors hover:text-white';
 
 /** A checklist of albums, short enough per row to tick down on a phone. */
 export function AlbumTickList({
@@ -42,7 +42,7 @@ export function AlbumTickList({
   preferences,
 }: AlbumTickListProps) {
   return (
-    <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/5 bg-vinyl-800/60">
+    <ul className="divide-y divide-white/5 overflow-hidden panel">
       {groups.map((group) => {
         const isOpen = Boolean(openIds[group.releaseGroupId]);
         const details = editions[group.releaseGroupId];

@@ -21,7 +21,7 @@ export function OwnedPressings({ album }: { album: Album }) {
         {pressings.map((pressing) => {
           const details = pressingDetails(pressing.cover) || 'Edition not chosen yet';
           return (
-            <li key={pressing.id} className="flex items-center gap-4 rounded-2xl border border-white/5 bg-vinyl-800 p-3">
+            <li key={pressing.id} className="panel flex items-center gap-4 p-3">
               <span className="relative block h-16 w-24 shrink-0">
                 <VinylDisc look={pressing.cover.vinyl} label={rememberedColours(pressing)} pixels={150} className="absolute right-0 top-0.5 h-15 w-15" />
                 <AlbumCover urls={albumCoverUrls(pressing)} className="relative h-16 w-16 rounded-sm" />
@@ -31,7 +31,7 @@ export function OwnedPressings({ album }: { album: Album }) {
                 type="button"
                 aria-label={`Edit ${details}`}
                 onClick={() => setEditingId(pressing.id)}
-                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+                className="btn btn-quiet shrink-0 px-4"
               >
                 <Icons.Pencil /> Edit
               </button>

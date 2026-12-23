@@ -125,7 +125,7 @@ export function BulkCapture() {
             type="button"
             onClick={() => void openCamera()}
             disabled={isOpening}
-            className="flex flex-col items-center gap-2 w-full max-w-xs py-6 rounded-2xl bg-gradient-to-br from-vinyl-accent to-red-500 text-white font-semibold shadow-lg shadow-vinyl-accent/25 transition-all active:scale-95 disabled:opacity-60"
+            className="btn btn-main w-full max-w-xs flex-col rounded-2xl py-6"
           >
             <Icons.Camera />
             Open camera
@@ -133,7 +133,7 @@ export function BulkCapture() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center justify-center gap-2 w-full max-w-xs py-3 rounded-full border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 transition-colors text-sm font-medium"
+            className="btn btn-quiet w-full max-w-xs"
           >
             <Icons.Upload />
             Choose photos
@@ -163,7 +163,7 @@ export function BulkCapture() {
             type="button"
             onClick={takePhoto}
             disabled={!isVideoReady}
-            className="justify-self-center w-20 h-20 rounded-full border-4 border-white flex items-center justify-center bg-vinyl-accent/20 hover:bg-vinyl-accent/40 transition-all active:scale-95 disabled:opacity-60"
+            className="justify-self-center w-20 h-20 rounded-full border-4 border-white flex items-center justify-center transition-colors hover:bg-white/20 disabled:opacity-40"
             aria-label="Take photo"
           >
             <span className="w-16 h-16 bg-white rounded-full" />
@@ -173,7 +173,7 @@ export function BulkCapture() {
         )}
         <Link
           to="/review"
-          className="justify-self-end px-4 py-2.5 rounded-full border border-vinyl-accent/30 bg-vinyl-accent/10 text-vinyl-accent hover:bg-vinyl-accent/20 transition-colors text-sm font-semibold"
+          className="justify-self-end btn btn-quiet"
         >
           Review{toReview > 0 && ` (${toReview})`}
         </Link>

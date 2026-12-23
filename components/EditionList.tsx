@@ -73,7 +73,7 @@ export function EditionList({
                     aria-label={`I have this edition: ${[record.title, record.format, record.year, record.country && getRegionLabel(record.country)].filter(Boolean).join(', ')}`}
                     disabled={disabled}
                     onClick={() => onReleaseAction(record)}
-                    className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${compactButton ? 'self-center shrink-0' : 'self-end'} ${ticked ? 'border-green-500/40 bg-green-500/15 text-green-400' : 'border-white/15 bg-white/5 text-gray-300 hover:bg-white/10'}`}
+                    className={`btn-small ${compactButton ? 'self-center shrink-0' : 'self-end'} ${ticked ? 'border border-green-500/40 bg-green-500/15 text-green-400' : 'btn-quiet'}`}
                 >
                     <span className={`flex h-4 w-4 items-center justify-center rounded border ${ticked ? 'border-green-400 bg-green-500 text-white' : 'border-gray-500'}`}>
                         {ticked && <Icons.Check />}
@@ -85,8 +85,8 @@ export function EditionList({
 
         const actionLabel = getReleaseActionLabel?.(record, disabled) ?? (disabled ? 'Unavailable' : 'Select');
         const defaultClassName = disabled
-            ? 'text-xs font-semibold bg-white/5 border border-white/10 text-gray-500 px-3.5 py-1.5 rounded-full cursor-default'
-            : 'text-xs font-semibold bg-gradient-to-br from-vinyl-accent to-red-500 hover:from-vinyl-accent-soft hover:to-red-400 text-white px-3.5 py-1.5 rounded-full transition-colors';
+            ? 'btn-small btn-quiet'
+            : 'btn-small btn-main';
         const actionClassName = `${getReleaseActionClassName?.(record, disabled) ?? defaultClassName} ${compactButton ? 'self-center shrink-0' : 'self-end'}`;
 
         return (

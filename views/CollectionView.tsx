@@ -175,7 +175,7 @@ export function CollectionView() {
 function EmptyCollection() {
   return (
     <div className="flex flex-col items-center text-center py-20 px-6 bg-vinyl-900/60 rounded-3xl border border-dashed border-white/10">
-      <div className="text-gray-600 mb-4 animate-spin-slow">
+      <div className="text-gray-600 mb-4">
         <Icons.Disc />
       </div>
       <p className="text-lg font-semibold text-white mb-1">No records yet</p>
@@ -212,12 +212,12 @@ function ChoiceMenu<Choice extends string>({
   onChange: (choice: Choice) => void;
 }) {
   return (
-    <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/5 pl-3.5 pr-2 text-xs font-medium text-gray-400 md:flex-none">
+    <label className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-full bg-white/5 pl-4 pr-2 text-[10px] font-medium text-gray-400 md:flex-none md:flex-row md:items-center md:gap-2 md:text-xs">
       {label}
       <select
         value={value}
         onChange={(event: { target: { value: string } }) => onChange(event.target.value as Choice)}
-        className="min-w-0 flex-1 truncate bg-transparent text-xs font-semibold text-white focus:outline-none md:text-sm [&>option]:bg-vinyl-900"
+        className="min-w-0 truncate bg-transparent text-xs font-semibold text-white focus:outline-none md:text-sm [&>option]:bg-vinyl-900"
       >
         {(Object.entries(options) as Array<[Choice, string]>).map(([choice, name]) => (
           <option key={choice} value={choice}>

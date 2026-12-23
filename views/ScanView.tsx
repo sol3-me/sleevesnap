@@ -6,19 +6,16 @@ import { useScanContext } from '../contexts/ScanContext';
 import { useCollectionQuery } from '../hooks/useCollection';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
 
-const modeClassName = 'flex-1 rounded-full py-2 text-center text-sm font-medium text-gray-400 transition-colors hover:text-white';
-const activeModeClassName = 'flex-1 rounded-full py-2 text-center text-sm font-semibold bg-white/10 text-white';
-
 export function ScanView() {
   const { mode } = useSearch({ from: '/scan' });
 
   return (
-    <div className="flex h-full flex-col">
-      <nav aria-label="Scan mode" className="mx-4 my-4 flex shrink-0 rounded-full border border-white/10 bg-vinyl-900 p-1 md:mx-auto md:w-80">
-        <Link to="/scan" className={mode ? modeClassName : activeModeClassName} aria-current={mode ? undefined : 'page'}>
+    <div className="page flex h-full flex-col">
+      <nav aria-label="Scan mode" className="segments mx-4 my-4 shrink-0 md:mx-auto md:w-80">
+        <Link to="/scan" className="segment flex-1" activeOptions={{ exact: true }}>
           Check one
         </Link>
-        <Link to="/scan" search={{ mode: 'many' }} className={mode ? activeModeClassName : modeClassName} aria-current={mode ? 'page' : undefined}>
+        <Link to="/scan" search={{ mode: 'many' }} className="segment flex-1" activeOptions={{ exact: true }}>
           Add many
         </Link>
       </nav>

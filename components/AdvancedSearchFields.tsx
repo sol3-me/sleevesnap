@@ -14,7 +14,7 @@ interface AdvancedSearchFieldsProps {
 }
 
 const inputClassName =
-  'w-full bg-vinyl-800/80 text-white placeholder:text-gray-500 border border-white/10 rounded-xl px-4 py-3 text-sm focus:border-vinyl-accent/60 focus:ring-2 focus:ring-vinyl-accent/20 focus:outline-none transition-colors';
+  'field';
 
 /** Title/Artist/Year/Label fields for a structured (MusicBrainz `SearchIntent`-shaped) search. */
 export const AdvancedSearchFields: React.FC<AdvancedSearchFieldsProps> = ({ value, onChange, onSubmit }) => {

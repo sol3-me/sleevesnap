@@ -2,6 +2,7 @@ import { Link, getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { SimilarArtists } from '../components/SimilarArtists';
+import { Segmented } from '../components/Segmented';
 import { AlbumTickList } from '../components/AlbumTickList';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useCollectionQuery, useRemoveAlbumMutation, useTickAlbumMutation } from '../hooks/useCollection';
@@ -20,7 +21,6 @@ type DetailTabKey = 'albums' | 'singles' | 'others';
 
 interface DetailTabConfig {
   key: DetailTabKey;
-  label: string;
   includePrimaryTypes?: string[];
   excludePrimaryTypes?: string[];
 }
@@ -31,10 +31,12 @@ interface DetailTabState {
 }
 
 const DETAIL_TABS: DetailTabConfig[] = [
-  { key: 'albums', label: 'Albums', includePrimaryTypes: ['album'] },
-  { key: 'singles', label: 'Singles', includePrimaryTypes: ['single', 'ep'] },
-  { key: 'others', label: 'Other', excludePrimaryTypes: ['album', 'single', 'ep'] },
+  { key: 'albums', includePrimaryTypes: ['album'] },
+  { key: 'singles', includePrimaryTypes: ['single', 'ep'] },
+  { key: 'others', excludePrimaryTypes: ['album', 'single', 'ep'] },
 ];
+
+const DETAIL_TAB_LABELS: Record<DetailTabKey, string> = { albums: 'Albums', singles: 'Singles', others: 'Other' };
 
 const TAB_CONFIG_BY_KEY: Record<DetailTabKey, DetailTabConfig> = {
   albums: DETAIL_TABS[0],
@@ -361,19 +363,7 @@ export function ArtistDetailView() {
 
       <SimilarArtists artistId={artistId} />
 
-      <div className="mt-4 inline-flex rounded-xl border border-white/10 bg-vinyl-800/60 p-1">
-        {DETAIL_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key)}
-            className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${activeTab === tab.key ? 'bg-vinyl-accent text-white' : 'text-gray-300 hover:text-white'
-              }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Releases to show" options={DETAIL_TAB_LABELS} value={activeTab} onChange={setActiveTab} className="mt-4 w-fit" />
 
       {progress && (
         <div aria-hidden="true" className="mt-4 h-1.5 max-w-sm overflow-hidden rounded-full bg-white/10">
@@ -396,7 +386,7 @@ export function ArtistDetailView() {
       {isSearching ? (
         <div className="space-y-3 mt-4" aria-label="Loading artist releases" role="status">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-24 bg-vinyl-800/60 rounded-2xl border border-white/5 animate-pulse" />
+            <div key={i} className="panel h-24 animate-pulse" />
           ))}
         </div>
       ) : (

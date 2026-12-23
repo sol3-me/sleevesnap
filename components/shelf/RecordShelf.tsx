@@ -357,7 +357,7 @@ function ShelfToggle({ label, isOn, onChange }: { label: string; isOn: boolean; 
       role="switch"
       aria-checked={isOn}
       onClick={() => onChange(!isOn)}
-      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-1.5 text-xs font-medium md:gap-2 md:pr-3 md:text-sm transition-colors hover:bg-white/5 ${isOn ? 'text-white' : 'text-gray-400'}`}
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-1 text-xs font-medium md:gap-2 md:px-1.5 md:pr-3 md:text-sm transition-colors hover:bg-white/5 ${isOn ? 'text-white' : 'text-gray-400'}`}
     >
       <span className={`flex h-5 w-9 rounded-full p-0.5 transition-colors ${isOn ? 'bg-vinyl-accent' : 'bg-white/20'}`}>
         <span className={`h-4 w-4 rounded-full bg-white transition-transform ${isOn ? 'translate-x-4' : ''}`} />

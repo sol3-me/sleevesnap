@@ -34,17 +34,17 @@ export function SimilarArtists({ artistId }: { artistId: string }) {
           href={`https://listenbrainz.org/artist/${artistId}/`}
           target="_blank"
           rel="noreferrer"
-          className="text-[11px] text-gray-500 transition-colors hover:text-vinyl-accent"
+          className="text-[11px] text-gray-500 transition-colors hover:text-white"
         >
           From ListenBrainz
         </a>
       </div>
       {artists.length === 0 && (
-        <p role="status" className="mt-2 flex h-10 items-center text-sm text-gray-500">
+        <p role="status" className="mt-2 flex h-11 items-center text-sm text-gray-500">
           {isPending ? 'Looking…' : isError ? "Can't reach ListenBrainz right now." : 'None found.'}
         </p>
       )}
-      <ul className={`no-scrollbar -mx-4 mt-2 h-10 gap-2 overflow-x-auto px-4 md:mx-0 md:px-0 ${artists.length === 0 ? 'hidden' : 'flex'}`}>
+      <ul className={`no-scrollbar -mx-4 mt-2 h-11 gap-2 overflow-x-auto px-4 md:mx-0 md:px-0 ${artists.length === 0 ? 'hidden' : 'flex'}`}>
         {artists.map(({ id, name }) => {
           const owned = ownedAlbums.get(nameKey(name));
           return (
@@ -53,7 +53,7 @@ export function SimilarArtists({ artistId }: { artistId: string }) {
                 to="/artists/$artistId"
                 params={{ artistId: id }}
                 search={{ name, page: 1 }}
-                className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 text-sm text-gray-200 transition-colors hover:bg-white/10"
+                className="btn btn-quiet px-4 font-medium"
               >
                 {name}
                 {owned && <span className="text-xs font-semibold text-green-400">{owned} owned</span>}

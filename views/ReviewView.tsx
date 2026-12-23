@@ -16,10 +16,8 @@ import { scanLimitMessage } from '../lib/scanLimitMessage';
 import { CaptureAction } from '../services/captureService';
 import { CaptureItem } from '../types';
 
-const primaryButton =
-  'rounded-full bg-gradient-to-br from-vinyl-accent to-red-500 px-5 py-2.5 text-sm font-semibold text-white transition-all active:scale-95 disabled:opacity-50';
-const smallButton =
-  'rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-gray-200 hover:bg-white/10 transition-colors disabled:opacity-50';
+const primaryButton = 'btn btn-main';
+const smallButton = 'btn-small btn-quiet';
 
 function Section({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children?: ReactNode }) {
   return (
@@ -37,7 +35,7 @@ function Section({ title, hint, action, children }: { title: string; hint?: stri
 }
 
 const Row: React.FC<{ item: CaptureItem; children: ReactNode }> = ({ item, children }) => (
-  <li className="flex gap-3 rounded-2xl border border-white/5 bg-vinyl-900 p-3">
+  <li className="panel flex gap-3 p-3">
     <AlbumCover src={item.photoUrl} alt="Your photo" className="w-16 h-16 md:w-20 md:h-20" />
     <div className="min-w-0 flex-1">{children}</div>
   </li>
