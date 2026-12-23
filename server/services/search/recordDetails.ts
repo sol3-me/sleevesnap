@@ -10,6 +10,19 @@ export interface MusicBrainzReleaseDetails {
   }>;
 }
 
-export function toRecordDetails(_release: MusicBrainzReleaseDetails): RecordDetails {
-  return { songs: [] };
+export function toRecordDetails(release: MusicBrainzReleaseDetails): RecordDetails {
+  const [labelInfo] = release['label-info'] ?? [];
+  return {
+    songs: (release.media ?? []).flatMap(({ position, tracks = [] }, index) =>
+      tracks.map(({ number, title, length }) => ({
+        number,
+        disc: position ?? index + 1,
+        title,
+        seconds: length ? Math.round(length / 1000) : undefined,
+      })),
+    ),
+    label: labelInfo?.label?.name || undefined,
+    catalogNumber: labelInfo?.['catalog-number'] || undefined,
+    barcode: release.barcode || undefined,
+  };
 }

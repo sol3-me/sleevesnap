@@ -34,6 +34,7 @@ interface CollectionRow {
   date_added: number;
   notes: string | null;
   phash: string | null;
+  vinyl: string | null;
 }
 
 function rowToRecord(row: CollectionRow) {
@@ -60,7 +61,25 @@ function rowToRecord(row: CollectionRow) {
     coverSource: row.cover_source ?? 'musicbrainz',
     dateAdded: row.date_added,
     notes: row.notes ?? undefined,
+    vinyl: row.vinyl ? (JSON.parse(row.vinyl) as VinylLook) : undefined,
   };
+}
+
+// Mirrors VinylLook in types.ts, which the server build can't import.
+interface VinylLook {
+  kind: string;
+  main: string;
+  second: string;
+}
+const VINYL_KINDS = ['solid', 'clear', 'splatter', 'marble', 'half'];
+
+/** What to save for a vinyl's look, or null if it isn't one that can be drawn. */
+function vinylColumn(value: unknown): string | null {
+  const { kind, main, second } = (value ?? {}) as Partial<VinylLook>;
+  const isColour = (colour: unknown) => typeof colour === 'string' && /^#[0-9a-f]{6}$/i.test(colour);
+  return kind && VINYL_KINDS.includes(kind) && isColour(main) && isColour(second)
+    ? JSON.stringify({ kind, main, second })
+    : null;
 }
 
 // Routes below assume the auth middleware ran; a missing user is a server
@@ -148,6 +167,25 @@ collectionRouter.patch('/:id/cover', async (req, res) => {
 
   const saved = db.prepare('SELECT * FROM collection WHERE id = ?').get(id) as CollectionRow;
   res.json({ success: true, record: rowToRecord(saved) });
+});
+
+// PATCH /api/collection/:id/vinyl – what this pressing's vinyl looks like, or null for plain black.
+collectionRouter.patch('/:id/vinyl', (req, res) => {
+  const uid = requireUid(req, res);
+  if (!uid) return;
+
+  const { vinyl } = (req.body ?? {}) as { vinyl?: unknown };
+  const column = vinylColumn(vinyl);
+  if (vinyl !== null && !column) {
+    res.status(400).json({ error: 'vinyl must have a kind and two colours, or be null' });
+    return;
+  }
+  const { changes } = db.prepare('UPDATE collection SET vinyl = ? WHERE id = ? AND user_id = ?').run(column, req.params.id, uid);
+  if (changes === 0) {
+    res.status(404).json({ error: 'Record not found' });
+    return;
+  }
+  res.json({ record: rowToRecord(db.prepare('SELECT * FROM collection WHERE id = ?').get(req.params.id) as CollectionRow) });
 });
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
@@ -283,6 +321,8 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
           release_group_id: releaseGroupId,
           cover_url: replaced.cover_source === 'user' ? replaced.cover_url : (edition.cover_url ?? replaced.cover_url),
           thumbnail_url: keepThumbnail ? (replaced.thumbnail_url ?? edition.thumbnail_url) : edition.thumbnail_url,
+          // A different pressing doesn't look like the last one.
+          vinyl: replaced.musicbrainz_id === null ? replaced.vinyl : null,
         });
         ids.push(replaced.id);
       } else {
@@ -454,8 +494,8 @@ collectionRouter.post('/import', (req, res) => {
       id, artist, title, year, release_date, genre, format, country,
       release_status, edition, musicbrainz_id, release_group_id,
       release_group_title, release_group_url, release_url, discogs_url,
-      thumbnail_url, cover_url, cover_source, date_added, notes, user_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      thumbnail_url, cover_url, cover_source, date_added, notes, vinyl, user_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
 
   const importAll = db.transaction((entries: typeof records) => {
@@ -467,7 +507,7 @@ collectionRouter.post('/import', (req, res) => {
         id, artist, title, year, releaseDate, genre, format, country,
         releaseStatus, edition, musicBrainzId, releaseGroupId,
         releaseGroupTitle, releaseGroupUrl, releaseUrl, discogsUrl,
-        thumbnailUrl, coverUrl, dateAdded, notes,
+        thumbnailUrl, coverUrl, dateAdded, notes, vinyl,
       } = entry ?? {};
 
       if (!id || !artist || !title) {
@@ -489,7 +529,7 @@ collectionRouter.post('/import', (req, res) => {
         musicBrainzId ?? null, releaseGroupId ?? null, releaseGroupTitle ?? null,
         releaseGroupUrl ?? null, releaseUrl ?? null, discogsUrl ?? null,
         thumbnailUrl ?? null, coverUrl ?? null, 'musicbrainz', dateAdded ?? Date.now(), notes ?? null,
-        uid,
+        vinylColumn(vinyl), uid,
       );
       added += 1;
     }
