@@ -7,6 +7,8 @@ import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
 import { Icons } from '../components/Icons';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
+import { isDemo } from '../lib/demo/isDemo';
+import { DemoSleeves } from './DemoSleeves';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
@@ -747,7 +749,7 @@ export const Scanner: React.FC<ScannerProps> = ({
           regardless of either's width. */}
       <div className="grid grid-cols-3 items-center mb-4 md:mb-6">
         <h2 className="justify-self-start text-2xl md:text-3xl font-bold tracking-tight text-white">Scan</h2>
-        {quota && stage !== 'analyzing' && !(stage === 'capture' && isStreaming) ? (
+        {quota && !isDemo && stage !== 'analyzing' && !(stage === 'capture' && isStreaming) ? (
           <span className={`justify-self-center text-center text-[11px] md:text-sm font-medium ${QUOTA_TEXT_TONE_CLASSES[quotaTone(quota)]}`}>
             {quota.remaining} of {quota.limit} AI scans left today
           </span>
@@ -843,6 +845,8 @@ export const Scanner: React.FC<ScannerProps> = ({
               </>
             )}
           </div>
+
+          {isDemo && collection && <DemoSleeves collection={collection} onPick={(photo) => processImage(photo, 'upload')} />}
 
           {!isMobileLayout && (
             <p className="text-xs text-gray-500 text-center max-w-xs">
@@ -1058,7 +1062,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                 ) : (
                   <p className="text-sm text-gray-300">
                     {limitReached
-                      ? 'No AI scans left today.'
+                      ? isDemo ? "This sleeve isn't in the demo collection." : 'No AI scans left today.'
                       : aiFailures
                         ? "This photo hasn't been checked yet."
                         : "Couldn't identify this record."}{' '}

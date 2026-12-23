@@ -8,9 +8,11 @@ import { useCapturesQuery } from '../hooks/useCaptures';
 import { useScrollPlaces } from '../hooks/useScrollPlaces';
 import { useSettingsQuery } from '../hooks/useSettings';
 import { reviewCount } from '../lib/captureTray';
+import { isDemo } from '../lib/demo/isDemo';
 import { getProviderLabel } from '../lib/authProviderLabel';
 import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detectRegionFromLocale';
 import { getRegionLabel } from '../lib/regionLabel';
+import { DemoBar } from './DemoBar';
 import { Icons } from './Icons';
 import { Logo } from './Logo';
 import { RegionFlag } from './RegionFlag';
@@ -58,9 +60,10 @@ const mobileNavLinkClassName =
 function SignOutButton() {
   const { user, signOut } = useAuth();
   if (!user) return null;
+  const label = isDemo ? 'Leave the demo' : 'Sign out';
 
   return (
-    <button type="button" onClick={() => void signOut()} title="Sign out" aria-label="Sign out" className="btn-icon">
+    <button type="button" onClick={() => void signOut()} title={label} aria-label={label} className="btn-icon">
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
         <polyline points="16 17 21 12 16 7" />
@@ -167,6 +170,7 @@ export function RootLayout() {
     <CaptureUploadProvider>
     <ScanProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-vinyl-950 text-white">
+        <DemoBar />
         <header className="z-20 shrink-0 border-b border-white/5">
           <div className="page flex min-h-16 items-center gap-2 px-4 md:gap-4 md:px-8">
             <Logo />

@@ -11,6 +11,7 @@ import { serializeCollectionExport } from '../lib/collectionExport';
 import { parseCollectionImport } from '../lib/collectionImport';
 import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detectRegionFromLocale';
 import { triggerTextDownload } from '../lib/downloadFile';
+import { isDemo } from '../lib/demo/isDemo';
 import { FORMAT_FAMILY_OPTIONS } from '../lib/filters';
 import { listRegionOptions } from '../lib/regionLabel';
 
@@ -137,7 +138,7 @@ function AiScansSection() {
     <section className="panel mb-4 p-5">
       <h3 className="text-sm font-semibold text-white mb-1">AI scans</h3>
       <p className="text-sm text-gray-400">
-        {quota.used} of {quota.limit} used today.
+        {isDemo ? 'Not part of the demo.' : `${quota.used} of ${quota.limit} used today.`}
       </p>
       {quota.canReset && (
         <button

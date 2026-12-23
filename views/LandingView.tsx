@@ -3,6 +3,7 @@ import { LandingWallBackground } from '../components/LandingWallBackground';
 import { Icons } from '../components/Icons';
 import { Wordmark } from '../components/Logo';
 import { useLandingCovers, useLandingWallTiles } from '../hooks/useLandingWall';
+import { DEMO_PATH } from '../lib/demo/isDemo';
 import { DEMO_PHASE_MS, advanceDemo, type DemoState } from '../lib/landingDemo';
 import { pickWallCovers, WALL_PALETTE, type LandingCover } from '../lib/landingWall';
 import { SNAP_TEXT_OUTLINE } from '../lib/snapOutline';
@@ -153,6 +154,9 @@ export function LandingView({ onSignIn, onSignUp, onAbout }: LandingViewProps) {
         <header className="shrink-0 flex items-center px-4 sm:px-6 py-3 border-b border-white/5">
         <Wordmark className="text-xl" />
         <div className="ml-auto flex items-center gap-1 sm:gap-3">
+          <a href={DEMO_PATH} className="hidden sm:block px-3 py-2 text-sm text-gray-300 hover:text-white transition-colors">
+            Demo
+          </a>
           <button
             type="button"
             onClick={onAbout}
@@ -190,9 +194,12 @@ export function LandingView({ onSignIn, onSignUp, onAbout }: LandingViewProps) {
             anywhere. sleevesnap helps you keep track of the music you actually own.
           </p>
           <div className="flex items-center gap-4">
-            <button type="button" onClick={onSignUp} className="btn btn-main">
-              <CameraIcon />
-              Try a demo scan
+            {/* A real link, not a router one: the demo starts with a fresh page. */}
+            <a href={DEMO_PATH} className="btn btn-main">
+              Try the demo
+            </a>
+            <button type="button" onClick={onSignUp} className="btn btn-quiet">
+              Create an account
             </button>
           </div>
         </div>

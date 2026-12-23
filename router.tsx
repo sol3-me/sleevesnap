@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { RootLayout } from './components/Layout';
 import { NotFoundRedirect } from './components/NotFoundRedirect';
+import { DEMO_PATH, isDemo } from './lib/demo/isDemo';
 import { AlbumView } from './views/AlbumView';
 import { ArtistDetailView } from './views/ArtistDetailView';
 import { CollectionView } from './views/CollectionView';
@@ -124,7 +125,8 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
 ]);
 
-export const router = createRouter({ routeTree });
+/** The demo is this same app, living under /demo. */
+export const router = createRouter({ routeTree, basepath: isDemo ? DEMO_PATH : undefined });
 
 declare module '@tanstack/react-router' {
   interface Register {

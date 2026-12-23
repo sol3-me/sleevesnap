@@ -1,4 +1,5 @@
 import { apiFetch } from '../lib/apiFetch';
+import { isDemo } from '../lib/demo/isDemo';
 import {
   ArtistSearchEntity,
   LabelSearchEntity,
@@ -40,6 +41,8 @@ function getCacheKey(key: string): string {
 }
 
 function getCached<T>(key: string): T | undefined {
+  // The demo only knows some albums, so its results mustn't be shown to the same person once they sign in, or the other way round.
+  if (isDemo) return undefined;
   const cacheKey = getCacheKey(key);
   const now = Date.now();
 
@@ -71,6 +74,7 @@ function getCached<T>(key: string): T | undefined {
 }
 
 function setCached<T>(key: string, value: T, ttl = CACHE_TTL_MS): void {
+  if (isDemo) return;
   const cacheKey = getCacheKey(key);
   const payload = {
     expiresAt: Date.now() + ttl,
