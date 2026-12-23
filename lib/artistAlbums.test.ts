@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SearchResultGroup, VinylRecord } from '../types';
-import { isJustTicked, ownedRecords, sectionArtistAlbums, studioProgress, withSavedAlbum } from './artistAlbums.js';
+import {
+  editionHint,
+  isJustTicked,
+  justFinishedStudioAlbums,
+  ownedRecords,
+  sectionArtistAlbums,
+  studioProgress,
+  withSavedAlbum,
+} from './artistAlbums.js';
 
 const album = (title: string, ...secondaryTypes: string[]): SearchResultGroup => ({
   releaseGroupId: `group-${title}`,
@@ -91,4 +99,20 @@ test("saving an album replaces that album's records and leaves the rest", () => 
   const collection = [record('Remission'), record('Leviathan', { id: 'ticked' })];
   const saved = [record('Leviathan', { id: 'lp', musicBrainzId: 'lp' }), record('Leviathan', { id: 'cd', musicBrainzId: 'cd' })];
   assert.deepEqual(withSavedAlbum(collection, saved).map((r) => r.id).sort(), ['cd', 'lp', 'record-Remission']);
+});
+
+test('only adding the last missing studio album finishes the set', () => {
+  assert.equal(justFinishedStudioAlbums({ owned: 8, total: 9 }, { owned: 9, total: 9 }), true);
+  assert.equal(justFinishedStudioAlbums({ owned: 7, total: 9 }, { owned: 8, total: 9 }), false);
+  assert.equal(justFinishedStudioAlbums({ owned: 9, total: 9 }, { owned: 9, total: 9 }), false);
+  assert.equal(justFinishedStudioAlbums({ owned: 9, total: 9 }, { owned: 8, total: 9 }), false);
+  // Opening the page of an artist whose albums are all owned already.
+  assert.equal(justFinishedStudioAlbums(null, { owned: 9, total: 9 }), false);
+  assert.equal(justFinishedStudioAlbums({ owned: 8, total: 9 }, null), false);
+});
+
+test('editions explain why a ticked album has none ticked', () => {
+  assert.match(editionHint(true, 0) ?? '', /any edition counts/i);
+  assert.match(editionHint(false, 0) ?? '', /adds the album/i);
+  assert.equal(editionHint(true, 1), null);
 });

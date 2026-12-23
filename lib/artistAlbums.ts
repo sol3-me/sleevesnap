@@ -24,12 +24,30 @@ export function sectionArtistAlbums(groups: SearchResultGroup[]): ArtistAlbumSec
   );
 }
 
+export interface StudioProgress {
+  owned: number;
+  total: number;
+}
+
+/** Whether the last missing studio album was just added. Not when a page opens already complete. */
+export function justFinishedStudioAlbums(before: StudioProgress | null, after: StudioProgress | null): boolean {
+  if (!before || !after) return false;
+  return before.owned < before.total && after.owned === after.total;
+}
+
+/** What to say above an album's editions, where a ticked album can otherwise look like it has nothing ticked. */
+export function editionHint(isOwned: boolean, tickedEditions: number): string | null {
+  if (!isOwned) return 'Ticking an edition adds the album too.';
+  if (tickedEditions > 0) return null;
+  return "You have this album. Any edition counts, so you don't need to pick one. If you know exactly which you own, tick it below.";
+}
+
 /** How many of the artist's studio albums are owned, or null until they have all loaded. */
 export function studioProgress(
   groups: SearchResultGroup[],
   hasMore: boolean,
   collection: VinylRecord[],
-): { owned: number; total: number } | null {
+): StudioProgress | null {
   const studio = groups.filter((group) => headingFor(group) === STUDIO);
   if (studio.length === 0 || (hasMore && studio.length === groups.length)) return null;
   return { owned: studio.filter((group) => findOwnedAlbum(collection, group)).length, total: studio.length };
