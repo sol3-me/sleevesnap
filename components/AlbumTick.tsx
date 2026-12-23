@@ -1,33 +1,62 @@
-import { Icons } from './Icons';
+import { useState } from 'react';
 
 interface AlbumTickProps {
   title: string;
-  isOwned: boolean;
+  isTicked: boolean;
   isSaving: boolean;
   onToggle: () => void;
 }
 
-/** One tap to say you have an album. */
-export function AlbumTick({ title, isOwned, isSaving, onToggle }: AlbumTickProps) {
-  // Show the new state while it saves, so ticking down a list feels instant.
-  const isTicked = isOwned !== isSaving;
+const SPARKS = Array.from({ length: 8 }, (_, i) => i * 45);
+
+/** One tap to say you have an album. Its row must be `relative`, for the flash across it. */
+export function AlbumTick({ title, isTicked, isSaving, onToggle }: AlbumTickProps) {
+  // Only a tap celebrates. Albums already ticked when the page opens stay calm.
+  const [wasTapped, setWasTapped] = useState(false);
+  const isCelebrating = wasTapped && isTicked;
+
+  const toggle = () => {
+    setWasTapped(!isTicked);
+    if (!isTicked) navigator.vibrate?.(15);
+    onToggle();
+  };
+
   return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={isTicked}
-      aria-label={`I have ${title}`}
-      disabled={isSaving}
-      onClick={onToggle}
-      className="group flex h-14 w-14 shrink-0 items-center justify-center"
-    >
-      <span
-        className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition-colors [&_svg]:h-4 [&_svg]:w-4 ${
-          isTicked ? 'border-green-500 bg-green-500 text-vinyl-950' : 'border-gray-500 text-transparent group-hover:border-gray-300'
-        }`}
+    <>
+      {isCelebrating && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-green-400/20 opacity-0 motion-safe:animate-tick-flash" />
+      )}
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={isTicked}
+        aria-label={`I have ${title}`}
+        disabled={isSaving}
+        onClick={toggle}
+        className="group flex h-14 w-14 shrink-0 items-center justify-center"
       >
-        <Icons.Check />
-      </span>
-    </button>
+        <span
+          className={`relative flex h-9 w-9 items-center justify-center rounded-full border-2 transition-colors group-active:scale-90 ${
+            isTicked
+              ? 'border-green-400 bg-green-500 text-vinyl-950 shadow-[0_0_14px_rgb(34_197_94/45%)]'
+              : 'border-gray-500 text-gray-600 group-hover:border-green-400 group-hover:text-green-400'
+          } ${isCelebrating ? 'motion-safe:animate-tick-pop' : ''}`}
+        >
+          {isCelebrating && (
+            <span aria-hidden="true" className="absolute inset-0 hidden motion-safe:block">
+              <span className="absolute inset-0 animate-tick-ring rounded-full border-2 border-green-400 opacity-0" />
+              {SPARKS.map((degrees, i) => (
+                <span key={degrees} className="absolute inset-0 flex items-center justify-center" style={{ rotate: `${degrees}deg` }}>
+                  <span className={`h-1.5 w-1.5 animate-tick-spark rounded-full opacity-0 ${i % 2 ? 'bg-vinyl-accent' : 'bg-green-300'}`} />
+                </span>
+              ))}
+            </span>
+          )}
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+            <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} strokeDasharray={1} className={isCelebrating ? 'motion-safe:animate-tick-draw' : ''} />
+          </svg>
+        </span>
+      </button>
+    </>
   );
 }

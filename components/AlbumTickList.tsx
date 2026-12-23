@@ -1,9 +1,10 @@
+import { editionHint } from '../lib/artistAlbums';
 import type { RepresentativePreferences } from '../lib/filters';
 import type { SearchGroupReleases, SearchRelease, SearchResultGroup } from '../types';
-import { AlbumCover } from './AlbumCover';
 import { AlbumTick } from './AlbumTick';
 import { EditionList } from './EditionList';
 import { Icons } from './Icons';
+import { SleeveWithRecord } from './SleeveWithRecord';
 
 interface AlbumTickListProps {
   groups: SearchResultGroup[];
@@ -11,6 +12,7 @@ interface AlbumTickListProps {
   artistName: string;
   /** False while it isn't known which albums are owned. */
   canTick: boolean;
+  /** Including a change that's still saving, so ticking down a list feels instant. */
   isOwned: (group: SearchResultGroup) => boolean;
   isSaving: (group: SearchResultGroup) => boolean;
   onToggleAlbum: (group: SearchResultGroup) => void;
@@ -44,18 +46,21 @@ export function AlbumTickList({
       {groups.map((group) => {
         const isOpen = Boolean(openIds[group.releaseGroupId]);
         const details = editions[group.releaseGroupId];
+        const isTicked = isOwned(group);
+        const tickedEditions = tickedEditionIds(group);
+        const hint = canTick ? editionHint(isTicked, tickedEditions.length) : null;
         const otherArtist = group.artist.toLowerCase() === artistName.toLowerCase() ? undefined : group.artist;
         const searchTerms = encodeURIComponent(`${group.artist} ${group.title}`);
         return (
           <li key={group.releaseGroupId}>
-            <div className="flex items-center gap-1 pr-1">
+            <div className="relative flex items-center gap-1 pr-1">
               <button
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => onToggleOpen(group)}
                 className="flex min-w-0 flex-1 items-center gap-3 p-2 text-left transition-colors hover:bg-white/5"
               >
-                <AlbumCover src={group.thumbnailUrl} className="h-14 w-14" />
+                <SleeveWithRecord src={group.thumbnailUrl} isOwned={isTicked} />
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 text-sm font-semibold text-white">{group.title}</span>
                   <span className="mt-0.5 flex items-center gap-1 text-xs text-gray-400">
@@ -69,7 +74,7 @@ export function AlbumTickList({
               {canTick && (
                 <AlbumTick
                   title={group.title}
-                  isOwned={isOwned(group)}
+                  isTicked={isTicked}
                   isSaving={isSaving(group)}
                   onToggle={() => onToggleAlbum(group)}
                 />
@@ -91,12 +96,13 @@ export function AlbumTickList({
                     Discogs <Icons.ExternalLink />
                   </a>
                 </div>
+                {hint && <p className="text-sm text-gray-400">{hint}</p>}
                 {details ? (
                   <EditionList
                     releases={details.releases}
                     groupThumbnailUrl={group.thumbnailUrl}
                     onReleaseAction={(release) => onToggleEdition(release, group)}
-                    tickedIds={tickedEditionIds(group)}
+                    tickedIds={tickedEditions}
                     isReleaseActionDisabled={() => !canTick || isSaving(group)}
                     showFormatBuckets
                     compact
