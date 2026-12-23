@@ -1,6 +1,7 @@
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { SimilarArtists } from '../components/SimilarArtists';
 import { AlbumTickList } from '../components/AlbumTickList';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useCollectionQuery, useRemoveAlbumMutation, useTickAlbumMutation } from '../hooks/useCollection';
@@ -348,6 +349,8 @@ export function ArtistDetailView() {
 
       <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white">{artistName}</h2>
       <p className="text-xs text-gray-500 mt-1">Artist ID: {artistId}</p>
+
+      <SimilarArtists artistId={artistId} />
 
       <div className="mt-4 inline-flex rounded-xl border border-white/10 bg-vinyl-800/60 p-1">
         {DETAIL_TABS.map((tab) => (
