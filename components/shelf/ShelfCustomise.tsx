@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
+import { ALBUM_GROUPINGS } from '../../lib/albums';
+import { groupingOf, groupingSettings } from '../../lib/shelf/arrange';
 import { loadThemeFont, themeFont } from '../../lib/shelf/fonts';
 import {
   DECORATIONS,
   DIVIDER_COLOURS,
-  DIVIDERS,
   GAPS,
   PATTERNS,
   PLAYERS,
@@ -56,9 +57,9 @@ export function ShelfCustomise({ shelf, change, onHide }: ShelfCustomiseProps) {
           <p className="mb-2 text-xs text-gray-500">Phones show half as many, so you can still read the spines.</p>
           <Choice
             label="Group by"
-            options={DIVIDERS}
-            value={shelf.dividersBy}
-            onChange={(dividersBy) => change({ dividersBy, dividers: true })}
+            options={ALBUM_GROUPINGS}
+            value={groupingOf(shelf)}
+            onChange={(grouping) => change(groupingSettings(grouping))}
           />
           <Colours
             label="Divider colour"

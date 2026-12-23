@@ -312,7 +312,7 @@ test('there is always a player', () => {
   assert.equal(readShelfSettings({ player: 'none' }).player, 'classic');
 });
 
-test('the shelf starts with divider tabs, and remembers a change to the strip of spines', () => {
+test('the shelf starts with the strip of spines, and remembers a change to divider tabs', () => {
   assert.equal(readShelfSettings(null).browse, 'spines');
   assert.equal(readShelfSettings({ browse: 'tabs' }).browse, 'tabs');
   assert.equal(readShelfSettings({ browse: 'arrows' }).browse, 'spines');

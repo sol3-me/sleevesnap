@@ -72,6 +72,21 @@ interface SpineStripProps extends NavigationProps {
 }
 
 const STRIP_HEIGHT = 48;
+const LETTER_WIDTH = 7.5;
+
+/** Where the labels under the strip go. Any that would run into the one before are left out. */
+function stripLabels(tabs: TabStop[], count: number, width: number) {
+  const labels: Array<{ text: string; left: number }> = [];
+  let end = 0;
+  for (const { text, place, isEmpty } of tabs) {
+    const wide = text.length * LETTER_WIDTH;
+    const left = Math.min((place / count) * width, width - wide);
+    if (isEmpty || left < end) continue;
+    labels.push({ text, left });
+    end = left + wide;
+  }
+  return labels;
+}
 
 /** Every spine in miniature, to slide along. */
 export const SpineStrip: React.FC<SpineStripProps> = ({ tabs, colours, place, current, onGo }: SpineStripProps) => {
@@ -136,13 +151,11 @@ export const SpineStrip: React.FC<SpineStripProps> = ({ tabs, colours, place, cu
         <canvas ref={canvasRef} className="block w-full" style={{ height: STRIP_HEIGHT }} />
       </div>
       <div aria-hidden="true" className="relative h-5 text-[11px] font-semibold text-gray-200">
-        {tabs
-          .filter(({ isEmpty }) => !isEmpty)
-          .map((tab) => (
-            <span key={tab.text} className="absolute top-1" style={{ left: `${(tab.place / count) * 100}%` }}>
-              {tab.text}
-            </span>
-          ))}
+        {stripLabels(tabs, count, width).map(({ text, left }) => (
+          <span key={text} className="absolute top-1" style={{ left }}>
+            {text}
+          </span>
+        ))}
       </div>
     </div>
   );

@@ -66,7 +66,7 @@ export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
   gapSeed: 5,
   dividers: true,
   dividersBy: 'artist',
-  browse: 'tabs',
+  browse: 'spines',
   leaning: true,
   spinning: true,
   speed: 5,

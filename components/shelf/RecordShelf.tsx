@@ -7,7 +7,6 @@ import { toPressings } from '../../lib/shelf/pressings';
 import { createShelfScene, type ShelfScene, type ShelfSelection, type ShelfSpot } from '../../lib/shelf/scene';
 import { shownSettings, type ShelfSettings } from '../../lib/shelf/settings';
 import { Icons } from '../Icons';
-import { Segmented } from '../Segmented';
 import { Gatefold, type SleevePhase } from './Gatefold';
 import { RecordEditor } from './RecordEditor';
 import { ShelfCustomise } from './ShelfCustomise';
@@ -252,23 +251,38 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
             <div ref={trackRef} className="relative h-full" />
           </div>
           {!held && (
-            // Out of the way of whichever sleeve is showing on a phone.
-            <div className={`absolute right-2 top-2 flex gap-2 md:right-3 md:top-3 md:flex-row ${spot === 'shelf' ? 'flex-col' : ''}`}>
-              <StageButton
-                label={spot === 'bookcase' ? 'Go to a shelf' : 'See the whole bookcase'}
-                icon={spot === 'bookcase' ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
-                onClick={() => sceneRef.current?.show(spot === 'bookcase' ? 'shelf' : 'bookcase')}
-              />
+            // Out of the way of the player, or whichever sleeve is showing, on a phone.
+            <div
+              className={`absolute right-2 top-2 flex items-end gap-2 md:right-3 md:top-3 md:flex-row ${spot === 'player' ? '' : 'flex-col'}`}
+            >
               {!isCustomising && (
-                <>
-                  <StageButton label="Customise your shelf" icon={<Icons.Pencil />} onClick={() => onCustomise(true)} />
-                  <StageButton
-                    label={shelf.expanded ? 'Make the shelf smaller' : 'Make the shelf bigger'}
-                    icon={shelf.expanded ? <Icons.Contract /> : <Icons.Expand />}
-                    onClick={() => change({ expanded: !shelf.expanded })}
+                <div className={`flex gap-2 max-md:order-last md:flex-row ${spot === 'shelf' ? 'flex-col' : ''}`}>
+                  <StageToggle label="Dividers" icon={<Icons.Divider />} isOn={shelf.dividers} onChange={(isOn) => change({ dividers: isOn })} />
+                  <StageToggle
+                    label="Decorations"
+                    icon={<Icons.Plant />}
+                    isOn={shelf.decorations}
+                    onChange={(decorations) => change({ decorations })}
                   />
-                </>
+                </div>
               )}
+              <div className={`flex gap-2 md:flex-row ${spot === 'shelf' ? 'flex-col' : ''}`}>
+                <StageButton
+                  label={spot === 'bookcase' ? 'Go to a shelf' : 'See the whole bookcase'}
+                  icon={spot === 'bookcase' ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
+                  onClick={() => sceneRef.current?.show(spot === 'bookcase' ? 'shelf' : 'bookcase')}
+                />
+                {!isCustomising && (
+                  <>
+                    <StageButton label="Customise your shelf" icon={<Icons.Pencil />} onClick={() => onCustomise(true)} />
+                    <StageButton
+                      label={shelf.expanded ? 'Make the shelf smaller' : 'Make the shelf bigger'}
+                      icon={shelf.expanded ? <Icons.Contract /> : <Icons.Expand />}
+                      onClick={() => change({ expanded: !shelf.expanded })}
+                    />
+                  </>
+                )}
+              </div>
             </div>
           )}
           {held && inHand && stageRef.current && (
@@ -299,7 +313,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
             ) : (
               <SpineStrip {...navigation} colours={spineColours} current={picked && `${picked.title} by ${picked.artist}`} />
             )}
-            <div className="px-4 pb-3 pt-4">
+            <div className="p-4">
               <ShelfPanel
                 playing={playing}
                 picked={picked}
@@ -315,17 +329,6 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
                 onCloseSleeve={closeSleeve}
                 onEdit={({ id }) => move(() => setEditingId(id))}
               />
-              <div className="mt-3 flex flex-wrap items-center gap-y-1 border-t border-white/5 pt-2 md:gap-2">
-                <ShelfToggle label="Dividers" isOn={shelf.dividers} onChange={(isOn) => change({ dividers: isOn })} />
-                <ShelfToggle label="Decorations" isOn={shelf.decorations} onChange={(decorations) => change({ decorations })} />
-                <Segmented
-                  label="Browse with"
-                  options={{ tabs: 'Tabs', spines: 'Spines' }}
-                  value={browse}
-                  onChange={(way) => change(way === 'tabs' ? { browse: way, dividers: true } : { browse: way })}
-                  className="ml-auto"
-                />
-              </div>
             </div>
           </>
         )}
@@ -355,19 +358,20 @@ function StageButton({ label, icon, onClick }: { label: string; icon: any; onCli
   );
 }
 
-function ShelfToggle({ label, isOn, onChange }: { label: string; isOn: boolean; onChange: (isOn: boolean) => void }) {
+/** Something on the shelf that can be hidden. It's struck through while it is. */
+function StageToggle({ label, icon, isOn, onChange }: { label: string; icon: any; isOn: boolean; onChange: (isOn: boolean) => void }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={isOn}
+      aria-label={label}
+      title={`${isOn ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+      className={`relative ${STAGE_BUTTON}`}
       onClick={() => onChange(!isOn)}
-      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-1 text-xs font-medium md:gap-2 md:px-1.5 md:pr-3 md:text-sm transition-colors hover:bg-white/5 ${isOn ? 'text-white' : 'text-gray-400'}`}
     >
-      <span className={`flex h-5 w-9 rounded-full p-0.5 transition-colors ${isOn ? 'bg-vinyl-accent' : 'bg-white/20'}`}>
-        <span className={`h-4 w-4 rounded-full bg-white transition-transform ${isOn ? 'translate-x-4' : ''}`} />
-      </span>
-      {label}
+      <span className={isOn ? '' : 'opacity-50'}>{icon}</span>
+      {!isOn && <span aria-hidden="true" className="absolute h-0.5 w-6 -rotate-45 rounded-full bg-white" />}
     </button>
   );
 }
