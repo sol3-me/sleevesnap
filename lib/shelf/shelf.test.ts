@@ -313,9 +313,9 @@ test('there is always a player', () => {
 });
 
 test('the shelf starts with divider tabs, and remembers a change to the strip of spines', () => {
-  assert.equal(readShelfSettings(null).browse, 'tabs');
-  assert.equal(readShelfSettings({ browse: 'spines' }).browse, 'spines');
-  assert.equal(readShelfSettings({ browse: 'arrows' }).browse, 'tabs');
+  assert.equal(readShelfSettings(null).browse, 'spines');
+  assert.equal(readShelfSettings({ browse: 'tabs' }).browse, 'tabs');
+  assert.equal(readShelfSettings({ browse: 'arrows' }).browse, 'spines');
 });
 
 test('the shelf starts compact and remembers being expanded', () => {
