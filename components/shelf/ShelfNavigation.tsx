@@ -72,6 +72,8 @@ interface SpineStripProps extends NavigationProps {
 }
 
 const STRIP_HEIGHT = 48;
+/** Any wider and it stops looking like a spine. */
+const WIDEST_SPINE = 28;
 const LETTER_WIDTH = 7.5;
 
 /** Where the labels under the strip go. Any that would run into the one before are left out. */
@@ -131,31 +133,33 @@ export const SpineStrip: React.FC<SpineStripProps> = ({ tabs, colours, place, cu
 
   return (
     <div className="border-b border-white/5 bg-vinyl-600 px-3 pb-1 pt-2">
-      <div
-        role="slider"
-        tabIndex={0}
-        aria-label="Jump to a record"
-        aria-valuemin={1}
-        aria-valuemax={count}
-        aria-valuenow={(place ?? 0) + 1}
-        aria-valuetext={current}
-        {...drag}
-        onKeyDown={(event: KeyboardEvent) => {
-          const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-          if (!by) return;
-          event.preventDefault();
-          onGo(clamp((place ?? 0) + by, 0, count - 1));
-        }}
-        className="cursor-grab touch-none select-none active:cursor-grabbing"
-      >
-        <canvas ref={canvasRef} className="block w-full" style={{ height: STRIP_HEIGHT }} />
-      </div>
-      <div aria-hidden="true" className="relative h-5 text-[11px] font-semibold text-gray-200">
-        {stripLabels(tabs, count, width).map(({ text, left }) => (
-          <span key={text} className="absolute top-1" style={{ left }}>
-            {text}
-          </span>
-        ))}
+      <div className="mx-auto" style={{ maxWidth: count * WIDEST_SPINE }}>
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label="Jump to a record"
+          aria-valuemin={1}
+          aria-valuemax={count}
+          aria-valuenow={(place ?? 0) + 1}
+          aria-valuetext={current}
+          {...drag}
+          onKeyDown={(event: KeyboardEvent) => {
+            const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+            if (!by) return;
+            event.preventDefault();
+            onGo(clamp((place ?? 0) + by, 0, count - 1));
+          }}
+          className="cursor-grab touch-none select-none active:cursor-grabbing"
+        >
+          <canvas ref={canvasRef} className="block w-full" style={{ height: STRIP_HEIGHT }} />
+        </div>
+        <div aria-hidden="true" className="relative h-5 text-[11px] font-semibold text-gray-200">
+          {stripLabels(tabs, count, width).map(({ text, left }) => (
+            <span key={text} className="absolute top-1" style={{ left }}>
+              {text}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );

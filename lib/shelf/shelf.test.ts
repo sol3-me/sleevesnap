@@ -218,6 +218,39 @@ test('shelves on a phone hold half as many, so spines stay readable', () => {
   assert.equal(buildBookcase(100, noGaps, true).rows.length, 4);
 });
 
+test('a few records get a small bookcase, which grows with the collection until it is full size', () => {
+  for (const isPhone of [false, true]) {
+    const widths = Array.from({ length: 60 }, (_, index) => buildBookcase(index + 1, shelf, isPhone).inner);
+    const fullSize = buildBookcase(400, shelf, isPhone).inner;
+    widths.slice(1).forEach((width, index) => assert.ok(width >= widths[index], 'it never shrinks'));
+    assert.ok(widths[2] < fullSize * (isPhone ? 0.85 : 0.6), `3 records get ${widths[2]} of ${fullSize}`);
+    assert.equal(widths[49], fullSize);
+  }
+});
+
+test('a small bookcase has space for an open sleeve beside its records', () => {
+  for (const count of [1, 5, 10, 20, 27]) {
+    const { inner, rows } = buildBookcase(count, shelf, false);
+    assert.equal(rows.length, 1);
+    assert.ok(inner - count * 16 >= 330, `${count} records leave ${inner - count * 16}`);
+  }
+});
+
+test('a few records stand together, with any decoration after them', () => {
+  for (const isPhone of [false, true]) {
+    for (let gapSeed = 1; gapSeed <= 50; gapSeed++) {
+      for (const count of [1, 3, 10]) {
+        const [{ ornaments }] = buildBookcase(count, { ...shelf, gapSeed }, isPhone).rows;
+        assert.ok(ornaments.every(({ before }) => before === count), `${count} records are split up`);
+      }
+    }
+  }
+});
+
+test('a bookcase is never wider than the records per shelf someone chose', () => {
+  assert.equal(buildBookcase(3, { ...shelf, perShelf: 20 }, false).inner, buildBookcase(400, { ...shelf, perShelf: 20 }, false).inner);
+});
+
 test('records only lean when leaning is on', () => {
   const tilts = (leaning: boolean) => buildBookcase(30, { ...shelf, leaning }, false).spines.filter(({ tilt }) => tilt > 0).length;
   assert.ok(tilts(true) > 0);

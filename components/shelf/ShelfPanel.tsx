@@ -15,6 +15,8 @@ interface ShelfPanelProps {
   picked?: Album;
   /** The one whose sleeve is open. */
   held?: Album;
+  /** There's something to swap the playing record for. */
+  hasOthers: boolean;
   onBrowse: () => void;
   onBackToPlayer: () => void;
   onPlay: (album: Album) => void;
@@ -83,9 +85,11 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
       <Layout {...about}>
         {lookInside}
         {putOnOrBack}
-        <button type="button" className={`${MAIN} max-md:basis-full`} onClick={props.onBrowse}>
-          Choose another
-        </button>
+        {props.hasOthers && (
+          <button type="button" className={`${MAIN} max-md:basis-full`} onClick={props.onBrowse}>
+            Choose another
+          </button>
+        )}
       </Layout>
     );
   }

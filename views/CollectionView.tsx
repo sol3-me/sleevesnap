@@ -101,7 +101,7 @@ export function CollectionView() {
     if (albums.length === 0) return <EmptyCollection />;
     const isLit = (album: Album) =>
       album === highlightedAlbum || (shelf?.selectedId !== undefined && album.records.some(({ id }) => id === shelf.selectedId));
-    const isAll = !shelf || coversShown === 'all';
+    const isAll = !shelf || (coversShown === 'all' && !shelf.isAFew);
     const card = (album: Album) => {
       // The pressing on this shelf, for albums owned more than once.
       const pressing = shelf?.pressings.find(({ id }) => album.records.some((record) => record.id === id)) ?? album.cover;
@@ -128,12 +128,14 @@ export function CollectionView() {
               <h3 className="mr-auto text-lg font-semibold text-white">
                 {isAll ? 'All your records' : shelf.label ? `On this shelf: ${shelf.label}` : 'On this shelf'}
               </h3>
-              <Segmented
-                label="Covers to show"
-                options={{ ...COVERS_SHOWN, all: `${COVERS_SHOWN.all} ${albums.length}` }}
-                value={isAll ? 'all' : 'shelf'}
-                onChange={setCoversShown}
-              />
+              {!shelf.isAFew && (
+                <Segmented
+                  label="Covers to show"
+                  options={{ ...COVERS_SHOWN, all: `${COVERS_SHOWN.all} ${albums.length}` }}
+                  value={isAll ? 'all' : 'shelf'}
+                  onChange={setCoversShown}
+                />
+              )}
             </>
           )}
           <div className="flex w-full items-center gap-2 md:w-auto">

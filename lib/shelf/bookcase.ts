@@ -14,6 +14,10 @@ const PADDING = 14;
 const APART = 70;
 /** How far the last three records before a gap lean, in degrees. */
 const LEAN = [14, 8, 3.5];
+/** Records' worth of space a small bookcase keeps free, so an open sleeve doesn't push any off the end. */
+const FREE_ON_SMALL = 22;
+/** The smallest bookcase, in records. It has to be wide enough for the player on top. */
+const SMALLEST = { phone: 20, wide: 24 };
 const GOLDEN_RATIO = 0.618034;
 
 /** Somewhere a decoration can stand. */
@@ -83,9 +87,14 @@ function gapPicker(places: number, edge: number, start: number) {
 }
 
 export function buildBookcase(count: number, settings: LayoutSettings, isPhone: boolean): Bookcase {
-  const capacity = shelfCapacity(settings, isPhone);
-  const inner = capacity * SPINE + PADDING * 2;
+  const fullSize = shelfCapacity(settings, isPhone);
   const gapSize = isPhone ? 11 : 13;
+  // A few records would look lost in a full-size bookcase, so it starts small and grows in steps.
+  const needed = count + (isPhone ? gapSize : FREE_ON_SMALL);
+  const isSmall = count > 0 && needed < fullSize;
+  const smallest = isPhone ? SMALLEST.phone : SMALLEST.wide;
+  const capacity = isSmall ? Math.min(fullSize, Math.max(smallest, Math.ceil(needed / 5) * 5)) : fullSize;
+  const inner = capacity * SPINE + PADDING * 2;
   const gapWidth = gapSize * SPINE;
   const random = seededRandom(settings.gapSeed * 977 + 13);
   const nextGap = gapPicker(capacity - gapSize, isPhone ? 2 : 3, random());
@@ -96,9 +105,9 @@ export function buildBookcase(count: number, settings: LayoutSettings, isPhone: 
   do {
     const row = rows.length;
     const start = spines.length;
-    // A shelf has one gap or none, and never two shelves in a row without.
+    // A shelf has one gap or none, and never two shelves in a row without. A few records stand together.
     const roll = random();
-    const hasGap = settings.gaps === 'all' || (settings.gaps === 'mix' && (!hadGap || roll < 0.55));
+    const hasGap = !isSmall && (settings.gaps === 'all' || (settings.gaps === 'mix' && (!hadGap || roll < 0.55)));
     hadGap = hasGap;
     const holds = hasGap ? capacity - gapSize : capacity;
     const end = Math.min(start + holds, count);
