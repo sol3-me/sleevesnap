@@ -2,6 +2,7 @@ import type { DetailsSource, RecordDetails } from '../../routes/recordDetails.js
 import { toRecordDetails, type MusicBrainzReleaseDetails } from './recordDetails.js';
 import { db } from '../../db.js';
 import { createRateLimiter } from './requestRateLimiter.js';
+import { userAgent } from '../../userAgent.js';
 
 const DEFAULT_GROUP_PAGE_SIZE = 10;
 const MAX_GROUP_PAGE_SIZE = 25;
@@ -550,7 +551,7 @@ async function fetchMusicBrainz(url: string, appName: string, maxAttempts = MAX_
             const res = await musicBrainzRateLimiter.schedule(() =>
                 fetch(url, {
                     headers: {
-                        'User-Agent': `${appName}/1.0 (https://github.com/sol3uk/sleevesnap)`,
+                        'User-Agent': userAgent(appName),
                         Accept: 'application/json',
                     },
                     signal: AbortSignal.timeout(8000),
