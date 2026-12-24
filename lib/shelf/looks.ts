@@ -15,12 +15,12 @@ export const PATTERNS = { plain: 'Plain', panel: 'Panelled', deco: 'Art deco', d
 
 export const DECORATIONS = {
   living: { name: 'Living room', items: ['plant', 'frame', 'books', 'globe', 'cat', 'lamp'] },
-  classical: { name: 'Concert hall', items: ['bust', 'violin', 'candles', 'metronome'] },
-  jazz: { name: 'Jazz club', items: ['sax', 'lamp', 'mic', 'cocktail'] },
-  rock: { name: 'Rehearsal room', items: ['amp', 'guitar', 'mic', 'speaker'] },
-  pop: { name: 'Disco', items: ['disco', 'boombox', 'heart', 'star'] },
-  electronic: { name: 'Synth lab', items: ['synth', 'lava', 'speaker', 'robot'] },
-  metal: { name: 'Backstage', items: ['amp', 'skull', 'guitar', 'wax'] },
+  classical: { name: 'Concert hall', items: ['bust', 'violin', 'candles', 'metronome', 'harp', 'piano'] },
+  jazz: { name: 'Jazz club', items: ['sax', 'lamp', 'mic', 'cocktail', 'trumpet', 'bongos'] },
+  rock: { name: 'Rehearsal room', items: ['amp', 'guitar', 'mic', 'speaker', 'drums', 'headphones'] },
+  pop: { name: 'Disco', items: ['disco', 'boombox', 'heart', 'star', 'skate', 'jukebox'] },
+  electronic: { name: 'Synth lab', items: ['synth', 'lava', 'speaker', 'robot', 'arcade', 'computer'] },
+  metal: { name: 'Backstage', items: ['amp', 'skull', 'guitar', 'wax', 'helmet', 'sword'] },
 } as const;
 
 /** A style only sets starting points: every part can be mixed with any other. */
