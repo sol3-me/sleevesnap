@@ -58,5 +58,5 @@ export const DEMO_ALBUMS: DemoAlbum[] = [
   { artist: 'The Beatles', title: 'Revolver' },
 ];
 
-/** Albums whose usual cover isn't right for a page anyone can open. */
-export const LEFT_OUT = [/houses of the holy/i, /^mother.s milk$/i];
+/** Albums whose cover or name isn't right for a page anyone can open, or whose cover is wrong. */
+export const LEFT_OUT = [/houses of the holy/i, /^mother.s milk$/i, /^yesterday and today$/i, /^killing an arab/i, /^hotline bling$/i];

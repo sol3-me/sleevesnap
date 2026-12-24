@@ -1,7 +1,7 @@
 /**
  * Collects everything the demo shows and writes it to public/demo-data, so
  * the demo never calls MusicBrainz, ListenBrainz or the Cover Art Archive.
- * Takes about half an hour, because MusicBrainz allows one request a second.
+ * Takes an hour or two, because MusicBrainz allows one request a second.
  * Only needed to change what's in the demo (see demoAlbums.ts).
  *
  * Usage: npm run build:demo-data
@@ -37,6 +37,9 @@ type Group = Awaited<ReturnType<typeof fetchAllReleaseGroupCandidatesByArtistBro
 
 const plain = (text: string) =>
   text.normalize('NFKD').replace(/[‘’“”"'‐[\]]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Whether it could be one of the collection's albums, some of which are soundtracks (Purple Rain). */
+const isMainAlbum = ({ primaryType, secondaryTypes }: Group) =>
+  primaryType === 'Album' && (secondaryTypes ?? []).every((type) => type === 'Soundtrack');
 const isVinyl = (release: SearchReleaseResult) => /vinyl/i.test(release.format ?? '');
 
 /** MusicBrainz can be too busy for minutes at a time, which is worth waiting out here. */
@@ -135,7 +138,7 @@ for (const name of new Set(DEMO_ALBUMS.map(({ artist }) => artist))) {
     ...all.filter(({ primaryType }) => primaryType !== 'Album').sort(popular).slice(0, MAX_SINGLES),
   ]);
   for (const { title } of DEMO_ALBUMS.filter((album) => album.artist === name)) {
-    if (![...picked].some((group) => isStudio(group) && plain(group.title) === plain(title))) notFound.push(`${name} - ${title}`);
+    if (![...picked].some((group) => isMainAlbum(group) && plain(group.title) === plain(title))) notFound.push(`${name} - ${title}`);
   }
   for (const group of [...picked].sort(compareDiscographyCandidates)) {
     groups.push({ ...group, artistId: artist.id, hasArt: false });
@@ -147,7 +150,7 @@ if (notFound.length > 0) throw new Error(`Not on MusicBrainz under these names: 
 
 const nameOf = new Map(artists.map(({ id, name }) => [id, plain(name)]));
 const demoAlbumFor = (group: Group & { artistId: string }) =>
-  group.primaryType === 'Album' && !group.secondaryTypes?.length
+  isMainAlbum(group)
     ? DEMO_ALBUMS.find(({ artist, title }) => plain(title) === plain(group.title) && plain(artist) === nameOf.get(group.artistId))
     : undefined;
 
@@ -214,6 +217,9 @@ for (const [index, group] of groups.entries()) {
 }
 await getCovers;
 
+const planned = DEMO_ALBUMS.reduce((sum, { pressings = 1 }) => sum + pressings, 0);
+if (collection.length !== planned) throw new Error(`Collected ${collection.length} records instead of ${planned}`);
+
 const ids = new Set(artists.map(({ id }) => id));
 const similar: Record<string, Array<{ id: string; name: string }>> = {};
 for (const { id } of artists) {
@@ -226,12 +232,15 @@ for (const { id } of artists) {
     .map((other) => ({ id: other.artist_mbid, name: other.name }));
 }
 
+// Without artwork of our own, the app would go looking for it at the Cover Art Archive.
+const shown = groups.filter(({ releaseGroupId, hasArt }) => hasArt && !missing.has(releaseGroupId));
+for (const { releaseGroupId, hasArt } of groups) {
+  if (!hasArt) await rm(path.join(OUT, 'albums', `${releaseGroupId}.json`), { force: true });
+}
+
 const catalog = {
   artists: artists.map(({ score: _score, ...artist }) => artist),
-  groups: groups
-    // Without artwork of our own, the app would go looking for it at the Cover Art Archive.
-    .filter(({ releaseGroupId, hasArt }) => hasArt && !missing.has(releaseGroupId))
-    .map(({ releaseGroupUrl: _url, hasArt: _hasArt, ...group }) => ({ ...group, secondaryTypes: group.secondaryTypes?.length ? group.secondaryTypes : undefined })),
+  groups: shown.map(({ releaseGroupUrl: _url, hasArt: _hasArt, ...group }) => ({ ...group, secondaryTypes: group.secondaryTypes?.length ? group.secondaryTypes : undefined })),
   labels: [...labels.values()],
   similar,
   collection,
