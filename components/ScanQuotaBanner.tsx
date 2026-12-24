@@ -1,4 +1,5 @@
 import React from 'react';
+import { isDemo } from '../lib/demo/isDemo';
 import { scanLimitMessage } from '../lib/scanLimitMessage';
 import { ScanQuota } from '../types';
 
@@ -27,6 +28,14 @@ interface ScanQuotaBannerProps {
  * running low or exhausted. The remaining count itself lives in the Scan
  * header (Scanner.tsx), not here. */
 export const ScanQuotaBanner: React.FC<ScanQuotaBannerProps> = ({ quota, onViewHistory }) => {
+  if (isDemo) {
+    return (
+      <p className="mb-4 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-gray-300">
+        The demo recognises the records already in this collection. With an account, AI identifies new ones too.
+      </p>
+    );
+  }
+
   const tone = quotaTone(quota);
   if (tone === 'normal') return null;
 

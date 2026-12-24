@@ -1,12 +1,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { isDemo } from './lib/demo/isDemo';
 import { queryClient } from './lib/queryClient';
 import { publicRouter } from './publicRouter';
 import { router } from './router';
 
-/** Full-screen splash shown only until Firebase reports the initial auth state. */
+// Loaded on its own, so nobody else downloads it.
+const DemoApp = lazy(() => import('./components/DemoApp'));
+
+/** Full-screen splash shown until Firebase reports the initial auth state, or the demo has loaded. */
 function AuthLoadingSplash() {
   return (
     <div className="min-h-dvh flex items-center justify-center bg-vinyl-950">
@@ -39,6 +43,13 @@ function Gate() {
 }
 
 export default function App() {
+  if (isDemo) {
+    return (
+      <Suspense fallback={<AuthLoadingSplash />}>
+        <DemoApp />
+      </Suspense>
+    );
+  }
   return (
     <AuthProvider>
       <QueryClientProvider client={queryClient}>

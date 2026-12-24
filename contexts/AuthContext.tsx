@@ -13,7 +13,7 @@ import {
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { firebaseAuth } from '../lib/firebase';
 
-interface AuthContextValue {
+export interface AuthContextValue {
   /** The signed-in Firebase user, or null when signed out. */
   user: User | null;
   /** True until the first auth-state snapshot arrives — render a splash, not the login screen. */
@@ -26,7 +26,8 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+/** The demo provides its own; everything else uses AuthProvider. */
+export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
