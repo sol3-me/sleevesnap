@@ -16,6 +16,9 @@ import { ShelfPanel } from './ShelfPanel';
 const STAGE_BUTTON =
   'flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-vinyl-950/80 text-white shadow-lg shadow-black/40 backdrop-blur-sm transition-colors hover:bg-vinyl-950';
 
+/** With fewer records than this they're all in easy reach, so ways to narrow them down only get in the way. */
+const A_FEW = 8;
+
 /** Coming back from an album's page puts you where you left off. */
 let lastRecordId: string | undefined;
 
@@ -25,6 +28,8 @@ export interface ShelfInView {
   label: string;
   /** The pressings on the shelf you're at. */
   pressings: Album[];
+  /** There are only a few records altogether. */
+  isAFew: boolean;
   /** The one that's out. */
   selectedId?: string;
   /** Pulls a record out of the shelf. */
@@ -153,6 +158,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
   // Its slot stays empty while it's on the player, unless its sleeve isn't shown there.
   const away = playing && shelf.sleeve !== 'off' ? arranged.albums.indexOf(playing) : -1;
   const tabs = useMemo(() => tabStops(arranged.dividers, arranged.albums.length, away), [arranged, away]);
+  const isAFew = arranged.albums.length < A_FEW;
   const browse = dividers ? shelf.browse : 'spines';
   const spineColours = useMemo(
     () =>
@@ -306,16 +312,18 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
 
         {!isCustomising && (
           <>
-            {browse === 'tabs' ? (
-              <DividerTabs {...navigation} />
-            ) : (
-              <SpineStrip {...navigation} colours={spineColours} current={picked && `${picked.title} by ${picked.artist}`} />
-            )}
+            {!isAFew &&
+              (browse === 'tabs' ? (
+                <DividerTabs {...navigation} />
+              ) : (
+                <SpineStrip {...navigation} colours={spineColours} current={picked && `${picked.title} by ${picked.artist}`} />
+              ))}
             <div className="p-4">
               <ShelfPanel
                 playing={playing}
                 picked={picked}
                 held={held}
+                hasOthers={arranged.albums.length > 1}
                 onBrowse={() => sceneRef.current?.show('shelf')}
                 onBackToPlayer={() => sceneRef.current?.rest()}
                 onPlay={({ id }) => move(() => change({ playing: id }))}
@@ -338,6 +346,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
         children({
           label: shelfLabel(arranged.dividers, selection.shelf.start, selection.shelf.end),
           pressings: arranged.albums.slice(selection.shelf.start, selection.shelf.end),
+          isAFew,
           selectedId: picked?.id,
           goTo: (id) => {
             showStage();
