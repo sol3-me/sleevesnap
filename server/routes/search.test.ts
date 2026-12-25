@@ -1573,6 +1573,14 @@ test('a wrong title finds similar ones with a single second search, closest firs
     assert.equal(ids.includes('auto'), false, 'one shared word out of five is not similar');
 });
 
+test("the AI's wrong year doesn't put the wrong album first", async () => {
+    const { ids } = await searchSleeve({ title: 'Grand Theft Auto V: The Album', artist: 'Various Artists', year: '2013' }, [
+        [],
+        [album('music-of-v', 'The Music of Grand Theft Auto V', 'Various Artists', '2013-09-24'), GTA_VI],
+    ]);
+    assert.deepEqual(ids, ['gta-vi', 'music-of-v'], 'a title that starts the same way is the closer one');
+});
+
 test('a sleeve search gives up after two requests', async () => {
     const { asked, ids, json } = await searchSleeve({ title: 'Nothing Like This', artist: 'Nobody' }, []);
     assert.equal(asked.length, 2);
