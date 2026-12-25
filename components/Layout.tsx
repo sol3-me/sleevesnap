@@ -13,6 +13,7 @@ import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detec
 import { getRegionLabel } from '../lib/regionLabel';
 import { MobileCredits, MusicBrainzCredit, VersionBadge, creditLinkClassName } from './Credits';
 import { DemoBar } from './DemoBar';
+import { HeaderButtons } from './HeaderButtons';
 import { Icons } from './Icons';
 import { Logo } from './Logo';
 import { RegionFlag } from './RegionFlag';
@@ -124,13 +125,13 @@ export function RootLayout() {
             <Logo />
             <HeaderNav />
             <MobileCredits />
-            <div className="flex min-w-0 items-center md:ml-auto md:gap-1">
+            <HeaderButtons>
               <AccountBadge />
               <Link to="/settings" title="Settings" aria-label="Settings" className="btn-icon md:ml-2 aria-[current=page]:text-white">
                 <Icons.Settings />
               </Link>
               <SignOutButton />
-            </div>
+            </HeaderButtons>
           </div>
         </header>
 
