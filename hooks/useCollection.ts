@@ -13,6 +13,7 @@ import {
   setRecordCoverPhoto,
   setRecordDateAdded,
   setRecordVinyl,
+  unmatchAlbum,
 } from '../services/storageService';
 import { withSavedAlbum } from '../lib/artistAlbums';
 import { VinylLook, VinylRecord } from '../types';
@@ -64,6 +65,15 @@ export function useMatchAlbumMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: matchAlbum,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
+  });
+}
+
+/** Resolves once the collection shows the album as unmatched. */
+export function useUnmatchAlbumMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: unmatchAlbum,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
   });
 }

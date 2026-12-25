@@ -26,6 +26,17 @@ export interface VinylRecord {
   notes?: string;
   /** What this pressing's vinyl looks like. Plain black when missing. */
   vinyl?: VinylLook;
+  /** The latest match that can be undone: what the user had called the album before it. */
+  matchedFrom?: MatchedFrom;
+}
+
+export interface MatchedFrom {
+  artist: string;
+  title: string;
+  /** When it was matched, in milliseconds. */
+  at: number;
+  /** Whether the user already had the album it was matched to, so the two became one. */
+  joined: boolean;
 }
 
 export interface VinylLook {

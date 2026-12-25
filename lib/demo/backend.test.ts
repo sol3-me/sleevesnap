@@ -239,3 +239,33 @@ test('saving an album the visitor already has leads to the one they have', async
   const again = await call<{ record: VinylRecord }>('POST', '/api/collection/unmatched', names, 409);
   assert.equal(again.body.record?.id, body.record.id);
 });
+
+test('a wrong match can be undone in the demo', async () => {
+  const { call, collection } = demo();
+  const { body } = await call<{ record: VinylRecord }>('POST', '/api/collection/unmatched', { artist: 'Pink Floid', title: 'The Wal', photo: 'abc' });
+  await call('POST', `/api/collection/${body.record.id}/match`, { releaseGroupId: 'wall', artist: 'Pink Floyd', title: 'The Wall' });
+  const undone = await call<{ records: VinylRecord[] }>('POST', `/api/collection/${body.record.id}/unmatch`);
+  assert.deepEqual(undone.body.records, [body.record]);
+  assert.deepEqual((await collection()).find(({ id }) => id === body.record.id), body.record);
+});
+
+test('undoing a match that joined two albums in the demo separates them, even after a reload', async () => {
+  const first = demo();
+  const before = await first.collection();
+  const { body } = await first.call<{ record: VinylRecord }>('POST', '/api/collection/unmatched', { artist: 'Pink Floid', title: 'The Moon', photo: 'abc' });
+  await first.call('POST', `/api/collection/${body.record.id}/match`, { releaseGroupId: 'moon', artist: 'Pink Floyd', title: 'The Dark Side of the Moon' });
+  const { call, collection } = demo(first.store.state);
+  const moon = (await collection()).find(({ releaseGroupId }) => releaseGroupId === 'moon')!;
+  assert.deepEqual([moon.coverSource, moon.matchedFrom?.title, moon.matchedFrom?.joined], ['user', 'The Moon', true]);
+  await call('POST', `/api/collection/${moon.id}/unmatch`);
+  assert.deepEqual(await collection(), [body.record, ...before]);
+});
+
+test("the demo's own albums can be unmatched", async () => {
+  const { call, collection } = demo();
+  const [opera] = await collection();
+  await call('POST', `/api/collection/${opera.id}/unmatch`);
+  const [{ title, releaseGroupId, musicBrainzId, coverUrl }] = await collection();
+  assert.deepEqual([title, releaseGroupId, musicBrainzId, coverUrl], ['A Night at the Opera', undefined, undefined, undefined]);
+  await call('POST', `/api/collection/${opera.id}/unmatch`, undefined, 409);
+});
