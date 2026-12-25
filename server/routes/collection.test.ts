@@ -858,3 +858,109 @@ test("nobody can change when someone else's record was added", async () => {
     assert.deepEqual(datesOf(await list()), before);
   });
 });
+
+// ── Albums saved without a MusicBrainz match ───────────────────────────────
+
+const saveUnmatched = (port: number, body: Record<string, unknown>, token = 'token-a') =>
+  requestJson(port, '/api/collection/unmatched', 'POST', token, body);
+const matchTo = (port: number, id: string, fields: Record<string, unknown> = {}, token = 'token-a') =>
+  requestJson(port, `/api/collection/${id}/match`, 'POST', token, {
+    releaseGroupId: GROUP,
+    artist: 'Radiohead',
+    title: 'OK Computer',
+    releaseDate: '1997-05-21',
+    ...fields,
+  });
+
+test('an album MusicBrainz does not have is saved with the approved title, artist and photo', async () => {
+  await withCollection(async ({ list, port }) => {
+    const res = await saveUnmatched(port, { artist: ' Radio Head ', title: 'OK Computer ', photo: await photo() });
+    assert.equal(res.statusCode, 201);
+    const [record] = await list();
+    assert.deepEqual(
+      [record.id, record.artist, record.title, record.releaseGroupId, record.coverSource],
+      [res.json.record.id, 'Radio Head', 'OK Computer', undefined, 'user'],
+    );
+    assert.match(record.coverUrl, /\/covers\//);
+    assert.ok((db.prepare('SELECT phash FROM collection').get() as { phash: string }).phash, 'the next scan should recognise it');
+  });
+});
+
+test('an unmatched album still saves when it has no usable photo', async () => {
+  await withCollection(async ({ list, port }) => {
+    assert.equal((await saveUnmatched(port, { artist: 'A', title: 'No photo' })).statusCode, 201);
+    assert.equal((await saveUnmatched(port, { artist: 'A', title: 'Bad photo', photo: 'bm90IGEgcGhvdG8=' })).statusCode, 201);
+    assert.deepEqual((await list()).map((r) => r.coverSource), ['musicbrainz', 'musicbrainz']);
+  });
+});
+
+test('an unmatched album needs a title and artist, and cannot be one you already have', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'mine', release_group_id: GROUP, musicbrainz_id: 'lp' });
+    for (const body of [{ artist: 'A' }, { title: 'T' }, { artist: ' ', title: 'T' }]) {
+      assert.equal((await saveUnmatched(port, body)).statusCode, 400);
+    }
+    const duplicate = await saveUnmatched(port, { artist: 'radiohead', title: 'ok computer' });
+    assert.equal(duplicate.statusCode, 409);
+    assert.equal(duplicate.json.record.id, 'mine');
+    assert.equal((await list()).length, 1);
+    assert.equal((await saveUnmatched(port, { artist: 'radiohead', title: 'ok computer' }, 'token-b')).statusCode, 201);
+  });
+});
+
+test('matching an album links it and keeps its photo, date and notes', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'un', artist: 'Radio Head', title: 'OK Computter', cover_url: '/covers/mine.jpg', cover_source: 'user', phash: 'abc', notes: 'signed', date_added: 5 });
+    const res = await matchTo(port, 'un');
+    assert.equal(res.statusCode, 200);
+    const [record] = await list();
+    assert.deepEqual(
+      [record.id, record.releaseGroupId, record.artist, record.title, record.releaseGroupTitle, record.year],
+      ['un', GROUP, 'Radiohead', 'OK Computer', 'OK Computer', '1997'],
+    );
+    assert.deepEqual([record.coverUrl, record.coverSource, record.notes, record.dateAdded], ['/covers/mine.jpg', 'user', 'signed', 5]);
+    assert.deepEqual(res.json.records.map((r: any) => r.id), ['un']);
+  });
+});
+
+test('matching an album with no photo gives it the official cover', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'un', title: 'OK Computter' });
+    assert.equal((await matchTo(port, 'un')).statusCode, 200);
+    assert.equal((await list())[0].coverUrl, `https://coverartarchive.org/release-group/${GROUP}/front-500`);
+  });
+});
+
+test('matching to an album you already have joins them, instead of owning it twice', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'lp', release_group_id: GROUP, musicbrainz_id: 'lp', date_added: 50 });
+    insertRow({ id: 'un', title: 'OK Computter', cover_url: '/covers/mine.jpg', cover_source: 'user', date_added: 5 });
+    const res = await matchTo(port, 'un');
+    assert.equal(res.statusCode, 200);
+    const records = await list();
+    assert.deepEqual(records.map((r) => [r.id, r.musicBrainzId, r.coverUrl, r.dateAdded]), [['lp', 'lp', '/covers/mine.jpg', 5]]);
+    assert.deepEqual(res.json.records.map((r: any) => r.id), ['lp']);
+  });
+});
+
+test('every edition of an unlinked album is matched together', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'a', title: 'OK Computter', musicbrainz_id: 'lp' });
+    insertRow({ id: 'b', title: 'ok computter', musicbrainz_id: 'cd' });
+    insertRow({ id: 'other', title: 'Kid A' });
+    assert.equal((await matchTo(port, 'a')).statusCode, 200);
+    const linked = Object.fromEntries((await list()).map((r) => [r.id, r.releaseGroupId]));
+    assert.deepEqual(linked, { a: GROUP, b: GROUP, other: undefined });
+  });
+});
+
+test('only your own unmatched albums can be matched, and only to a real album', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'un', title: 'Mystery' });
+    insertRow({ id: 'linked', title: 'Kid A', release_group_id: 'group-kid-a' });
+    assert.equal((await matchTo(port, 'un', { releaseGroupId: '' })).statusCode, 400);
+    assert.equal((await matchTo(port, 'linked')).statusCode, 409);
+    assert.equal((await matchTo(port, 'un', {}, 'token-b')).statusCode, 404);
+    assert.deepEqual((await list()).map((r) => r.title).sort(), ['Kid A', 'Mystery']);
+  });
+});
