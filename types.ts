@@ -201,6 +201,14 @@ export type ScanResponse =
       aiFailures?: AiFailure[];
     };
 
+/** How far a scan has got, sent by the server as each step starts. */
+export type ScanProgress =
+  | { step: 'collection' }
+  /** `retrying` once the first AI has failed and another is being asked. */
+  | { step: 'ai'; retrying?: boolean }
+  /** `loosening` once no guess was found and similar albums are being looked for. */
+  | { step: 'musicbrainz'; bestGuess: string; checked: number; total: number; loosening?: boolean };
+
 export interface ScanHistorySearchEntry {
   intent: SearchIntent;
   resultGroups: SearchResultGroup[];
