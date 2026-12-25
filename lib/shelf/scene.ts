@@ -95,8 +95,6 @@ export interface ShelfScene {
   /** Goes straight to a place, for a tab or while the strip of spines is dragged. */
   scrub(place: number): void;
   show(spot: ShelfSpot): void;
-  /** Steps back from the shelves: close to the player, or the whole bookcase if there's space for it. */
-  rest(): void;
   /** Pulls out one record. */
   goTo(id: string): void;
   colours(album: Album): CoverColours;
@@ -1201,10 +1199,6 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     show(spot) {
       hasTouched = false;
       show(spot);
-    },
-    rest() {
-      hasTouched = false;
-      rest();
     },
     goTo(id) {
       const index = albums().findIndex((album) => album.id === id);
