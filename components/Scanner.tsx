@@ -11,6 +11,7 @@ import { SaveSelectionBar } from '../components/SaveSelectionBar';
 import { VinylChoice } from '../components/VinylChoice';
 import { ScanSteps } from '../components/ScanSteps';
 import { CoverSearchStatus } from '../components/CoverSearchStatus';
+import { ScanSummary } from '../components/ScanSummary';
 import { SearchOutcome } from '../components/SearchOutcome';
 import { UnmatchedForm } from '../components/UnmatchedForm';
 import { isDemo } from '../lib/demo/isDemo';
@@ -23,7 +24,7 @@ import { useCoverMatches } from '../hooks/useCoverMatches';
 import { useFeatures } from '../hooks/useFeatures';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { useTapToFocus } from '../hooks/useTapToFocus';
-import { applyFieldEdit, bestGuess, guessBadge, guessToFields } from '../lib/aiGuessFields';
+import { applyFieldEdit, bestGuess, guessToFields } from '../lib/aiGuessFields';
 import {
   AlbumSelection,
   canSaveSelection,
@@ -36,6 +37,7 @@ import {
 } from '../lib/albumSelection';
 import { findAlbum, ownedEditionIds, toAlbums } from '../lib/albums';
 import { firstShownRelease } from '../lib/filters';
+import { coversFromScan, guessBehind } from '../lib/coverMatches';
 import { findOwnedAlbum } from '../lib/ownedAlbum';
 import { useAuth } from '../contexts/AuthContext';
 import { openRearCamera } from '../lib/camera';
@@ -575,7 +577,8 @@ export const Scanner: React.FC<ScannerProps> = ({
   } = useCoverMatches({
     groups: foundGroups,
     isActive: stage === 'search_results',
-    others: aiGuesses.flatMap((guess) => guess.matchedGroups ?? []),
+    others: aiGuesses.flatMap((guess) => [...(guess.matchedGroups ?? []), ...(guess.similarGroups ?? [])]),
+    known: coversFromScan(aiGuesses, foundGroups),
     intent: intentFromFields(searchFields),
     widensAlone: isLoose || foundGroups.length === 0,
     getPhoto: async () => {
@@ -584,6 +587,10 @@ export const Scanner: React.FC<ScannerProps> = ({
     },
     canReorder: () => selection === null && !Object.values(expandedGroups).some(Boolean),
   });
+
+  const topGroup = searchGroups[0];
+  const sourceGuess = guessBehind(aiGuesses, foundGroups);
+  const isTopMatched = topGroup !== undefined && coverMatchIds.includes(topGroup.releaseGroupId);
 
   /** Looks further by the cover. Once that's been tried, or without a photo, only better words can help. */
   const rejectResults = () => {
@@ -1089,72 +1096,34 @@ export const Scanner: React.FC<ScannerProps> = ({
       {/* ── No match / manual search ── */}
       {(stage === 'no_match' || stage === 'searching' || stage === 'search_results') && (
         <div className="flex-1 flex flex-col gap-4 overflow-y-auto no-scrollbar">
-          {/* Captured sleeve + a contextual summary in place of the old static
-              blurb — shows the actual top result (or best guess, or a plain
-              fallback) so there's something useful to read at a glance,
-              instead of a generic sentence that never changed. */}
-          {(displayImageSrc || searchGroups.length > 0 || aiGuesses.length > 0) && (
-            <div className="flex items-center gap-3">
-              {displayImageSrc && (
-                <div className="relative w-20 h-20 shrink-0">
-                  <img
-                    src={displayImageSrc}
-                    alt="Captured sleeve"
-                    className="w-20 h-20 object-contain rounded-xl bg-vinyl-900"
-                  />
-                  {capturedImage && (
-                    <button
-                      onClick={downloadCapturedImage}
-                      aria-label="Download photo"
-                      className="absolute -top-1 -right-1 p-1 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
-                    >
-                      <DownloadIcon />
-                    </button>
-                  )}
-                </div>
-              )}
-              <div className="flex-1 min-w-0">
-                {searchGroups.length > 0 ? (
-                  <>
-                    <p className="text-[11px] text-gray-500 uppercase tracking-wide">
-                      {coverMatchIds.includes(searchGroups[0]!.releaseGroupId) ? 'Cover match' : isLoose ? 'Closest' : 'Top match'}{searchGroups.length > 1 ? ` · ${searchGroups.length} results` : ''}
-                    </p>
-                    <p className="text-sm font-semibold text-white truncate">{searchGroups[0]!.title}</p>
-                    <p className="text-xs text-gray-400 truncate">
-                      {searchGroups[0]!.artist}
-                      {searchGroups[0]!.firstReleaseDate ? ` · ${searchGroups[0]!.firstReleaseDate.slice(0, 4)}` : ''}
-                    </p>
-                    {collection && (
-                      <p className={`mt-0.5 text-xs font-semibold ${ownedAlbumFor(searchGroups[0]!) ? 'text-green-400' : 'text-gray-300'}`}>
-                        {ownedAlbumFor(searchGroups[0]!) ? '✓ In your collection' : 'Not in your collection'}
-                      </p>
-                    )}
-                  </>
-                ) : aiGuesses.length > 0 && bestGuess(aiGuesses) ? (
-                  <>
-                    <p className="text-[11px] text-gray-500 uppercase tracking-wide">
-                      Best guess · {guessBadge(bestGuess(aiGuesses)!).label}
-                    </p>
-                    <p className="text-sm font-semibold text-white truncate">{bestGuess(aiGuesses)!.title}</p>
-                    <p className="text-xs text-gray-400 truncate">{bestGuess(aiGuesses)!.artist}</p>
-                  </>
-                ) : (
-                  <p className="text-sm text-gray-300">
-                    {limitReached
-                      ? isDemo ? "This sleeve isn't in the demo collection." : 'No AI scans left today.'
-                      : aiFailures
-                        ? "This photo hasn't been checked yet."
-                        : "Couldn't identify this record."}{' '}
-                    Search below to find it.
-                  </p>
-                )}
-              </div>
-              {(searchGroups.length > 0 || aiGuesses.length > 0) && (
-                <button type="button" onClick={rejectResults} disabled={stage === 'searching' || coverSearch === 'widening'} className="btn-small btn-quiet shrink-0">
+          <ScanSummary
+            photoSrc={displayImageSrc ?? undefined}
+            onDownloadPhoto={capturedImage ? downloadCapturedImage : undefined}
+            top={topGroup}
+            isCoverMatch={isTopMatched}
+            from={!sourceGuess ? 'search' : sourceGuess === bestGuess(aiGuesses) ? 'best guess' : 'other guess'}
+            guess={bestGuess(aiGuesses)}
+            isOwned={topGroup && ownedAlbumFor(topGroup) !== undefined}
+            fallback={`${
+              limitReached
+                ? isDemo ? "This sleeve isn't in the demo collection." : 'No AI scans left today.'
+                : aiFailures
+                  ? "This photo hasn't been checked yet."
+                  : "Couldn't identify this record."
+            } Search below to find it.`}
+          >
+            {(topGroup || aiGuesses.length > 0) && (
+              <>
+                {topGroup && isTopMatched && <div className="flex-1">{renderAlbumAction(topGroup)}</div>}
+                <button type="button" onClick={rejectResults} disabled={stage === 'searching' || coverSearch === 'widening'} className="btn btn-quiet">
                   Not this one?
                 </button>
-              )}
-            </div>
+              </>
+            )}
+          </ScanSummary>
+
+          {stage === 'search_results' && coverSearch && !(coverSearch === 'none' && searchGroups.length === 0) && (
+            <CoverSearchStatus state={coverSearch} onEditTitle={editTitle} />
           )}
 
           {error && (
@@ -1190,7 +1159,7 @@ export const Scanner: React.FC<ScannerProps> = ({
             {aiGuesses.length > 0 && (
               <div className="bg-vinyl-900/70 border border-white/10 rounded-xl p-3">
                 <p className="text-xs uppercase tracking-wide text-gray-400 mb-2">
-                  AI suggestions{aiGuesses.some((g) => g.validated) ? ' · ✓ found on MusicBrainz' : ''}
+                  AI suggestions
                 </p>
                 <AiGuessChips guesses={aiGuesses} onApplyGuess={applyGuess} />
                 <p className="text-[11px] text-gray-500 mt-2">
@@ -1248,9 +1217,6 @@ export const Scanner: React.FC<ScannerProps> = ({
               is the single scroll region, so results are never starved of
               height by AI-suggestion chips or the (4-field) search form above them. */}
           <div className="space-y-2">
-            {stage === 'search_results' && coverSearch && !(coverSearch === 'none' && searchGroups.length === 0) && (
-              <CoverSearchStatus state={coverSearch} onEditTitle={editTitle} />
-            )}
             {stage === 'search_results' && coverSearch !== 'matched' && !(coverSearch === 'widening' && searchGroups.length === 0) && (
               <SearchOutcome resultCount={searchGroups.length} isLoose={isLoose} onEditTitle={editTitle} onRetake={reset} />
             )}

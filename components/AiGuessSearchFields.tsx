@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import {
-  ConfidenceTier,
   fieldAlternates,
   guessBadge,
   GuessFieldsValue,
+  GuessStanding,
   rankGuesses,
 } from '../lib/aiGuessFields';
 import { ScanVisionSuggestion } from '../types';
@@ -15,12 +15,10 @@ interface AiGuessSearchFieldsProps {
   onSubmit: () => void;
 }
 
-/** Confidence-tier colour classes, tuned for the app's dark theme. */
-const TIER_STYLES: Record<ConfidenceTier, { text: string; border: string }> = {
-  high: { text: 'text-green-400', border: 'border-l-green-400' },
-  medium: { text: 'text-amber-400', border: 'border-l-amber-400' },
-  low: { text: 'text-red-400', border: 'border-l-red-400' },
-  guess: { text: 'text-gray-400', border: 'border-l-gray-500' },
+const STANDING_STYLES: Record<GuessStanding, { text: string; border: string; dot: string }> = {
+  matched: { text: 'text-green-400', border: 'border-l-green-400', dot: 'bg-green-400' },
+  found: { text: 'text-amber-400', border: 'border-l-amber-400', dot: 'bg-amber-400' },
+  unknown: { text: 'text-gray-400', border: 'border-l-gray-500', dot: 'bg-gray-400' },
 };
 
 const FIELD_KEYS = ['title', 'artist', 'year'] as const;
@@ -67,7 +65,7 @@ export const AiGuessSearchFields: React.FC<AiGuessSearchFieldsProps> = ({
     const isGuessed = (FIELD_KEYS as readonly string[]).includes(key);
     const source = isGuessed ? sourceGuess(key as GuessedFieldKey) : undefined;
     // The AI rates the album as a whole, so a field only says whether MusicBrainz backed it up.
-    const style = source ? TIER_STYLES[source.validated ? 'high' : 'guess'] : null;
+    const style = source ? STANDING_STYLES[source.validated ? 'found' : 'unknown'] : null;
     const alternates = isGuessed ? fieldAlternates(guesses, key as GuessedFieldKey, value[key]) : [];
     const isOpen = openField === key;
 
@@ -103,8 +101,8 @@ export const AiGuessSearchFields: React.FC<AiGuessSearchFieldsProps> = ({
             <div className="fixed inset-0 z-10" onClick={() => setOpenField(null)} />
             <div className="absolute z-20 left-0 right-0 mt-1 rounded-xl bg-vinyl-900 border border-white/10 shadow-xl overflow-hidden">
               {alternates.map((alt) => {
-                const { tier: altTier, label: altLabel } = guessBadge(alt);
-                const altStyle = TIER_STYLES[altTier];
+                const { standing, label } = guessBadge(alt);
+                const altStyle = STANDING_STYLES[standing];
                 return (
                   <button
                     key={alt.value}
@@ -114,10 +112,10 @@ export const AiGuessSearchFields: React.FC<AiGuessSearchFieldsProps> = ({
                     }}
                     className="flex items-center gap-2 w-full px-3 py-2.5 text-left text-sm text-gray-200 hover:bg-white/10 transition-colors"
                   >
-                    <span className={`w-2 h-2 rounded-full flex-none ${altStyle.text.replace('text-', 'bg-')}`} />
+                    <span className={`w-2 h-2 rounded-full flex-none ${altStyle.dot}`} />
                     <span className="flex-1 min-w-0 truncate">{alt.value}</span>
                     <span className={`text-[11px] flex-none ${altStyle.text}`}>
-                      {altLabel}
+                      {label}
                     </span>
                   </button>
                 );

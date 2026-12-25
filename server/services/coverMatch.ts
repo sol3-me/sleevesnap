@@ -14,6 +14,8 @@ type OpenCv = typeof openCv;
 // 94 of 100 badly tilted photos and all the straighter ones. The most a cover by someone
 // else reached was 27. Only the same band's lettering, or a shared cover, goes past 40.
 const LEAST_SHARED_DETAILS = 40;
+/** Past any wrong cover measured by a good margin (55 was the most), and reached by about 9 in 10 right ones. */
+const UNMISTAKABLE_DETAILS = 80;
 /** A cover only counts next to the closest one if it shares at least this much of what that one does. */
 const NEXT_TO_BEST = 0.5;
 
@@ -96,6 +98,44 @@ function sharedDetails(cv: OpenCv, photo: Details, cover: Details): number {
   return shared;
 }
 
+/** True when no other cover is worth waiting for. */
+export const isUnmistakable = (shared: number) => shared >= UNMISTAKABLE_DETAILS;
+
+/** Which covers look like the photo, given how many details each shares with it. In the order given. */
+export function coversThatMatch(compared: Array<{ id: string; shared: number }>): string[] {
+  const least = Math.max(LEAST_SHARED_DETAILS, NEXT_TO_BEST * Math.max(0, ...compared.map(({ shared }) => shared)));
+  return compared.filter(({ shared }) => shared >= least).map(({ id }) => id);
+}
+
+/** A photo ready to be compared with covers. Close it when done, as its memory isn't freed by itself. */
+export interface ComparableSleeve {
+  /** How many details the cover shares with the photo, or null if the cover can't be read. */
+  sharedWith(cover: Buffer): Promise<number | null>;
+  close(): void;
+}
+
+/** Throws if the photo can't be read. */
+export async function openSleeve(photo: Buffer): Promise<ComparableSleeve> {
+  const { cv } = await loadOpenCv();
+  const wanted = await findDetails(cv, photo);
+  let isClosed = false;
+  return {
+    async sharedWith(cover) {
+      const details = await findDetails(cv, cover).catch(() => null);
+      if (!details) return null;
+      try {
+        return isClosed ? null : sharedDetails(cv, wanted, details);
+      } finally {
+        details.looks.delete();
+      }
+    },
+    close() {
+      if (!isClosed) wanted.looks.delete();
+      isClosed = true;
+    },
+  };
+}
+
 /**
  * The ids of the covers that look like the photo, in the order given. Empty
  * when none clearly do, which doesn't mean the album is something else: the
@@ -103,31 +143,24 @@ function sharedDetails(cv: OpenCv, photo: Details, cover: Details): number {
  * can't be read.
  */
 export async function matchingCovers(photo: Buffer, covers: Cover[]): Promise<string[]> {
-  const { cv } = await loadOpenCv();
-  const wanted = await findDetails(cv, photo);
+  const sleeve = await openSleeve(photo);
   try {
     const compared: Array<{ id: string; shared: number }> = [];
     for (const { id, image } of covers) {
-      const details = await findDetails(cv, image).catch(() => null);
-      if (!details) continue;
-      try {
-        compared.push({ id, shared: sharedDetails(cv, wanted, details) });
-      } finally {
-        details.looks.delete();
-      }
+      const shared = await sleeve.sharedWith(image);
+      if (shared !== null) compared.push({ id, shared });
     }
-    const least = Math.max(LEAST_SHARED_DETAILS, NEXT_TO_BEST * Math.max(0, ...compared.map(({ shared }) => shared)));
-    return compared.filter(({ shared }) => shared >= least).map(({ id }) => id);
+    return coversThatMatch(compared);
   } finally {
-    wanted.looks.delete();
+    sleeve.close();
   }
 }
 
 /** An album's front cover from the Cover Art Archive, or null if it has none. */
-export async function fetchCover(releaseGroupId: string, appName: string): Promise<Buffer | null> {
+export async function fetchCover(releaseGroupId: string, appName: string, timeoutMs = 8_000): Promise<Buffer | null> {
   const res = await fetch(`https://coverartarchive.org/release-group/${releaseGroupId}/front-250`, {
     headers: { 'User-Agent': userAgent(appName) },
-    signal: AbortSignal.timeout(8_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Cover Art Archive answered ${res.status}`);
