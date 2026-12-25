@@ -33,6 +33,8 @@ export interface VisionIdentifyResult {
 const MAX_WIDTH = 1024;
 const DEFAULT_MAX_GUESSES = 5;
 const DEFAULT_MIN_GUESSES = 3;
+/** Enough for the names on any sleeve, without copying out a track list. */
+const MAX_TEXT_LINES = 8;
 const REQUEST_TIMEOUT_MS = 10000;
 const SCOPE = 'vision';
 
@@ -84,10 +86,16 @@ function buildPrompt(minGuesses: number, maxGuesses: number) {
     'it shows a person, an animal, a random object, or anything else that is not album cover art — set ' +
     '"isAlbumCover" to false and return an empty "guesses" array. Do not invent an artist or title for a ' +
     'non-album photo, no matter how tempting; a wrong guess wastes the user\'s limited daily scan allowance. ' +
-    `If it DOES show a record sleeve, set "isAlbumCover" to true and fill "guesses" with a JSON array of ` +
+    'If it DOES show a record sleeve, set "isAlbumCover" to true. Then, before deciding which album it is, copy ' +
+    `the printed text into "sleeveText": up to ${MAX_TEXT_LINES} lines, largest print first, leaving out track ` +
+    'lists and small print. Copy exactly what is printed, including numbers and numerals ("VI" is not "V"), even ' +
+    'if it is not an album you know. Use an empty array when nothing is readable. ' +
+    'Only then fill "guesses" with a JSON array of ' +
     `candidate identifications, sorted by confidence descending, with at least ${minGuesses} guesses when ` +
     `possible and up to ${maxGuesses} guesses if uncertain. Each guess must include artist name, album title, ` +
-    'and confidence (0 to 1). If you can determine the release year or genre, include them. Ignore background ' +
+    'and confidence (0 to 1). Trust the printed text over your memory: when it gives a title, your most confident ' +
+    'guess must be that exact title, not a similar album you know better, because the album may be newer than ' +
+    'anything you know. When it does not, go by the artwork. If you can determine the release year or genre, include them. Ignore background ' +
     'objects — focus only on the record sleeve itself.'
   );
 }
@@ -97,6 +105,8 @@ function buildResultSchema(maxGuesses: number) {
     type: 'object',
     properties: {
       isAlbumCover: { type: 'boolean' },
+      // An answer is written in this order, so this has to come before the guesses to influence them.
+      sleeveText: { type: 'array', maxItems: MAX_TEXT_LINES, items: { type: 'string' } },
       guesses: {
         type: 'array',
         maxItems: maxGuesses,
@@ -113,7 +123,7 @@ function buildResultSchema(maxGuesses: number) {
         },
       },
     },
-    required: ['isAlbumCover', 'guesses'],
+    required: ['isAlbumCover', 'sleeveText', 'guesses'],
   };
 }
 
@@ -133,7 +143,7 @@ async function resizeForVision(imageBuffer: Buffer): Promise<Buffer> {
 /**
  * Parses a provider's raw JSON-string reply into a normalized result.
  *
- * Expects the `{ isAlbumCover, guesses }` shape the schema now requests, but
+ * Expects the `{ isAlbumCover, sleeveText, guesses }` shape the schema now requests, but
  * defensively also accepts a bare guesses array or a single bare guess
  * object (the old contract) so a model that ignores the schema still
  * degrades to "treat as an album cover" rather than silently dropping
@@ -154,12 +164,16 @@ function parseResults(raw: string | undefined, requestId: string, provider: stri
 
     let isAlbumCover = true;
     let rawGuesses: unknown;
+    let sleeveText: string[] = [];
     if (Array.isArray(parsed)) {
       rawGuesses = parsed;
     } else if (parsed && typeof parsed === 'object') {
-      const obj = parsed as { isAlbumCover?: unknown; guesses?: unknown };
+      const obj = parsed as { isAlbumCover?: unknown; sleeveText?: unknown; guesses?: unknown };
       if (typeof obj.isAlbumCover === 'boolean') {
         isAlbumCover = obj.isAlbumCover;
+      }
+      if (Array.isArray(obj.sleeveText)) {
+        sleeveText = obj.sleeveText.filter((line) => typeof line === 'string').map((line) => line.trim()).filter(Boolean);
       }
       rawGuesses = Array.isArray(obj.guesses) ? obj.guesses : [parsed];
     } else {
@@ -204,6 +218,7 @@ function parseResults(raw: string | undefined, requestId: string, provider: stri
       guesses: Array.from(deduped.values())
         .sort((a, b) => b.confidence - a.confidence)
         .slice(0, maxGuesses),
+      ...(sleeveText.length > 0 && { sleeveText }),
     };
   } catch {
     logWarn(SCOPE, requestId, `${provider} response was not valid JSON`, { raw: raw.slice(0, 300) });
@@ -393,6 +408,7 @@ export async function identifyVinyl(
         isAlbumCover: geminiResult.isAlbumCover,
         resultCount: geminiResult.guesses.length,
         top: geminiResult.guesses[0],
+        sleeveText: geminiResult.sleeveText,
       });
       if (!geminiResult.isAlbumCover || geminiResult.guesses.length > 0) return geminiResult;
     } catch (err) {
@@ -415,6 +431,7 @@ export async function identifyVinyl(
         isAlbumCover: openRouterResult.isAlbumCover,
         resultCount: openRouterResult.guesses.length,
         top: openRouterResult.guesses[0],
+        sleeveText: openRouterResult.sleeveText,
       });
       if (!openRouterResult.isAlbumCover || openRouterResult.guesses.length > 0) return openRouterResult;
     } catch (err) {
