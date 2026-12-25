@@ -5,6 +5,7 @@ import {
   LabelSearchEntity,
   ScanHistoryCreatePayload,
   ScanHistoryEntry,
+  ScanProgress,
   ScanQuota,
   ScanResponse,
   SearchEntityPage,
@@ -105,7 +106,10 @@ function setCached<T>(key: string, value: T, ttl = CACHE_TTL_MS): void {
  * `{ matched: false }` when no match is found and the user should be asked
  * to search manually.
  */
-export const scanImage = async (base64Image: string): Promise<ScanResponse> => {
+export const scanImage = async (
+  base64Image: string,
+  onProgress: (progress: ScanProgress) => void = () => {},
+): Promise<ScanResponse> => {
   const res = await apiFetch('/api/scan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

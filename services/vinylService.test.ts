@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { searchArtistEntities, searchLabelEntities, searchVinylReleaseGroups } from './vinylService.js';
+import { scanImage, searchArtistEntities, searchLabelEntities, searchVinylReleaseGroups } from './vinylService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const originalFetch = globalThis.fetch;
@@ -257,4 +257,40 @@ test('a search that may loosen never shares a cached answer with one that may no
   await searchVinylReleaseGroups(request);
   await searchVinylReleaseGroups({ ...request, loosen: true });
   assert.deepEqual(sent.map(({ loosen }) => loosen), [undefined, true]);
+});
+
+/** A scan reply sent in these pieces, however they fall across events. */
+function streamed(...pieces: string[]): Response {
+  const body = new ReadableStream({
+    start(controller) {
+      const encoder = new TextEncoder();
+      for (const piece of pieces) controller.enqueue(encoder.encode(piece));
+      controller.close();
+    },
+  });
+  return new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+}
+
+test('a scan reports each step, then its result, even when events arrive in pieces', async () => {
+  let accept: string | null = null;
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    accept = new Headers(init?.headers).get('accept');
+    return streamed('data: {"progress":{"st', 'ep":"ai"}}\n', '\ndata: {"progress":{"step":"ai","retrying":true}}\n\ndata: {"result":{"matched":false}}\n\n');
+  }) as typeof fetch;
+
+  const steps: unknown[] = [];
+  const result = await scanImage('photo', (progress) => steps.push(progress)).catch((err: Error) => err.message);
+  assert.deepEqual(result, { matched: false });
+  assert.deepEqual(steps, [{ step: 'ai' }, { step: 'ai', retrying: true }]);
+  assert.match(String(accept), /text\/event-stream/);
+});
+
+test('a scan cut off before its result is an error, not "no match"', async () => {
+  globalThis.fetch = (async () => streamed('data: {"progress":{"step":"ai"}}\n\n')) as typeof fetch;
+  await assert.rejects(scanImage('photo'), /connection dropped/i);
+});
+
+test('a scan answered in one go still works', async () => {
+  globalThis.fetch = (async () => jsonResponse({ matched: false, limitReached: true })) as typeof fetch;
+  assert.deepEqual(await scanImage('photo'), { matched: false, limitReached: true });
 });
