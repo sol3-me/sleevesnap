@@ -19,6 +19,8 @@ const FILLER = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'not'
 
 const MIN_TITLE_LIKENESS = 0.5;
 const MIN_ARTIST_LIKENESS = 0.6;
+/** Below 1, so an exact title beats the artist's unrelated albums, and above a half, so half a title by the right artist beats a stranger's. */
+const ARTIST_WEIGHT = 0.7;
 
 /** Lower-case words, without accents or punctuation. */
 function words(text: string): string[] {
@@ -93,7 +95,7 @@ export function closestAlbums<T extends Album>({ title = '', artist = '', year =
         isSimilar: byTitle >= MIN_TITLE_LIKENESS || byArtist >= MIN_ARTIST_LIKENESS,
         // A compilation's credit can't make an album similar, but it does tell similar ones apart.
         // The title says more than the artist. Ties go to the title that starts the same way, then to the year.
-        score: byTitle + (isCompilation && isVariousArtists(album.artist) ? 1 : byArtist) / 2 + sharedStart(title, album.title) / 20 + (sameYear ? 0.001 : 0),
+        score: byTitle + ARTIST_WEIGHT * (isCompilation && isVariousArtists(album.artist) ? 1 : byArtist) + sharedStart(title, album.title) / 20 + (sameYear ? 0.001 : 0),
       };
     })
     .filter(({ isSimilar }) => isSimilar)
