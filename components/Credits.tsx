@@ -49,22 +49,12 @@ export function MusicBrainzCredit({ className = '' }: { className?: string }) {
   );
 }
 
-/** The header's credits on phones, which have no footer. */
-export function MobileCredits() {
-  return (
-    <div className="ml-auto flex flex-col items-end text-right text-[10px] leading-tight text-balance text-gray-400 md:hidden">
-      <MusicBrainzCredit />
-      <VersionBadge />
-    </div>
-  );
-}
-
-/** The credits and version at the end of every page. */
+/** The credits and version at the end of every page. On phones, the space below them clears the navigation bar. */
 export function Footer() {
   return (
-    <footer className="page hidden h-16 items-center gap-6 px-8 text-xs text-gray-400 md:flex">
+    <footer className="page flex shrink-0 items-center gap-6 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-xs text-gray-400 md:h-16 md:px-8 md:py-0">
       <MusicBrainzCredit />
-      <a href="https://github.com/sol3uk" target="_blank" rel="noopener noreferrer" className={creditLinkClassName}>
+      <a href="https://github.com/sol3uk" target="_blank" rel="noopener noreferrer" className={`hidden md:inline ${creditLinkClassName}`}>
         made by sol3uk
       </a>
       <span className="ml-auto">

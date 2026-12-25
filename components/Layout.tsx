@@ -11,7 +11,7 @@ import { isDemo } from '../lib/demo/isDemo';
 import { getProviderLabel } from '../lib/authProviderLabel';
 import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detectRegionFromLocale';
 import { getRegionLabel } from '../lib/regionLabel';
-import { Footer, MobileCredits } from './Credits';
+import { Footer } from './Credits';
 import { DemoBar } from './DemoBar';
 import { Icons } from './Icons';
 import { Logo } from './Logo';
@@ -123,8 +123,7 @@ export function RootLayout() {
           <div className="page flex min-h-16 items-center gap-2 px-4 md:gap-4 md:px-8">
             <Logo />
             <HeaderNav />
-            <MobileCredits />
-            <div className="flex min-w-0 items-center md:ml-auto md:gap-1">
+            <div className="ml-auto flex min-w-0 items-center md:gap-1">
               <AccountBadge />
               <Link to="/settings" title="Settings" aria-label="Settings" className="btn-icon md:ml-2 aria-[current=page]:text-white">
                 <Icons.Settings />
@@ -138,10 +137,18 @@ export function RootLayout() {
           {/* Scrollable route content — sized to exactly what's left after the header,
               so a page using h-full (like the camera view) never overflows the viewport. */}
           <div ref={scrollerRef} className="flex-1 overflow-y-auto">
-            <div className={isScanRoute ? 'h-full' : 'md:min-h-[calc(100%-4rem)]'}>
-              <Outlet />
-            </div>
-            {!isScanRoute && <Footer />}
+            {isScanRoute ? (
+              <div className="h-full">
+                <Outlet />
+              </div>
+            ) : (
+              <div className="flex min-h-full flex-col">
+                <div className="flex-1">
+                  <Outlet />
+                </div>
+                <Footer />
+              </div>
+            )}
           </div>
 
           {/* Mobile Navigation Bar (Bottom Sticky) */}

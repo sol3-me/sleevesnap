@@ -242,7 +242,7 @@ export function SettingsView() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl p-4 pb-28 md:p-8">
+    <div className="mx-auto max-w-2xl p-4 md:p-8">
       <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white mb-6 md:mb-8">Settings</h2>
 
       <AccountInfoSection />
