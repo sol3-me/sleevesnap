@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import type { VinylRecord } from '../../types';
 import { arrangeAlbums, NATURAL_DIRECTION, sortAlbums, toAlbums } from '../albums';
 import { arrangeShelf, groupingOf, groupingSettings, shelfLabel, tabStops } from './arrange';
@@ -11,6 +11,7 @@ import { DECORATIONS } from './looks';
 import { openSleeve, VINYL_OUT } from './openSleeve';
 import { pressingDetails, toPressings } from './pressings';
 import { DEFAULT_SHELF_SETTINGS, readShelfSettings, shownSettings } from './settings';
+import { followBack, whenIdle } from './stepBack';
 
 const album = (artist: string, title = 'Untitled', year?: string) => {
   const record: VinylRecord = { id: `${artist}/${title}`, artist, title, year, dateAdded: 1 };
@@ -421,4 +422,79 @@ test('a sleeve in one colour still gets a readable accent', () => {
   const { main, accent } = coverColours(pixels([100, [255, 255, 255]]));
   assert.equal(main, '#ffffff');
   assert.notEqual(isLight(accent), isLight(main));
+});
+
+// ---- Stepping back from a record
+
+const settled = { isOut: false, isInUrl: false, hasUrlChanged: false, hasAsked: false };
+
+test('pulling a record out adds a page for Back to leave, and stepping back takes it away', () => {
+  assert.equal(followBack({ ...settled, isOut: true }), 'addPage');
+  assert.equal(followBack({ ...settled, isInUrl: true }), 'leavePage');
+});
+
+test('going Back steps back from the record, and Forward pulls it out again', () => {
+  assert.equal(followBack({ ...settled, isOut: true, hasUrlChanged: true }), 'stepBack');
+  assert.equal(followBack({ ...settled, isInUrl: true, hasUrlChanged: true }), 'pullOut');
+});
+
+test('nothing happens once the shelf and the address agree', () => {
+  for (const hasUrlChanged of [true, false]) {
+    assert.equal(followBack({ ...settled, hasUrlChanged }), undefined);
+    assert.equal(followBack({ ...settled, isOut: true, isInUrl: true, hasUrlChanged }), undefined);
+  }
+});
+
+test('the page is only left once, or it would leave the collection too', () => {
+  assert.equal(followBack({ ...settled, isInUrl: true, hasAsked: true }), undefined);
+});
+
+test('a record left alone goes back once, after the wait', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let times = 0;
+    whenIdle(new EventTarget(), 20, () => times++);
+    mock.timers.tick(19_999);
+    assert.equal(times, 0);
+    mock.timers.tick(1);
+    assert.equal(times, 1);
+    mock.timers.tick(60_000);
+    assert.equal(times, 1);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('touching, scrolling or typing starts the wait again', () => {
+  for (const type of ['pointerdown', 'pointermove', 'touchmove', 'wheel', 'scroll', 'keydown']) {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const page = new EventTarget();
+      let times = 0;
+      whenIdle(page, 20, () => times++);
+      mock.timers.tick(15_000);
+      page.dispatchEvent(new Event(type));
+      mock.timers.tick(19_999);
+      assert.equal(times, 0, type);
+      mock.timers.tick(1);
+      assert.equal(times, 1, type);
+    } finally {
+      mock.timers.reset();
+    }
+  }
+});
+
+test('nothing goes back after the wait is called off', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const page = new EventTarget();
+    let times = 0;
+    const stop = whenIdle(page, 20, () => times++);
+    stop();
+    page.dispatchEvent(new Event('pointerdown'));
+    mock.timers.tick(60_000);
+    assert.equal(times, 0);
+  } finally {
+    mock.timers.reset();
+  }
 });
