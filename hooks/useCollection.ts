@@ -4,9 +4,11 @@ import {
   clearCollection,
   getCollection,
   importCollection,
+  matchAlbum,
   removeRecord,
   saveAlbum,
   type SaveAlbumRequest,
+  saveUnmatched,
   revertRecordCoverToMusicBrainz,
   setRecordCoverPhoto,
   setRecordDateAdded,
@@ -44,6 +46,24 @@ export function useSaveAlbumMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (album: SaveAlbumRequest) => saveAlbum(album),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
+  });
+}
+
+/** Resolves once the collection shows the album. */
+export function useSaveUnmatchedMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: saveUnmatched,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
+  });
+}
+
+/** Resolves once the collection shows the album as matched. */
+export function useMatchAlbumMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: matchAlbum,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
   });
 }

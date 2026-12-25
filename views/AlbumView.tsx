@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { AlbumCover } from '../components/AlbumCover';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EditionList } from '../components/EditionList';
+import { FindMatch } from '../components/FindMatch';
 import { Icons } from '../components/Icons';
 import { OwnedPressings } from '../components/OwnedPressings';
 import { RecordEditor } from '../components/shelf/RecordEditor';
@@ -16,7 +17,7 @@ import {
 } from '../hooks/useCollection';
 import { useOpenArtist } from '../hooks/useOpenArtist';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
-import { albumCoverUrls, albumDetails, findAlbum, ownedEditionIds, toAlbums, type Album } from '../lib/albums';
+import { albumCoverUrls, albumDetails, albumReleaseGroupId, findAlbum, ownedEditionIds, toAlbums, type Album } from '../lib/albums';
 import { AlbumSelection, canSaveSelection, editionsToSave, tickedEditions, toggleEdition } from '../lib/albumSelection';
 import { toPressings } from '../lib/shelf/pressings';
 import { getReleaseGroupReleases } from '../services/vinylService';
@@ -54,7 +55,7 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
   // The album was added when its first pressing was.
   const firstAdded = toPressings([album]).find(({ dateAdded }) => dateAdded === album.dateAdded);
 
-  const releaseGroupId = album.cover.releaseGroupId ?? album.records.find((record) => record.releaseGroupId)?.releaseGroupId;
+  const releaseGroupId = albumReleaseGroupId(album);
   const searchTerms = encodeURIComponent(`${album.artist} ${album.title}`);
 
   const remove = () => {
@@ -111,13 +112,10 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
       {releaseGroupId ? (
         <OwnedEditions album={album} releaseGroupId={releaseGroupId} />
       ) : (
-        <p className="mt-8 text-sm text-gray-400">
-          This album isn't linked to MusicBrainz, so its editions can't be listed. Find it in{' '}
-          <Link to="/discover" search={{ q: album.title }} className="text-vinyl-accent underline">
-            Discover
-          </Link>{' '}
-          and add an edition to link it.
-        </p>
+        <FindMatch
+          album={album}
+          onMatched={(albumId) => void navigate({ to: '/albums/$albumId', params: { albumId }, replace: true })}
+        />
       )}
 
       <button

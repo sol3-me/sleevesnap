@@ -159,10 +159,17 @@ export function albumCoverUrls({ cover }: Album): string[] {
   return [...urls.filter((url) => !isOwnPhoto(url)), ...urls.filter(isOwnPhoto)];
 }
 
+/** Null for an album that hasn't been matched to one on MusicBrainz. */
+export const albumReleaseGroupId = ({ records }: Album): string | null =>
+  records.find((record) => record.releaseGroupId)?.releaseGroupId ?? null;
+
 /** For example "1997 · 12" Vinyl, CD · 2 editions". */
-export function albumDetails({ year, records }: Album): string {
+export function albumDetails(album: Album): string {
+  const { year, records } = album;
   const formats = Array.from(new Set(records.map((record) => record.format).filter(Boolean)));
-  return [year, formats.join(', '), records.length > 1 && `${records.length} editions`].filter(Boolean).join(' · ');
+  return [year, formats.join(', '), records.length > 1 && `${records.length} editions`, !albumReleaseGroupId(album) && 'Not matched yet']
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function ownedEditionIds(album: Album | undefined): string[] {
