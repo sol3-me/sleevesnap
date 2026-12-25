@@ -107,7 +107,7 @@ export function ReviewView() {
   );
 
   return (
-    <div className="mx-auto max-w-2xl p-4 pb-32 md:p-8">
+    <div className="mx-auto max-w-2xl p-4 md:p-8">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">Review</h1>
         <Link to="/scan" search={{ mode: 'many' }} className={smallButton}>Add more</Link>

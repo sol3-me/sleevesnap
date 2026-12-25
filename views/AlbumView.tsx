@@ -33,7 +33,7 @@ export function AlbumView() {
   const album = findAlbum(toAlbums(collection), albumId);
 
   return (
-    <div className="mx-auto max-w-3xl p-4 pb-28 md:p-8">
+    <div className="mx-auto max-w-3xl p-4 md:p-8">
       <Link to="/" className="text-sm text-gray-400 transition-colors hover:text-white">
         ← Collection
       </Link>

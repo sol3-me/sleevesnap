@@ -370,7 +370,7 @@ export function LabelDetailView() {
     : `${activeSearchPage.total.toLocaleString()}+ matching release groups`;
 
   return (
-    <div className="page p-4 pb-28 md:p-8">
+    <div className="page p-4 md:p-8">
       <div className="mb-4">
         <Link
           to="/discover"
