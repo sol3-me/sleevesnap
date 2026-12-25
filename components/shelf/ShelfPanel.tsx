@@ -51,6 +51,11 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
       <Icons.Turntable /> Put it on
     </button>
   );
+  const edit = (
+    <button type="button" className={QUIET} onClick={() => props.onEdit(album)}>
+      <Icons.Pencil /> Edit
+    </button>
+  );
   const albumPage = (
     <Link to="/albums/$albumId" params={{ albumId: album.id }} className={QUIET}>
       Album page
@@ -66,9 +71,7 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
   if (held) {
     return (
       <Layout {...about}>
-        <button type="button" className={QUIET} onClick={() => props.onEdit(held)}>
-          <Icons.Pencil /> Edit
-        </button>
+        {edit}
         {albumPage}
         {putOnOrBack}
         <button type="button" className={isPlaying ? MAIN : QUIET} onClick={props.onCloseSleeve}>
@@ -86,6 +89,7 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
   if (isPlaying) {
     return (
       <Layout {...about}>
+        {edit}
         {albumPage}
         {lookInside}
         {putOnOrBack}
