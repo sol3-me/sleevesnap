@@ -332,8 +332,8 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
             ref={scrollerRef}
             tabIndex={0}
             role="group"
-            aria-label="Your records. Swipe or use the arrow keys, and press Enter to look inside one."
-            className="no-scrollbar absolute inset-0 cursor-grab select-none overflow-x-auto overflow-y-hidden focus-visible:-outline-offset-4"
+            aria-label="Your records. Use the arrow keys, and press Enter to look inside one."
+            className="absolute inset-0 touch-pan-y touch-pinch-zoom select-none overflow-hidden focus-visible:-outline-offset-4"
             style={{ scrollSnapType: 'x mandatory' }}
             inert={held !== undefined}
           >

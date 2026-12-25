@@ -10,5 +10,5 @@ test('zooming in goes to the player, and never pulls out a record', () => {
 
 test('zooming out from the player shows the whole bookcase, so the two undo each other', () => {
   assert.equal(zoomFrom('player').to, 'bookcase');
-  assert.equal(zoomFrom(zoomFrom('player').to as 'bookcase').to, 'player');
+  assert.equal(zoomFrom(zoomFrom('player').to).to, 'player');
 });
