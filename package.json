@@ -61,7 +61,7 @@
 		"test:upload-queue": "tsx --test lib/uploadQueue.test.ts",
 		"test:capture-tray": "tsx --test lib/captureTray.test.ts",
 		"test:capture-service": "tsx --test services/captureService.test.ts",
-		"test:songs": "tsx --test lib/songs.test.ts",
+		"test:songs": "tsx --test lib/songs.test.ts components/shelf/TrackList.test.tsx",
 		"test:record-details": "tsx --test server/routes/recordDetails.test.ts",
 		"test:shelf": "tsx --test lib/shelf/shelf.test.ts",
 		"test:album-genres": "tsx --test server/services/albumGenres.test.ts",

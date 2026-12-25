@@ -7,10 +7,10 @@ import { rememberedColours } from '../../lib/shelf/covers';
 import { clamp, ease, mix } from '../../lib/shelf/motion';
 import { openSleeve, VINYL_OUT } from '../../lib/shelf/openSleeve';
 import { pressingDetails } from '../../lib/shelf/pressings';
-import { songLength, toSides } from '../../lib/songs';
 import { getRecordDetails } from '../../services/storageService';
 import { AlbumCover } from '../AlbumCover';
 import { Icons } from '../Icons';
+import { TrackList } from './TrackList';
 import { VinylDisc } from './VinylDisc';
 
 const PICK_UP_MS = 520;
@@ -60,6 +60,7 @@ export const Gatefold: React.FC<GatefoldProps> = ({
   const { isStacked, page, left, top } = useOpenSleeve(stage, usualHeight, isPlaying);
   const colours = rememberedColours(pressing);
   const ink = inkOn(colours.main);
+  const inside = shade(colours.main, 0.92);
 
   // The front cover starts on the right-hand page, or the lower one.
   // Whole pixels keep the text sharp.
@@ -131,10 +132,10 @@ export const Gatefold: React.FC<GatefoldProps> = ({
           )}
           <div
             className="absolute inset-0 overflow-y-auto overscroll-contain p-4 shadow-2xl shadow-black/60 md:p-5"
-            style={{ backgroundColor: shade(colours.main, 0.92), color: ink, scrollbarWidth: 'thin', scrollbarColor: `${ink}55 transparent` }}
+            style={{ backgroundColor: inside, color: ink, scrollbarWidth: 'thin', scrollbarColor: `${ink}55 transparent` }}
             inert={!isOpen}
           >
-            <Songs recordId={record.id} isExact={Boolean(record.musicBrainzId)} />
+            <Songs recordId={record.id} isExact={Boolean(record.musicBrainzId)} background={inside} />
           </div>
 
           <div
@@ -213,7 +214,7 @@ function LabelFacts({ recordId }: { recordId: string }) {
   );
 }
 
-function Songs({ recordId, isExact }: { recordId: string; isExact: boolean }) {
+function Songs({ recordId, isExact, background }: { recordId: string; isExact: boolean; background: string }) {
   const { data, isFetching, refetch } = useRecordDetails(recordId);
   if (!data) {
     return isFetching ? (
@@ -231,20 +232,7 @@ function Songs({ recordId, isExact }: { recordId: string; isExact: boolean }) {
   return (
     <>
       {!isExact && <p className="mb-3 text-xs opacity-75">From another vinyl edition. Pick yours on the album page.</p>}
-      {toSides(data.songs).map(({ heading, songs }) => (
-        <section key={heading} className="mb-4">
-          {heading && <h3 className="mb-1 text-sm font-bold">{heading}</h3>}
-          <ol>
-            {songs.map(({ disc, number, title, seconds }) => (
-              <li key={`${disc}/${number}`} className="flex items-baseline gap-3 py-1 text-sm">
-                <span className="w-6 shrink-0 tabular-nums opacity-65">{number}</span>
-                <span className="min-w-0 flex-1">{title}</span>
-                <span className="tabular-nums opacity-65">{songLength(seconds)}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ))}
+      <TrackList songs={data.songs} background={background} />
     </>
   );
 }
