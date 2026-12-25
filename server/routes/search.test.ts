@@ -1581,6 +1581,17 @@ test("the AI's wrong year doesn't put the wrong album first", async () => {
     assert.deepEqual(ids, ['gta-vi', 'music-of-v'], 'a title that starts the same way is the closer one');
 });
 
+test('a compilation is not buried under albums by single artists', async () => {
+    // MusicBrainz really does list one "Grand Theft Auto V" for each of the game's radio hosts.
+    const hosts = ['Flying Lotus', 'Keith Morris', 'DJ Pooh', 'Big Boy', 'Kenny Loggins', 'George Lewis Jr.', 'Host 7', 'Host 8', 'Host 9', 'Host 10', 'Host 11'];
+    const { ids } = await searchSleeve({ title: 'Grand Theft Auto V: The Album', artist: 'Various Artists', year: '2013' }, [
+        [],
+        [...hosts.map((host, i) => album(`host-${i}`, 'Grand Theft Auto V', host, '2013')), album('unrelated', 'Now 45', 'Various Artists'), GTA_VI],
+    ]);
+    assert.equal(ids[0], 'gta-vi');
+    assert.equal(ids.includes('unrelated'), false, 'sharing "Various Artists" alone makes nothing similar');
+});
+
 test('a sleeve search gives up after two requests', async () => {
     const { asked, ids, json } = await searchSleeve({ title: 'Nothing Like This', artist: 'Nobody' }, []);
     assert.equal(asked.length, 2);
