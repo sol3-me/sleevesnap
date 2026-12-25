@@ -16,6 +16,8 @@ import { VinylDisc } from './VinylDisc';
 const PICK_UP_MS = 520;
 const OPEN_MS = 750;
 
+const SLEEVE_BUTTON = 'flex h-11 w-11 items-center justify-center rounded-full hover:bg-current/10';
+
 /** Open, then folding shut, then on its way back to where it stood. */
 export type SleevePhase = 'open' | 'folding' | 'returning';
 
@@ -32,6 +34,7 @@ interface GatefoldProps {
   isSpinning: boolean;
   /** Where its sleeve belongs in the window. The camera can be moving, so it's asked for on every frame. */
   sleeveOnScreen: () => DOMRect | undefined;
+  onEdit: () => void;
   onClose: () => void;
   onFolded: () => void;
   onReturned: () => void;
@@ -46,6 +49,7 @@ export const Gatefold: React.FC<GatefoldProps> = ({
   isPlaying,
   isSpinning,
   sleeveOnScreen,
+  onEdit,
   onClose,
   onFolded,
   onReturned,
@@ -161,14 +165,15 @@ export const Gatefold: React.FC<GatefoldProps> = ({
                   <h2 className="text-lg font-bold leading-tight tracking-tight md:text-2xl">{pressing.title}</h2>
                   <p className="mt-0.5 text-sm opacity-85 md:mt-1 md:text-base">{pressing.artist}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close the sleeve"
-                  className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-current/10"
-                >
-                  <Icons.X />
-                </button>
+                {/* One above the other on a phone, to leave room for the title. */}
+                <div className="-mr-2 -mt-2 flex shrink-0 flex-col md:flex-row-reverse">
+                  <button type="button" onClick={onClose} aria-label="Close the sleeve" className={SLEEVE_BUTTON}>
+                    <Icons.X />
+                  </button>
+                  <button type="button" onClick={onEdit} aria-label="Edit this record" title="Edit this record" className={SLEEVE_BUTTON}>
+                    <Icons.Pencil />
+                  </button>
+                </div>
               </div>
               <dl className="mt-3 space-y-1.5 text-sm md:mt-4 md:space-y-2">
                 {facts.map(([name, value]) => (

@@ -258,6 +258,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
     if (inHand.phase === 'open') setInHand({ id: inHand.id, phase: 'folding' });
   };
   const closeSleeve = () => move(() => {});
+  const edit = (id: string) => move(() => setEditingId(id));
   /** Goes to the top of the page. The frame's scroll margin takes in the heading above it. */
   const showStage = () => frameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   /** Puts the record back and shows the whole bookcase. */
@@ -375,6 +376,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
               isPlaying={held.id === playing?.id}
               isSpinning={shelf.spinning}
               sleeveOnScreen={() => sceneRef.current?.sleeveOnScreen(held.id)}
+              onEdit={() => edit(held.id)}
               onClose={closeSleeve}
               onFolded={() => setInHand({ id: held.id, phase: 'returning' })}
               onReturned={() => {
@@ -409,7 +411,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
                   showStage();
                 }}
                 onCloseSleeve={closeSleeve}
-                onEdit={({ id }) => move(() => setEditingId(id))}
+                onEdit={({ id }) => edit(id)}
               />
             </div>
           </>
