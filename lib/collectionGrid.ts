@@ -38,3 +38,8 @@ export function collectionGridFor(size: CardSize, isMobile: boolean): Collection
   const width = DESKTOP_CARD_WIDTH_PX[size];
   return { gridTemplateColumns: `repeat(auto-fill, minmax(${width}px, 1fr))`, density: COVER_ONLY_SIZES.includes(size) ? 'cover' : 'full' };
 }
+
+/** Which records the covers under the shelf are for. */
+export const COVERS_SHOWN = { shelf: 'This shelf', all: 'All' } as const;
+/** Until someone chooses. */
+export const COVERS_SHOWN_AT_FIRST: keyof typeof COVERS_SHOWN = 'shelf';

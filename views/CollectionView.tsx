@@ -22,7 +22,7 @@ import {
   type AlbumSort,
   type SortDirection,
 } from '../lib/albums';
-import { collectionGridFor, type CardDensity } from '../lib/collectionGrid';
+import { collectionGridFor, COVERS_SHOWN, COVERS_SHOWN_AT_FIRST, type CardDensity } from '../lib/collectionGrid';
 import { groupingOf, groupingSettings } from '../lib/shelf/arrange';
 import { DEFAULT_SHELF_SETTINGS } from '../lib/shelf/settings';
 
@@ -34,8 +34,6 @@ const GRID_GAP: Record<CardDensity, string> = {
   compact: 'gap-2 md:gap-5',
   full: 'gap-3 md:gap-5',
 };
-
-const COVERS_SHOWN = { shelf: 'This shelf', all: 'All' } as const;
 
 const DIRECTIONS = { asc: 'Ascending', desc: 'Descending' } as const;
 
@@ -77,7 +75,7 @@ export function CollectionView() {
   const sections = useMemo(() => groupAlbums(sorted, grouping, order), [sorted, grouping, order]);
   const playingId = shelfSettings.shelf?.playing;
   const playingAlbum = playingId ? findAlbum(albums, playingId) : undefined;
-  const [coversShown, setCoversShown] = useRememberedChoice('collection-covers', COVERS_SHOWN, 'shelf');
+  const [coversShown, setCoversShown] = useRememberedChoice('collection-covers', COVERS_SHOWN, COVERS_SHOWN_AT_FIRST);
   const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
 
