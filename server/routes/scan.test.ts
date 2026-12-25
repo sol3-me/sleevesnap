@@ -602,6 +602,7 @@ async function scanWith(search: (query: string) => Response) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
     if (url.includes('generativelanguage.googleapis.com')) return threeGuessVisionResponse();
+    if (url.includes('coverartarchive.org')) return new Response(null, { status: 404 });
     const query = new URL(url).searchParams.get('query') ?? '';
     queries.push(query);
     return search(query);
@@ -753,11 +754,11 @@ test('POST /api/scan/quota/reset refuses non-admins and unverified admin emails'
 });
 
 /** Scans the way the app does, handing over each event as it arrives. */
-async function streamScan(port: number, onEvent: (event: any) => void = () => {}) {
+async function streamScan(port: number, onEvent: (event: any) => void = () => {}, base64Image = TINY_JPEG_BASE64) {
   const res = await originalFetch(`http://127.0.0.1:${port}/api/scan`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'text/event-stream, application/json', authorization: 'Bearer token-a' },
-    body: JSON.stringify({ base64Image: TINY_JPEG_BASE64 }),
+    body: JSON.stringify({ base64Image }),
   });
   const events: any[] = [];
   let text = '';
@@ -820,6 +821,38 @@ test('POST /api/scan counts each guess looked up, then says it is looking for si
     const searches = events.flatMap(({ progress }) => (progress?.step === 'musicbrainz' ? [progress] : []));
     assert.deepEqual(searches.map(({ checked, total }) => `${checked}/${total}`), ['0/3', '1/3', '2/3', '3/3', '3/3']);
     assert.deepEqual(searches.map(({ loosening }) => Boolean(loosening)), [false, false, false, false, true]);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+const THE_GAME = '75702ddf-a46c-3cac-bace-0a466eb3c37c';
+const PABLO_HONEY = 'cd76f76b-ff15-3784-a71d-4da3078a6851';
+const art = (id: string) => fs.readFileSync(new URL(`../../public/demo-data/art/${id}.jpg`, import.meta.url));
+
+test('POST /api/scan says which guess led to an album with the cover in the photo', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const groupsOf = (ids: string[]) =>
+    jsonResponse({ count: ids.length, 'release-groups': ids.map((id) => ({ ...ALIVE, id })) });
+  const coverless = Array.from({ length: 4 }, (_, i) => `00000000-0000-4000-8000-00000000000${i}`);
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = urlOf(input);
+    if (url.includes('generativelanguage')) return threeGuessVisionResponse();
+    if (url.includes('coverartarchive.org')) {
+      const id = [THE_GAME, PABLO_HONEY].find((known) => url.includes(known));
+      return id ? new Response(new Uint8Array(art(id))) : new Response(null, { status: 404 });
+    }
+    // The AI is surest of the wrong album, and the right one isn't at the top of its search either.
+    return groupsOf(/deaf/i.test(url) ? [...coverless, THE_GAME] : /rated/i.test(url) ? [PABLO_HONEY] : []);
+  }) as typeof fetch;
+
+  const { server, port } = await startTestServer();
+  try {
+    const { events } = await streamScan(port, undefined, art(THE_GAME).toString('base64'));
+    const [ratedR, sftd] = events.at(-1).result.vision.guesses;
+    assert.deepEqual(sftd.coverMatchIds, [THE_GAME]);
+    assert.deepEqual(ratedR.coverMatchIds, []);
+    assert.equal(events.findLast(({ progress }) => progress)?.progress.compared, 2);
   } finally {
     await closeServer(server);
   }
