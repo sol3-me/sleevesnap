@@ -146,6 +146,7 @@ export function initDb(): void {
   addColumnIfMissing('cover_source', 'TEXT');
   addColumnIfMissing('album_year', 'TEXT');
   addColumnIfMissing('vinyl', 'TEXT');
+  addColumnIfMissing('match_history', 'TEXT');
   fillAlbumYears();
 
   // One-time backfill for rows that predate cover_source: infer from

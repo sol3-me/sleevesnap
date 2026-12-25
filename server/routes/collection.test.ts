@@ -1016,3 +1016,139 @@ test('only your own unmatched albums can be matched, and only to a real album', 
     assert.deepEqual((await list()).map((r) => r.title).sort(), ['Kid A', 'Mystery']);
   });
 });
+
+// ── Undoing a match ────────────────────────────────────────────────────────
+
+const unmatch = (port: number, id: string, token = 'token-a') =>
+  requestJson(port, `/api/collection/${id}/unmatch`, 'POST', token);
+const rowOf = (id: string) => db.prepare('SELECT * FROM collection WHERE id = ?').get(id) as Record<string, unknown>;
+const MINE = { cover_url: '/covers/scans/mine.jpg', cover_source: 'user', phash: 'mine' };
+
+test('undoing a match brings back the album exactly as it was before', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'un', artist: 'Radio Head', title: 'OK Computter', notes: 'signed', date_added: 5, ...MINE });
+    const before = rowOf('un');
+    await matchTo(port, 'un');
+    const [matched] = await list();
+    assert.deepEqual([matched.matchedFrom?.artist, matched.matchedFrom?.title, matched.matchedFrom?.joined], ['Radio Head', 'OK Computter', false]);
+
+    const res = await unmatch(port, 'un');
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.json.records.map((r: any) => [r.id, r.title, r.releaseGroupId]), [['un', 'OK Computter', undefined]]);
+    assert.deepEqual(rowOf('un'), before);
+    assert.equal((await matchTo(port, 'un', { releaseGroupId: 'group-right' })).statusCode, 200, 'it can be matched again');
+  });
+});
+
+test('undoing a match keeps what the user changed since, and drops the wrong editions', async () => {
+  await withCollection(async ({ save, list, port }) => {
+    insertRow({ id: 'un', title: 'OK Computter', date_added: 5, ...MINE });
+    await matchTo(port, 'un');
+    await save([edition('lp', { thumbnailUrl: 'https://coverartarchive.org/wrong.jpg' }), edition('cd')]);
+    await requestJson(port, '/api/collection/un/date-added', 'PATCH', 'token-a', { dateAdded: 3 });
+    await requestJson(port, '/api/collection/un/vinyl', 'PATCH', 'token-a', { vinyl: RED });
+    db.prepare("UPDATE collection SET phash = 'wrong cover' WHERE id <> 'un'").run();
+
+    assert.equal((await unmatch(port, 'un')).statusCode, 200);
+    const records = await list();
+    assert.equal(records.length, 1);
+    const [{ id, title, musicBrainzId, format, thumbnailUrl, coverUrl, dateAdded, vinyl }] = records;
+    assert.deepEqual(
+      { id, title, musicBrainzId, format, thumbnailUrl, coverUrl, dateAdded, vinyl },
+      { id: 'un', title: 'OK Computter', musicBrainzId: undefined, format: undefined, thumbnailUrl: undefined, coverUrl: MINE.cover_url, dateAdded: 3, vinyl: RED },
+    );
+    assert.equal(rowOf('un').phash, 'mine');
+  });
+});
+
+test('undoing a match that joined two albums separates them again', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'lp', release_group_id: GROUP, musicbrainz_id: 'lp', album_year: '1997', date_added: 50, cover_url: 'https://x.test/lp.jpg', phash: 'official' });
+    insertRow({ id: 'un', title: 'Kid Eh', date_added: 5, notes: 'signed', vinyl: JSON.stringify(RED), ...MINE });
+    const before = [rowOf('lp'), rowOf('un')];
+    await matchTo(port, 'un');
+    const [joined] = await list();
+    assert.deepEqual([joined.id, joined.matchedFrom?.title, joined.matchedFrom?.joined], ['lp', 'Kid Eh', true]);
+
+    const res = await unmatch(port, 'lp');
+    assert.deepEqual(res.json.records.map((r: any) => r.id), ['un'], 'it answers with the album to match again');
+    assert.deepEqual([rowOf('lp'), rowOf('un')], before);
+  });
+});
+
+test('separating two albums leaves changes made since they were joined', async () => {
+  await withCollection(async ({ save, list, port }) => {
+    insertRow({ id: 'lp', release_group_id: GROUP, musicbrainz_id: 'lp', date_added: 50, cover_url: 'https://x.test/lp.jpg' });
+    insertRow({ id: 'un', title: 'Kid Eh', date_added: 5, ...MINE });
+    await matchTo(port, 'un');
+    await requestJson(port, '/api/collection/lp/date-added', 'PATCH', 'token-a', { dateAdded: 7 });
+    // The joined album's record gives way to another edition, and what it remembers goes along.
+    await save([edition('lp'), edition('cd')]);
+    await save([edition('cd')]);
+
+    assert.equal((await unmatch(port, (await list())[0].id)).statusCode, 200);
+    const found = Object.fromEntries((await list()).map((r) => [r.title, [r.musicBrainzId, r.dateAdded]]));
+    assert.deepEqual(found, { 'OK Computer': ['cd', 7], 'Kid Eh': [undefined, 5] });
+  });
+});
+
+test('matches are undone one at a time, latest first', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'first', title: 'First', date_added: 1 });
+    insertRow({ id: 'second', title: 'Second', date_added: 2 });
+    await matchTo(port, 'first');
+    await matchTo(port, 'second');
+    assert.equal((await list())[0].matchedFrom?.title, 'Second');
+    await unmatch(port, 'first');
+    assert.deepEqual((await list()).map((r) => [r.id, r.title, r.matchedFrom?.title]), [['second', 'Second', undefined], ['first', 'OK Computer', 'First']]);
+    await unmatch(port, 'first');
+    assert.deepEqual((await list()).map((r) => r.title), ['Second', 'First']);
+  });
+});
+
+test('an album saved as the wrong one from the start can be unmatched too', async () => {
+  await withCollection(async ({ save, list, port }) => {
+    await save([], { photo: await photo(), releaseDate: '1997-05-21' });
+    await save([edition('lp'), edition('cd')]);
+    const [{ coverUrl, dateAdded }] = (await list()).filter((r) => r.coverSource === 'user');
+    const { id } = (await list())[0];
+    assert.equal((await unmatch(port, id)).statusCode, 200);
+    const records = await list();
+    assert.deepEqual(
+      records.map((r) => [r.artist, r.title, r.releaseGroupId, r.releaseGroupTitle, r.musicBrainzId, r.year, r.format, r.coverUrl, r.dateAdded]),
+      [['Radiohead', 'OK Computer', undefined, undefined, undefined, undefined, undefined, coverUrl, dateAdded]],
+    );
+  });
+});
+
+test('unmatching drops the wrong official cover, but not a photo from "Add many"', async () => {
+  await withCollection(async ({ port }) => {
+    insertRow({ id: 'official', release_group_id: 'g1', title: 'A', cover_url: 'https://coverartarchive.org/a', thumbnail_url: '/covers/covers/rg-g1.jpg', phash: 'wrong' });
+    insertRow({ id: 'tray', release_group_id: 'g2', title: 'B', cover_url: 'https://coverartarchive.org/b', thumbnail_url: '/covers/captures/1.jpg', phash: 'mine' });
+    await unmatch(port, 'official');
+    await unmatch(port, 'tray');
+    const covers = (id: string) => [rowOf(id).cover_url, rowOf(id).thumbnail_url, rowOf(id).cover_source, rowOf(id).phash];
+    assert.deepEqual(covers('official'), [null, null, 'musicbrainz', null]);
+    assert.deepEqual(covers('tray'), ['/covers/captures/1.jpg', null, 'user', 'mine']);
+  });
+});
+
+test('an unmatched album never disappears into another album with the same name', async () => {
+  await withCollection(async ({ port }) => {
+    insertRow({ id: 'blue', artist: 'Weezer', title: 'Weezer', release_group_id: 'blue' });
+    insertRow({ id: 'green', artist: 'Weezer', title: 'Weezer', release_group_id: 'green' });
+    await unmatch(port, 'blue');
+    assert.equal(rowOf('blue').title, 'Weezer (unmatched)');
+    assert.equal(rowOf('green').title, 'Weezer');
+  });
+});
+
+test('only your own matched albums can be unmatched', async () => {
+  await withCollection(async ({ port }) => {
+    insertRow({ id: 'mine', release_group_id: GROUP });
+    insertRow({ id: 'un', title: 'Mystery' });
+    assert.equal((await unmatch(port, 'mine', 'token-b')).statusCode, 404);
+    assert.equal((await unmatch(port, 'un')).statusCode, 409);
+    assert.equal(rowOf('mine').release_group_id, GROUP);
+  });
+});
