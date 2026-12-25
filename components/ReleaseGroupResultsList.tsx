@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { ReactNode, useState } from 'react';
 import { groupReleasesByFormatAndYear, RepresentativePreferences } from '../lib/filters';
 import { SearchGroupReleases, SearchRelease, SearchResultGroup } from '../types';
@@ -14,7 +15,7 @@ interface ReleaseGroupResultsListProps {
     onToggleGroup: (group: SearchResultGroup) => void | Promise<void>;
     /** Adds a sensible representative pressing directly, with no need to expand first. Omit to hide the quick-add button. */
     onQuickAdd?: (group: SearchResultGroup) => void | Promise<void>;
-    /** Replaces the quick-add button, for screens that do something else with a whole album. */
+    /** Replaces the quick-add button, for screens that do something else with an album that isn't owned. */
     renderGroupAction?: (group: SearchResultGroup) => ReactNode;
     onReleaseAction: (record: SearchRelease, group: SearchResultGroup) => void;
     /** MusicBrainz ids of a group's ticked editions. Turns each edition's action into a tick box. */
@@ -22,7 +23,8 @@ interface ReleaseGroupResultsListProps {
     isReleaseActionDisabled?: (record: SearchRelease) => boolean;
     getReleaseActionLabel?: (record: SearchRelease, disabled: boolean) => string;
     getReleaseActionClassName?: (record: SearchRelease, disabled: boolean) => string;
-    isGroupOwned?: (releaseGroupId: string) => boolean;
+    /** The user's copy of an album, if they have one. Linked to in place of adding it again. */
+    ownedAlbumId?: (group: SearchResultGroup) => string | undefined;
     /** Release groups whose cover looks like the user's photo. */
     coverMatchIds?: string[];
     showGroupLinks?: boolean;
@@ -52,7 +54,7 @@ export function ReleaseGroupResultsList({
     isReleaseActionDisabled,
     getReleaseActionLabel,
     getReleaseActionClassName,
-    isGroupOwned,
+    ownedAlbumId,
     coverMatchIds,
     showGroupLinks = true,
     groupContainerClassName,
@@ -85,7 +87,8 @@ export function ReleaseGroupResultsList({
                     `${group.artist} ${group.title}`,
                 )}&type=master`;
                 const discogsGroupUrl = details?.discogsMasterUrl ?? discogsSearchUrl;
-                const groupOwned = isGroupOwned?.(group.releaseGroupId) ?? false;
+                const ownedId = ownedAlbumId?.(group);
+                const buttonWidth = `w-full sm:w-auto ${compact ? 'sm:min-w-[130px]' : 'sm:min-w-[150px]'}`;
 
                 const outerClassName = groupContainerClassName
                     ?? 'panel overflow-hidden';
@@ -111,7 +114,7 @@ export function ReleaseGroupResultsList({
                                                 </span>
                                             )}
                                             {coverMatchIds?.includes(group.releaseGroupId) && <CoverMatchBadge />}
-                                            {groupOwned && (
+                                            {ownedId && (
                                                 <span
                                                     className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-green-500/15 border border-green-500/20 text-green-400"
                                                     title="You already own at least one pressing of this release"
@@ -195,11 +198,21 @@ export function ReleaseGroupResultsList({
                             </div>
 
                             <div className="sm:self-center shrink-0 flex flex-col sm:items-end gap-2">
-                                {renderGroupAction && (
+                                {ownedId && (
+                                    <Link
+                                        to="/albums/$albumId"
+                                        params={{ albumId: ownedId }}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className={`btn ${buttonWidth} border border-green-500/20 bg-green-500/15 text-green-400 hover:bg-green-500/25`}
+                                    >
+                                        View your copy
+                                    </Link>
+                                )}
+                                {!ownedId && renderGroupAction && (
                                     // The card itself opens and closes the editions.
                                     <div onClick={(e) => e.stopPropagation()}>{renderGroupAction(group)}</div>
                                 )}
-                                {onQuickAdd && (() => {
+                                {!ownedId && onQuickAdd && (() => {
                                     const isQuickAdding = Boolean(quickAddingGroupIds[group.releaseGroupId]);
                                     return (
                                         <button
@@ -218,7 +231,7 @@ export function ReleaseGroupResultsList({
                                                     });
                                                 }
                                             }}
-                                            className={`btn btn-main w-full sm:w-auto ${compact ? 'sm:min-w-[130px]' : 'sm:min-w-[150px]'}`}
+                                            className={`btn btn-main ${buttonWidth}`}
                                         >
                                             {isQuickAdding ? 'Adding...' : 'Add to Collection'}
                                         </button>
@@ -231,7 +244,7 @@ export function ReleaseGroupResultsList({
                                         e.stopPropagation();
                                         void onToggleGroup(group);
                                     }}
-                                    className={`btn btn-quiet w-full sm:w-auto ${compact ? 'sm:min-w-[130px]' : 'sm:min-w-[150px]'}`}
+                                    className={`btn btn-quiet ${buttonWidth}`}
                                 >
                                     <span>{isExpanded ? 'Hide releases & variants' : 'See releases & variants'}</span>
                                     <span className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}><Icons.ChevronDown /></span>

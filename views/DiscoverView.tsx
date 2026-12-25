@@ -17,6 +17,7 @@ import {
 } from '../lib/filters';
 import { isDemo } from '../lib/demo/isDemo';
 import { resolveArtistEntityByName } from '../lib/entityResolvers';
+import { ownedAlbumId } from '../lib/ownedAlbum';
 import { logEvent, logWarn } from '../services/telemetry';
 import {
   DiscoverSearchType,
@@ -572,19 +573,6 @@ export function DiscoverView() {
     [collectionMbids, collectionArtistTitleKeys],
   );
 
-  // A release-group is "owned" if any pressing of it is already saved —
-  // shown as a group-level badge, separate from the per-release button
-  // above which reflects one specific pressing.
-  const collectionReleaseGroupIds = useMemo(
-    () => new Set(collection.map((r) => r.releaseGroupId).filter((id): id is string => Boolean(id))),
-    [collection],
-  );
-
-  const isGroupOwned = useCallback(
-    (releaseGroupId: string) => collectionReleaseGroupIds.has(releaseGroupId),
-    [collectionReleaseGroupIds],
-  );
-
   const toggleGroupExpanded = async (group: SearchResultGroup) => {
     const isOpen = Boolean(expandedGroups[group.releaseGroupId]);
     const nextOpen = !isOpen;
@@ -796,7 +784,7 @@ export function DiscoverView() {
           onQuickAdd={handleQuickAdd}
           showFormatBuckets
           preferences={representativePreferences}
-          isGroupOwned={isGroupOwned}
+          ownedAlbumId={(group) => ownedAlbumId(collection, group)}
           isReleaseActionDisabled={isReleaseOwned}
           getReleaseActionLabel={(_, disabled) => (disabled ? 'In Collection' : 'Add to Collection')}
           getReleaseActionClassName={(_, disabled) =>

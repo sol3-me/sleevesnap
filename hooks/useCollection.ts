@@ -28,17 +28,15 @@ export function useCollectionQuery() {
   });
 }
 
-// addRecord resolves to `false` (not a thrown error) on a 409 duplicate, so
-// the query only needs invalidating when a record was actually saved.
+/**
+ * Resolves once the collection shows the record, so its add button can't be
+ * pressed again in between. Resolves to false, without an error, for a duplicate.
+ */
 export function useAddToCollectionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (record: VinylRecord) => addRecord(record),
-    onSuccess: (success) => {
-      if (success) {
-        void queryClient.invalidateQueries({ queryKey: collectionQueryKey });
-      }
-    },
+    onSuccess: (success) => (success ? queryClient.invalidateQueries({ queryKey: collectionQueryKey }) : undefined),
   });
 }
 

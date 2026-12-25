@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
@@ -795,18 +794,6 @@ export const Scanner: React.FC<ScannerProps> = ({
   };
 
   const renderAlbumAction = (group: SearchResultGroup) => {
-    const ownedAlbum = ownedAlbumFor(group);
-    if (ownedAlbum) {
-      return (
-        <Link
-          to="/albums/$albumId"
-          params={{ albumId: ownedAlbum.id }}
-          className="btn w-full border border-green-500/20 bg-green-500/15 text-green-400 hover:bg-green-500/25 sm:min-w-[130px]"
-        >
-          View your copy
-        </Link>
-      );
-    }
     const isSelected = isAlbumSelected(selection, group.releaseGroupId);
     return (
       <button
@@ -1234,8 +1221,7 @@ export const Scanner: React.FC<ScannerProps> = ({
               getTickedIds={(group) =>
                 tickedEditions(selection, group.releaseGroupId, ownedEditionIds(ownedAlbumFor(group)))}
               isReleaseActionDisabled={() => saveAlbum.isPending}
-              isGroupOwned={(releaseGroupId) =>
-                searchGroups.some((group) => group.releaseGroupId === releaseGroupId && ownedAlbumFor(group) !== undefined)}
+              ownedAlbumId={(group) => ownedAlbumFor(group)?.id}
               showFormatBuckets
               preferences={preferences}
               showGroupLinks={false}

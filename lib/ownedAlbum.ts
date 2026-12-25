@@ -15,3 +15,9 @@ export function findOwnedAlbum(collection: VinylRecord[], album: AlbumIdentity):
       : normalize(record.artist) === normalize(album.artist) && normalize(record.title) === normalize(album.title),
   );
 }
+
+/** Where an owned album's page is, as Album.id in lib/albums.ts. Undefined if it isn't owned. */
+export function ownedAlbumId(collection: VinylRecord[], album: AlbumIdentity): string | undefined {
+  const owned = findOwnedAlbum(collection, album);
+  return owned?.releaseGroupId ?? owned?.id;
+}
