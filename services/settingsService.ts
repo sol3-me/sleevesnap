@@ -1,6 +1,5 @@
 import { apiFetch } from '../lib/apiFetch';
-
-export type CardSize = 'S' | 'M' | 'L';
+import type { CardSize } from '../lib/collectionGrid';
 
 export interface UserSettings {
   cardSize: CardSize;

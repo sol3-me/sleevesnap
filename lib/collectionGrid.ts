@@ -1,6 +1,6 @@
 export type CardSize = 'XXS' | 'XS' | 'S' | 'M' | 'L';
 
-/** How much a card shows. Every size says which album it is; only 'full' adds the year and format. */
+/** How much a card shows. 'cover' is only the artwork, the next two add the title and artist, and 'full' the year and format. */
 export type CardDensity = 'cover' | 'small' | 'compact' | 'full';
 
 export interface CollectionGrid {
@@ -8,14 +8,16 @@ export interface CollectionGrid {
   density: CardDensity;
 }
 
-const DESKTOP_CARD_WIDTH_PX: Record<CardSize, number> = { XXS: 180, XS: 180, S: 180, M: 240, L: 360 };
+const DESKTOP_CARD_WIDTH_PX: Record<CardSize, number> = { XXS: 72, XS: 112, S: 180, M: 240, L: 360 };
+
+const COVER_ONLY_SIZES: readonly CardSize[] = ['XXS', 'XS'];
 
 // Phones are too narrow for pixel widths to mean much (most presets only fit
 // one column), so there the size picks the number of records per row, and
 // cards shed detail as they get narrower.
 const MOBILE_GRID: Record<CardSize, { perRow: number; density: CardDensity }> = {
-  XXS: { perRow: 4, density: 'small' },
-  XS: { perRow: 4, density: 'small' },
+  XXS: { perRow: 7, density: 'cover' },
+  XS: { perRow: 5, density: 'cover' },
   S: { perRow: 4, density: 'small' },
   M: { perRow: 3, density: 'compact' },
   L: { perRow: 2, density: 'full' },
@@ -27,5 +29,5 @@ export function collectionGridFor(size: CardSize, isMobile: boolean): Collection
     return { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))`, density };
   }
   const width = DESKTOP_CARD_WIDTH_PX[size];
-  return { gridTemplateColumns: `repeat(auto-fill, minmax(${width}px, 1fr))`, density: 'full' };
+  return { gridTemplateColumns: `repeat(auto-fill, minmax(${width}px, 1fr))`, density: COVER_ONLY_SIZES.includes(size) ? 'cover' : 'full' };
 }
