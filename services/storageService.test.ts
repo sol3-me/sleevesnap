@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { getCollection, removeRecord } from './storageService.js';
+import * as storage from './storageService.js';
+
+const { getCollection, removeRecord } = storage;
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -17,4 +19,12 @@ test('a collection that fails to load is an error, not an empty collection', asy
 test('a record that could not be removed is an error', async () => {
   globalThis.fetch = async () => new Response('{}', { status: 500 });
   await assert.rejects(() => removeRecord('r1'));
+});
+
+test('saving an unmatched album you already have leads to the one you have', async () => {
+  const answer = (status: number) => async () => Response.json({ record: { id: 'mine' } }, { status });
+  globalThis.fetch = answer(409);
+  assert.deepEqual(await storage.saveUnmatched?.({ artist: 'A', title: 'T' }), { record: { id: 'mine' }, isNew: false });
+  globalThis.fetch = answer(201);
+  assert.deepEqual(await storage.saveUnmatched?.({ artist: 'A', title: 'T' }), { record: { id: 'mine' }, isNew: true });
 });

@@ -44,9 +44,9 @@ function demo(saved: DemoState | null = null) {
     newId: () => `new-${++ids}`,
     now: () => 9_000,
   });
-  const call = async <T>(method: string, url: string, body?: unknown) => {
+  const call = async <T>(method: string, url: string, body?: unknown, expected = 200) => {
     const res = await handle(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
-    assert.ok(res.ok, `${method} ${url} answered ${res.status}`);
+    assert.equal(res.status, expected, `${method} ${url}`);
     return { body: (await res.json()) as T };
   };
   const collection = async () => (await call<VinylRecord[]>('GET', '/api/collection')).body;
@@ -211,4 +211,12 @@ test('an album the demo does not know can be saved and matched later', async () 
   await call('POST', `/api/collection/${body.record.id}/match`, { releaseGroupId: 'wall', artist: 'Pink Floyd', title: 'The Wall', releaseDate: '1979-11-30' });
   const wall = (await collection()).find(({ releaseGroupId }) => releaseGroupId === 'wall');
   assert.deepEqual([wall?.id, wall?.title, wall?.artist, wall?.coverUrl], [body.record.id, 'The Wall', 'Pink Floyd', body.record.coverUrl]);
+});
+
+test('saving an album the visitor already has leads to the one they have', async () => {
+  const { call } = demo();
+  const names = { artist: 'Pink Floid', title: 'The Wal' };
+  const { body } = await call<{ record: VinylRecord }>('POST', '/api/collection/unmatched', names);
+  const again = await call<{ record: VinylRecord }>('POST', '/api/collection/unmatched', names, 409);
+  assert.equal(again.body.record?.id, body.record.id);
 });
