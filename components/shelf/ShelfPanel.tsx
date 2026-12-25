@@ -51,6 +51,11 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
       <Icons.Turntable /> Put it on
     </button>
   );
+  const albumPage = (
+    <Link to="/albums/$albumId" params={{ albumId: album.id }} className={QUIET}>
+      Album page
+    </Link>
+  );
   const about = {
     title: album.title,
     detail: [album.artist, pressingDetails(album.cover)].filter(Boolean).join(' · '),
@@ -64,9 +69,7 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
         <button type="button" className={QUIET} onClick={() => props.onEdit(held)}>
           <Icons.Pencil /> Edit
         </button>
-        <Link to="/albums/$albumId" params={{ albumId: held.id }} className={QUIET}>
-          Album page
-        </Link>
+        {albumPage}
         {putOnOrBack}
         <button type="button" className={isPlaying ? MAIN : QUIET} onClick={props.onCloseSleeve}>
           Close the sleeve
@@ -83,10 +86,11 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
   if (isPlaying) {
     return (
       <Layout {...about}>
+        {albumPage}
         {lookInside}
         {putOnOrBack}
         {props.hasOthers && (
-          <button type="button" className={`${MAIN} max-md:basis-full`} onClick={props.onBrowse}>
+          <button type="button" className={MAIN} onClick={props.onBrowse}>
             Choose another
           </button>
         )}
@@ -96,6 +100,7 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = (props: ShelfPanelProps) =>
   return (
     <>
       <Layout {...about}>
+        {albumPage}
         {lookInside}
         {putOnOrBack}
       </Layout>
@@ -126,8 +131,8 @@ interface LayoutProps {
 
 function Layout({ above, title, detail, cover, children }: LayoutProps) {
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-center">
-      <div className="flex min-w-0 flex-1 items-center gap-4">
+    <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
+      <div className="flex min-w-0 flex-1 items-center gap-4 md:basis-64">
         {cover && <AlbumCover urls={albumCoverUrls(cover)} className="h-16 w-16" />}
         <div aria-live="polite" className="min-w-0">
           {above && <p className="text-sm text-gray-400">{above}</p>}

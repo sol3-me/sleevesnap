@@ -3,7 +3,7 @@ import { db } from '../db.js';
 
 export const settingsRouter = Router();
 
-const VALID_CARD_SIZES = ['S', 'M', 'L'] as const;
+const VALID_CARD_SIZES = ['XXS', 'XS', 'S', 'M', 'L'] as const;
 type CardSize = (typeof VALID_CARD_SIZES)[number];
 
 function isValidCardSize(value: unknown): value is CardSize {

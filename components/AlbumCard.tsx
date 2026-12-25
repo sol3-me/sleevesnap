@@ -6,7 +6,7 @@ import { AlbumCover } from './AlbumCover';
 import { Icons } from './Icons';
 import { NowPlayingSticker } from './NowPlayingSticker';
 
-const TEXT: Record<CardDensity, { box: string; title: string; artist: string }> = {
+const TEXT: Record<Exclude<CardDensity, 'cover'>, { box: string; title: string; artist: string }> = {
   small: { box: 'p-1.5', title: 'text-[11px] leading-tight line-clamp-2', artist: 'text-[10px]' },
   compact: { box: 'p-2', title: 'text-xs leading-snug line-clamp-2', artist: 'text-[11px]' },
   full: { box: 'p-3.5', title: 'text-sm truncate', artist: 'text-xs' },
@@ -21,8 +21,9 @@ interface AlbumCardProps {
   onShowOnShelf?: () => void;
 }
 
-/** One album in the collection. Pressing it opens the album's page. */
+/** One album in the collection. Pressing it opens the album's page, except when it's only a cover. */
 export const AlbumCard: React.FC<AlbumCardProps> = ({ album, density, isPlaying = false, onShowOnShelf }: AlbumCardProps) => {
+  if (density === 'cover') return <CoverCard album={album} isPlaying={isPlaying} onShowOnShelf={onShowOnShelf} />;
   const text = TEXT[density];
   const isFull = density === 'full';
   return (
@@ -68,3 +69,27 @@ export const AlbumCard: React.FC<AlbumCardProps> = ({ album, density, isPlaying 
     </div>
   );
 };
+
+/**
+ * A cover too small for words or a second button. Pressing it pulls the record out on the
+ * shelf, which says what it is and links to its page. Without a shelf it opens the page itself.
+ */
+function CoverCard({ album, isPlaying, onShowOnShelf }: Omit<AlbumCardProps, 'density'>) {
+  const name = `${album.title} by ${album.artist}`;
+  const look = 'relative block w-full overflow-hidden rounded-md transition-opacity hover:opacity-80';
+  const cover = (
+    <>
+      <AlbumCover urls={albumCoverUrls(album)} className="aspect-square w-full rounded-none" />
+      {isPlaying && <NowPlayingSticker hasWords={false} className="absolute right-0.5 top-0.5 w-5" />}
+    </>
+  );
+  return onShowOnShelf ? (
+    <button type="button" aria-label={`Show ${name} on the shelf`} title={name} onClick={onShowOnShelf} className={look}>
+      {cover}
+    </button>
+  ) : (
+    <Link to="/albums/$albumId" params={{ albumId: album.id }} aria-label={name} title={name} className={look}>
+      {cover}
+    </Link>
+  );
+}

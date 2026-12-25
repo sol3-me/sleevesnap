@@ -1,6 +1,7 @@
 import { getRouteApi, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlbumCard } from '../components/AlbumCard';
+import { CoverSizeButtons } from '../components/CoverSizeButtons';
 import { Icons } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
 import { RecordShelf, type ShelfInView } from '../components/shelf/RecordShelf';
@@ -21,16 +22,18 @@ import {
   type AlbumSort,
   type SortDirection,
 } from '../lib/albums';
-import { collectionGridFor } from '../lib/collectionGrid';
+import { collectionGridFor, type CardDensity } from '../lib/collectionGrid';
 import { groupingOf, groupingSettings } from '../lib/shelf/arrange';
 import { DEFAULT_SHELF_SETTINGS } from '../lib/shelf/settings';
 
 const routeApi = getRouteApi('/');
 
-// Pixels aren't a mental model users reach for, so size is a discrete S/M/L
-// choice (ux-improvement-plan.md §3.7). The label is what's persisted
-// server-side; lib/collectionGrid.ts decides what it means per layout.
-const CARD_SIZES = { S: 'S', M: 'M', L: 'L' } as const;
+const GRID_GAP: Record<CardDensity, string> = {
+  cover: 'gap-1 md:gap-2',
+  small: 'gap-2 md:gap-5',
+  compact: 'gap-2 md:gap-5',
+  full: 'gap-3 md:gap-5',
+};
 
 const COVERS_SHOWN = { shelf: 'This shelf', all: 'All' } as const;
 
@@ -105,7 +108,7 @@ export function CollectionView() {
   };
 
   const cards = (contents: any) => (
-    <div className={`grid md:gap-5 ${grid.density === 'full' ? 'gap-3' : 'gap-2'}`} style={{ gridTemplateColumns: grid.gridTemplateColumns }}>
+    <div className={`grid ${GRID_GAP[grid.density]}`} style={{ gridTemplateColumns: grid.gridTemplateColumns }}>
       {contents}
     </div>
   );
@@ -123,7 +126,11 @@ export function CollectionView() {
         <div
           key={album.id}
           ref={album === highlightedAlbum && !shelf ? highlightedCardRef : undefined}
-          className={isLit(album) ? 'rounded-2xl ring-2 ring-vinyl-accent ring-offset-4 ring-offset-vinyl-950 transition-shadow' : undefined}
+          className={
+            isLit(album)
+              ? `ring-2 ring-vinyl-accent ring-offset-vinyl-950 transition-shadow ${grid.density === 'cover' ? 'rounded-md ring-offset-2' : 'rounded-2xl ring-offset-4'}`
+              : undefined
+          }
         >
           <AlbumCard
             album={album}
@@ -156,12 +163,7 @@ export function CollectionView() {
             <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={sortBy} />
             <DirectionButton direction={direction} onChange={setDirection} />
             <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={(next) => shelfSettings.change(groupingSettings(next))} />
-            <Segmented
-              label="Cover size"
-              options={CARD_SIZES}
-              value={settings.cardSize}
-              onChange={(cardSize) => updateSettingsMutation.mutate({ cardSize })}
-            />
+            <CoverSizeButtons size={settings.cardSize} onChange={(cardSize) => updateSettingsMutation.mutate({ cardSize })} />
           </div>
         </div>
         {isAll ? (
