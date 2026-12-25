@@ -42,6 +42,12 @@ test('a confident guess with no match is not shown as High anywhere', () => {
   assert.doesNotMatch(fields, /High/);
 });
 
+test('only the guess that led to a matching cover is green', () => {
+  const chip = (more: object) => renderToStaticMarkup(<AiGuessChips guesses={[{ ...wrong, ...more }]} onApplyGuess={nothing} />);
+  assert.match(chip({ validated: true, coverMatchIds: ['a'] }), /green/);
+  assert.doesNotMatch(chip({ validated: true }), /green/);
+});
+
 test('each field says where its value came from, not how sure the AI was overall', () => {
   const fields = (validated: boolean) =>
     renderToStaticMarkup(

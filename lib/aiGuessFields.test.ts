@@ -58,6 +58,12 @@ test('rankGuesses puts validated guesses ahead of higher-confidence unvalidated 
   assert.equal(ranked[1]?.title, 'Confidently Wrong');
 });
 
+test('the guess that led to a matching cover comes first, however unsure the AI was', () => {
+  const found = guess({ title: 'Found', confidence: 0.99, validated: true, coverMatchIds: [] });
+  const matched = guess({ title: 'Matched', confidence: 0.2, validated: false, coverMatchIds: ['a'] });
+  assert.equal(bestGuess([found, matched])?.title, 'Matched');
+});
+
 test('rankGuesses orders by confidence within the same validation state', () => {
   const a = guess({ title: 'A', confidence: 0.4, validated: true });
   const b = guess({ title: 'B', confidence: 0.9, validated: true });
@@ -163,14 +169,16 @@ test('fieldAlternates orders by guess rank (validated first, then confidence)', 
 
 // ── guessBadge ────────────────────────────────────────────────────────────────
 
-test('only a guess found on MusicBrainz is ever called High', () => {
-  assert.deepEqual(guessBadge(guess({ confidence: 0.95, validated: true })), { tier: 'high', label: 'High ✓' });
-  assert.deepEqual(guessBadge(guess({ confidence: 0.95, validated: false })), { tier: 'guess', label: 'Not found' });
-  assert.deepEqual(guessBadge(guess({ confidence: 0.95 })), { tier: 'medium', label: 'Medium' }, 'not looked up yet');
+test('a guess says what came of it, and always how sure the AI was', () => {
+  const badge = (more: Partial<ScanVisionSuggestion>) => guessBadge(guess({ confidence: 0.95, ...more }));
+  assert.deepEqual(badge({ validated: true, coverMatchIds: ['a'] }), { standing: 'matched', label: 'Cover match · AI 95% sure' });
+  assert.deepEqual(badge({ validated: true, coverMatchIds: [] }), { standing: 'found', label: 'On MusicBrainz · AI 95% sure' });
+  assert.deepEqual(badge({ validated: false }), { standing: 'unknown', label: 'Not found · AI 95% sure' });
+  assert.deepEqual(badge({}), { standing: 'unknown', label: 'AI 95% sure' }, 'not looked up');
 });
 
-test('a guess found on MusicBrainz keeps its own confidence', () => {
-  assert.deepEqual(guessBadge(guess({ confidence: 0.4, validated: true })), { tier: 'low', label: 'Low ✓' });
+test("a similar album with the photo's cover counts, though the guess itself wasn't found", () => {
+  assert.equal(guessBadge(guess({ validated: false, coverMatchIds: ['a'] })).standing, 'matched');
 });
 
 // ── applyFieldEdit ────────────────────────────────────────────────────────────
