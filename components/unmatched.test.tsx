@@ -40,6 +40,6 @@ test('similar albums are offered as a question, never as the match', () => {
 
 test('when nothing is similar the search is ready to edit', () => {
   const html = suggestions(true, []);
-  assert.match(html, /Nothing on MusicBrainz looks like this yet/);
+  assert.match(html, /Nothing on MusicBrainz goes by this title and artist yet/);
   assert.match(html, /value="GTA VI"/);
 });

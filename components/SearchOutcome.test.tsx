@@ -5,6 +5,7 @@ import { guessToFields } from '../lib/aiGuessFields';
 import { ScanVisionSuggestion } from '../types';
 import { AiGuessChips } from './AiGuessChips';
 import { AiGuessSearchFields } from './AiGuessSearchFields';
+import { CoverSearchStatus } from './CoverSearchStatus';
 import { SearchOutcome } from './SearchOutcome';
 
 const nothing = () => {};
@@ -49,4 +50,14 @@ test('each field says where its value came from, not how sure the AI was overall
   assert.equal(fields(false).match(/AI guess</g)?.length, 3);
   assert.equal(fields(true).match(/On MusicBrainz ✓/g)?.length, 3);
   assert.doesNotMatch(fields(true), /High/);
+});
+
+test('looking for the cover says what is happening, and never that the album is wrong', () => {
+  const status = (state: 'comparing' | 'widening' | 'matched' | 'none') =>
+    renderToStaticMarkup(<CoverSearchStatus state={state} onEditTitle={nothing} />);
+  assert.match(status('comparing'), /Comparing covers with your photo/);
+  assert.match(status('widening'), /Looking further for a cover like yours/);
+  assert.match(status('widening'), /<button[^>]*>Edit the title/);
+  assert.match(status('none'), /find a cover like yours/);
+  assert.equal(status('matched'), '');
 });

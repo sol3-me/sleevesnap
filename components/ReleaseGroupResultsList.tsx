@@ -2,6 +2,7 @@ import { ReactNode, useState } from 'react';
 import { groupReleasesByFormatAndYear, RepresentativePreferences } from '../lib/filters';
 import { SearchGroupReleases, SearchRelease, SearchResultGroup } from '../types';
 import { AlbumCover } from './AlbumCover';
+import { CoverMatchBadge } from './CoverMatchBadge';
 import { EditionList } from './EditionList';
 import { Icons } from './Icons';
 
@@ -22,6 +23,8 @@ interface ReleaseGroupResultsListProps {
     getReleaseActionLabel?: (record: SearchRelease, disabled: boolean) => string;
     getReleaseActionClassName?: (record: SearchRelease, disabled: boolean) => string;
     isGroupOwned?: (releaseGroupId: string) => boolean;
+    /** Release groups whose cover looks like the user's photo. */
+    coverMatchIds?: string[];
     showGroupLinks?: boolean;
     groupContainerClassName?: string;
     emptyReleasesMessage?: string;
@@ -50,6 +53,7 @@ export function ReleaseGroupResultsList({
     getReleaseActionLabel,
     getReleaseActionClassName,
     isGroupOwned,
+    coverMatchIds,
     showGroupLinks = true,
     groupContainerClassName,
     emptyReleasesMessage = 'No releases found for this group.',
@@ -106,6 +110,7 @@ export function ReleaseGroupResultsList({
                                                     {group.primaryType}
                                                 </span>
                                             )}
+                                            {coverMatchIds?.includes(group.releaseGroupId) && <CoverMatchBadge />}
                                             {groupOwned && (
                                                 <span
                                                     className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-green-500/15 border border-green-500/20 text-green-400"
