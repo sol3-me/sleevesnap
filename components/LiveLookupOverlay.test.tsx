@@ -53,3 +53,16 @@ test('after "Not this one", searching by name is offered', () => {
   assert.match(html, /[Ss]earch by name/);
   assert.match(html, /[Tt]ake a photo/);
 });
+
+test('before it has an answer, it explains how it works and when to take a photo', () => {
+  const idle = overlay({});
+  assert.match(idle, /green/);
+  assert.match(idle, /If not, take a photo/);
+  // One message at a time: the answer takes its place.
+  assert.doesNotMatch(overlay({ view: { corners, albumId: null, isStranger: true } }), /If not, take a photo/);
+});
+
+test('a match says that a photo still searches as normal', () => {
+  const html = overlay({ view: { corners, albumId: 'a', isStranger: false }, album });
+  assert.match(html, /Wrong album\? Take a photo to search as normal/);
+});
