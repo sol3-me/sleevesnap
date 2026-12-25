@@ -24,7 +24,9 @@ const CHECK_INTERVAL_MS = 5_000;
 export interface CaptureWorkerDeps {
   storage: Pick<BlobStorageProvider, 'get'>;
   identify: (photo: Buffer, requestId: string) => Promise<VisionIdentifyResult>;
-  searchGroups: (intent: { artist: string; title: string }) => Promise<CaptureGroup[]>;
+  searchGroups: (intent: { artist: string; title: string; year?: string }) => Promise<CaptureGroup[]>;
+  /** A looser search, for when no guess matches anything. */
+  searchSimilar: (intent: { artist: string; title: string; year?: string }) => Promise<CaptureGroup[]>;
   now?: () => number;
   retryDelayMs?: number;
 }
@@ -112,7 +114,7 @@ export function createCaptureWorker(deps: CaptureWorkerDeps): CaptureWorker {
   async function lookUp(item: CaptureItem, requestId: string): Promise<void> {
     try {
       for (const guess of item.guesses.slice(0, MAX_GUESSES_TO_LOOK_UP)) {
-        const matchedGroups = await deps.searchGroups({ artist: guess.artist, title: guess.title });
+        const matchedGroups = await deps.searchGroups({ artist: guess.artist, title: guess.title, year: guess.year });
         if (matchedGroups.length === 0) continue;
         const chosenGroup = findConfidentMatch(guess, matchedGroups);
         updateCapture(
@@ -120,6 +122,13 @@ export function createCaptureWorker(deps: CaptureWorkerDeps): CaptureWorker {
           { status: chosenGroup ? 'ready' : 'needs_choice', matchedGroups, chosenGroup, attempts: 0, error: null },
           now(),
         );
+        return;
+      }
+      const [best] = item.guesses;
+      const similar = best ? await deps.searchSimilar({ artist: best.artist, title: best.title, year: best.year }) : [];
+      if (similar.length > 0) {
+        // Only similar, so a person always decides.
+        updateCapture(item, { status: 'needs_choice', matchedGroups: similar, chosenGroup: null, attempts: 0, error: null }, now());
         return;
       }
     } catch (err) {

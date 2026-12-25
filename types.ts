@@ -83,6 +83,8 @@ export interface SearchResultPage {
   hasMore: boolean;
   isTotalExact: boolean;
   groups: SearchResultGroup[];
+  /** True when nothing matched, so these are only similar. */
+  isLoose?: boolean;
 }
 
 export interface SearchIntent {
@@ -158,10 +160,12 @@ export interface ScanVisionSuggestion {
   year?: string;
   genre?: string;
   confidence: number;
-  /** True when a background MusicBrainz release-group search found at least one match for this guess. */
+  /** Whether MusicBrainz has this album. Missing when it wasn't looked up, or couldn't be. */
   validated?: boolean;
   /** The release groups that background search found (empty when not validated). */
   matchedGroups?: SearchResultGroup[];
+  /** Albums merely like this guess. Set, even if empty, once a looser search has run. */
+  similarGroups?: SearchResultGroup[];
 }
 
 /** Response from GET /api/scan/quota — the user's remaining daily AI-scan allowance. */
@@ -200,6 +204,8 @@ export type ScanResponse =
 export interface ScanHistorySearchEntry {
   intent: SearchIntent;
   resultGroups: SearchResultGroup[];
+  /** True when the results were only similar. */
+  isLoose?: boolean;
   searchedAt: number;
 }
 

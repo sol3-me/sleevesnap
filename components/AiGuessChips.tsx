@@ -1,5 +1,5 @@
 import React from 'react';
-import { confidenceTier, ConfidenceTier, confidenceTierLabel, rankGuesses } from '../lib/aiGuessFields';
+import { ConfidenceTier, guessBadge, rankGuesses } from '../lib/aiGuessFields';
 import { ScanVisionSuggestion } from '../types';
 
 /** Confidence-tier colour classes, tuned for the app's dark theme. */
@@ -24,7 +24,7 @@ interface AiGuessChipsProps {
 export const AiGuessChips: React.FC<AiGuessChipsProps> = ({ guesses, onApplyGuess }) => (
   <div className="flex flex-wrap gap-2">
     {rankGuesses(guesses).map((guess, idx) => {
-      const tier = confidenceTier(guess.confidence);
+      const { tier, label } = guessBadge(guess);
       const style = TIER_STYLES[tier];
       return (
         <button
@@ -33,7 +33,7 @@ export const AiGuessChips: React.FC<AiGuessChipsProps> = ({ guesses, onApplyGues
           className={`px-3 py-1.5 rounded-full border text-xs transition-colors ${style.chipBg} ${style.chipBorder} ${style.text}`}
         >
           {`${guess.artist} - ${guess.title}`}
-          <span className="ml-1 opacity-75">{confidenceTierLabel(tier)}{guess.validated ? ' ✓' : ''}</span>
+          <span className="ml-1 whitespace-nowrap opacity-75">{label}</span>
         </button>
       );
     })}

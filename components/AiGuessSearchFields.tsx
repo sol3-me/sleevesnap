@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import {
-  confidenceTier,
   ConfidenceTier,
-  confidenceTierLabel,
   fieldAlternates,
+  guessBadge,
   GuessFieldsValue,
   rankGuesses,
 } from '../lib/aiGuessFields';
@@ -42,8 +41,8 @@ const ChevronDownIcon = () => (
 );
 
 /**
- * The AI-scan replacement for the plain advanced-search fields: each field is
- * colour-coded by the confidence of the guess its value came from, and fields
+ * The AI-scan replacement for the plain advanced-search fields: each field says
+ * whether its value is a guess, was found on MusicBrainz or was edited, and fields
  * with alternate values from other guesses get a dropdown to swap in just
  * that field's alternative — so a title from one guess can be combined with
  * an artist from another. Discover's AdvancedSearchFields is untouched.
@@ -67,8 +66,8 @@ export const AiGuessSearchFields: React.FC<AiGuessSearchFieldsProps> = ({
   const renderField = (key: keyof GuessFieldsValue) => {
     const isGuessed = (FIELD_KEYS as readonly string[]).includes(key);
     const source = isGuessed ? sourceGuess(key as GuessedFieldKey) : undefined;
-    const tier = source ? confidenceTier(source.confidence) : null;
-    const style = tier ? TIER_STYLES[tier] : null;
+    // The AI rates the album as a whole, so a field only says whether MusicBrainz backed it up.
+    const style = source ? TIER_STYLES[source.validated ? 'high' : 'guess'] : null;
     const alternates = isGuessed ? fieldAlternates(guesses, key as GuessedFieldKey, value[key]) : [];
     const isOpen = openField === key;
 
@@ -76,10 +75,8 @@ export const AiGuessSearchFields: React.FC<AiGuessSearchFieldsProps> = ({
       <div key={key} className="relative">
         <span className="block text-[11px] text-gray-500 mb-1">
           {FIELD_LABELS[key]}
-          {source && style && tier && (
-            <span className={style.text}>
-              {' · '}{confidenceTierLabel(tier)}{source.validated ? ' · On MusicBrainz ✓' : ''}
-            </span>
+          {source && style && (
+            <span className={style.text}>{source.validated ? ' · On MusicBrainz ✓' : ' · AI guess'}</span>
           )}
           {!source && value[key] && isGuessed && <span> · Edited</span>}
         </span>
@@ -106,7 +103,7 @@ export const AiGuessSearchFields: React.FC<AiGuessSearchFieldsProps> = ({
             <div className="fixed inset-0 z-10" onClick={() => setOpenField(null)} />
             <div className="absolute z-20 left-0 right-0 mt-1 rounded-xl bg-vinyl-900 border border-white/10 shadow-xl overflow-hidden">
               {alternates.map((alt) => {
-                const altTier = confidenceTier(alt.confidence);
+                const { tier: altTier, label: altLabel } = guessBadge(alt);
                 const altStyle = TIER_STYLES[altTier];
                 return (
                   <button
@@ -120,7 +117,7 @@ export const AiGuessSearchFields: React.FC<AiGuessSearchFieldsProps> = ({
                     <span className={`w-2 h-2 rounded-full flex-none ${altStyle.text.replace('text-', 'bg-')}`} />
                     <span className="flex-1 min-w-0 truncate">{alt.value}</span>
                     <span className={`text-[11px] flex-none ${altStyle.text}`}>
-                      {confidenceTierLabel(altTier)}{alt.validated ? ' ✓' : ''}
+                      {altLabel}
                     </span>
                   </button>
                 );

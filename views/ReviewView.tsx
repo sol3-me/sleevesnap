@@ -178,7 +178,7 @@ export function ReviewView() {
       )}
 
       {needsChoice.length > 0 && (
-        <Section title={`${needsChoice.length} ${needsChoice.length === 1 ? 'needs' : 'need'} a choice`} hint="Tap the right album.">
+        <Section title={`${needsChoice.length} ${needsChoice.length === 1 ? 'needs' : 'need'} a choice`} hint="Tap the right album, or search if it isn't there.">
           {needsChoice.map((item) => (
             <Row key={item.id} item={item}>
               {discardButton(item)}

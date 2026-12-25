@@ -12,7 +12,7 @@ export type ConfidenceTier = 'high' | 'medium' | 'low' | 'guess';
 export interface FieldAlternate {
   value: string;
   confidence: number;
-  validated: boolean;
+  validated?: boolean;
 }
 
 /** Confidence band for colour-coding: high ≥ 0.85, medium ≥ 0.6, low ≥ 0.35, else guess. */
@@ -33,6 +33,36 @@ const TIER_LABELS: Record<ConfidenceTier, string> = {
 
 export function confidenceTierLabel(tier: ConfidenceTier): string {
   return TIER_LABELS[tier];
+}
+
+/**
+ * How sure to look about a guess, and what to say. The AI rates itself and can
+ * be certain of an album that isn't the one in the photo, so only a guess found
+ * on MusicBrainz is ever called High.
+ */
+export function guessBadge({ confidence, validated }: Pick<ScanVisionSuggestion, 'confidence' | 'validated'>): {
+  tier: ConfidenceTier;
+  label: string;
+} {
+  if (validated === false) return { tier: 'guess', label: 'Not found' };
+  const tier = confidenceTier(confidence);
+  if (validated) return { tier, label: `${confidenceTierLabel(tier)} ✓` };
+  const capped = tier === 'high' ? 'medium' : tier;
+  return { tier: capped, label: confidenceTierLabel(capped) };
+}
+
+/**
+ * The form after an edit. Correcting the AI's title means its year belongs to
+ * some other album, so that goes too, unless the user has changed it.
+ */
+export function applyFieldEdit(
+  previous: GuessFieldsValue,
+  next: GuessFieldsValue,
+  guesses: ScanVisionSuggestion[],
+): GuessFieldsValue {
+  const isCorrection = next.title !== previous.title && guesses.some((guess) => guess.title === previous.title);
+  const isGuessedYear = next.year === previous.year && guesses.some((guess) => guess.year === previous.year);
+  return isCorrection && isGuessedYear ? { ...next, year: '' } : next;
 }
 
 /**
@@ -86,7 +116,7 @@ export function fieldAlternates(
     const candidate: FieldAlternate = {
       value,
       confidence: guess.confidence ?? 0,
-      validated: guess.validated ?? false,
+      validated: guess.validated,
     };
 
     const existing = byValue.get(value);
@@ -95,8 +125,8 @@ export function fieldAlternates(
       continue;
     }
     const candidateStronger =
-      Number(candidate.validated) - Number(existing.validated) > 0 ||
-      (candidate.validated === existing.validated && candidate.confidence > existing.confidence);
+      (candidate.validated && !existing.validated) ||
+      (Boolean(candidate.validated) === Boolean(existing.validated) && candidate.confidence > existing.confidence);
     if (candidateStronger) {
       // Keep the original (rank-ordered) position; upgrade the annotation only.
       byValue.set(value, { ...candidate });

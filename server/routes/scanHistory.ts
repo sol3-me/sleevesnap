@@ -27,6 +27,8 @@ interface ScanHistoryRow {
 interface ScanHistorySearchEntry {
   intent: SearchIntent;
   resultGroups: SearchResultGroup[];
+  /** True when the results were only similar to what was searched for. */
+  isLoose?: boolean;
   searchedAt: number;
 }
 
@@ -165,14 +167,18 @@ export function createScanHistoryRouter(storage: BlobStorageProvider, limit = DE
       return;
     }
 
-    const { intent, resultGroups } = req.body as { intent?: SearchIntent; resultGroups?: SearchResultGroup[] };
+    const { intent, resultGroups, isLoose } = req.body as {
+      intent?: SearchIntent;
+      resultGroups?: SearchResultGroup[];
+      isLoose?: boolean;
+    };
     if (!intent || !Array.isArray(resultGroups)) {
       res.status(400).json({ error: 'intent and resultGroups are required' });
       return;
     }
 
     const searches: ScanHistorySearchEntry[] = JSON.parse(row.searches);
-    searches.push({ intent, resultGroups, searchedAt: Date.now() });
+    searches.push({ intent, resultGroups, ...(isLoose === true && { isLoose }), searchedAt: Date.now() });
 
     db.prepare('UPDATE scan_history SET searches = ? WHERE id = ?').run(JSON.stringify(searches), row.id);
 

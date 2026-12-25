@@ -2,12 +2,16 @@ import type { DetailsSource, RecordDetails } from '../../routes/recordDetails.js
 import { toRecordDetails, type MusicBrainzReleaseDetails } from './recordDetails.js';
 import { db } from '../../db.js';
 import { createRateLimiter } from './requestRateLimiter.js';
+import { buildLooseQuery, closestAlbums, isPlaceholderArtist, isVariousArtists } from './sleeveSearch.js';
 import { userAgent } from '../../userAgent.js';
 
 const DEFAULT_GROUP_PAGE_SIZE = 10;
 const MAX_GROUP_PAGE_SIZE = 25;
 const RELEASE_LIMIT_PER_GROUP = 100;
 const FLAT_SEARCH_LIMIT = 15;
+// A loose search brings back a lot that isn't similar, so look through a full page of it.
+const LOOSE_SEARCH_LIMIT = 100;
+const MAX_SIMILAR_ALBUMS = 10;
 const ENTITY_SEARCH_DEFAULT_PAGE_SIZE = 10;
 const ENTITY_SEARCH_MAX_PAGE_SIZE = 25;
 // When MusicBrainz is overloaded it turns away most requests for seconds at a
@@ -258,6 +262,10 @@ interface SearchGroupReleases {
 export interface CatalogSearchGateway {
     searchReleasesByText(query: string, limit?: number): Promise<SearchReleaseResult[]>;
     searchGroups(input: SearchGroupsRequest): Promise<SearchGroupsResponse>;
+    /** Albums with this title and artist. The year, and an artist like "Various Artists", only affect the order. */
+    findSleeve(intent: SearchIntent, limit: number): Promise<SearchGroupsResponse>;
+    /** Albums merely like this one, closest first, for when findSleeve finds nothing. Costs one MusicBrainz request. */
+    findSimilarToSleeve(intent: SearchIntent): Promise<ReleaseGroupListItem[]>;
     getReleaseGroupReleases(releaseGroupId: string): Promise<SearchGroupReleases & { discogsMasterUrl?: string }>;
     searchArtists(query: string, page?: number, pageSize?: number): Promise<SearchEntitiesResponse<ArtistSearchEntity>>;
     searchLabels(query: string, page?: number, pageSize?: number): Promise<SearchEntitiesResponse<LabelSearchEntity>>;
@@ -312,6 +320,22 @@ export function createMusicBrainzCatalogGateway(appName: string): CatalogSearchG
                 isTotalExact: discoverPage.isTotalExact,
                 groups: discoverPage.groups,
             };
+        },
+
+        async findSleeve(intent, limit) {
+            const query = buildSleeveQuery(intent);
+            if (!query) {
+                throw new Error('query is required');
+            }
+            const page = await collectIndexedDiscoverPage(query, appName, 1, Math.min(MAX_GROUP_PAGE_SIZE, limit));
+            return { query, page: 1, pageSize: limit, ...page };
+        },
+
+        async findSimilarToSleeve(intent) {
+            const query = buildLooseQuery(intent);
+            if (!query) return [];
+            const { groups } = await fetchReleaseGroupPage(query, appName, 0, LOOSE_SEARCH_LIMIT);
+            return closestAlbums(intent, groups).slice(0, MAX_SIMILAR_ALBUMS);
         },
 
         async getReleaseGroupReleases(releaseGroupId) {
@@ -1161,6 +1185,26 @@ function buildIndexedReleaseGroupQuery(intent: SearchIntent): string {
     }
 
     return clauses.join(' AND ');
+}
+
+/**
+ * The search for a photographed sleeve. The AI guesses years, and MusicBrainz
+ * only knows an album's first one, so a year can rank albums but not rule them
+ * out. The same goes for artists that don't name anyone.
+ */
+function buildSleeveQuery(intent: SearchIntent): string {
+    if (!intent.title?.trim()) return buildIndexedReleaseGroupQuery(intent);
+
+    const { year, ...rest } = intent;
+    const hasPlaceholder = !intent.artistId && isPlaceholderArtist(intent.artist ?? '');
+    const query = buildIndexedReleaseGroupQuery(hasPlaceholder ? { ...rest, artist: undefined } : rest);
+
+    const preferences = [
+        buildIndexedReleaseGroupQuery({ year }),
+        hasPlaceholder && isVariousArtists(intent.artist ?? '') ? 'artist:"Various Artists"' : '',
+    ].filter(Boolean);
+    // Matching a second time raises an album's score without excluding the rest.
+    return [`(${query})`, ...preferences.map((preference) => `((${query}) AND ${preference})`)].join(' OR ');
 }
 
 function toNumber(value: number | string | undefined): number | undefined {
