@@ -121,7 +121,7 @@ export function RootLayout() {
       <div className="flex h-dvh flex-col overflow-hidden bg-vinyl-950 text-white">
         <DemoBar />
         <header className="z-20 shrink-0 border-b border-white/5">
-          <div className="page flex min-h-16 items-center gap-2 px-4 md:gap-4 md:px-8">
+          <div className="page flex min-h-16 items-center gap-1 px-4 md:gap-4 md:px-8">
             <Logo />
             <HeaderNav />
             <MobileCredits />
