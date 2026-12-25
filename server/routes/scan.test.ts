@@ -751,3 +751,105 @@ test('POST /api/scan/quota/reset refuses non-admins and unverified admin emails'
     await closeServer(server);
   }
 });
+
+/** Scans the way the app does, handing over each event as it arrives. */
+async function streamScan(port: number, onEvent: (event: any) => void = () => {}) {
+  const res = await originalFetch(`http://127.0.0.1:${port}/api/scan`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream, application/json', authorization: 'Bearer token-a' },
+    body: JSON.stringify({ base64Image: TINY_JPEG_BASE64 }),
+  });
+  const events: any[] = [];
+  let text = '';
+  const decoder = new TextDecoder();
+  const reader = res.body!.getReader();
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    text += decoder.decode(read.value, { stream: true });
+    const parts = text.split('\n\n');
+    text = parts.pop()!;
+    for (const part of parts) {
+      const event = JSON.parse(part.replace(/^data: /, ''));
+      events.push(event);
+      onEvent(event);
+    }
+  }
+  return { res, events };
+}
+
+test('POST /api/scan says the AI is being asked before the AI has answered', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const answer = successfulVisionMock();
+  let letAiAnswer = () => {};
+  let heardBeforeAnswer = false;
+  const heard = new Promise<void>((resolve) => { letAiAnswer = resolve; });
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (urlOf(input).includes('generativelanguage')) {
+      const timeout = new Promise<void>((resolve) => setTimeout(resolve, 1500).unref());
+      await Promise.race([heard.then(() => { heardBeforeAnswer = true; }), timeout]);
+    }
+    return answer(input, init);
+  }) as typeof fetch;
+
+  const { server, port } = await startTestServer();
+  try {
+    const { res, events } = await streamScan(port, (event) => event.progress?.step === 'ai' && letAiAnswer());
+    assert.match(res.headers.get('content-type') ?? '', /text\/event-stream/);
+    assert.equal(res.headers.get('x-accel-buffering'), 'no', 'nginx would otherwise hold every step back until the end');
+    assert.equal(heardBeforeAnswer, true);
+    assert.deepEqual(events.slice(0, -1).map((event) => event.progress), [
+      { step: 'ai' },
+      { step: 'musicbrainz', bestGuess: 'Rated R', checked: 0, total: 1 },
+      { step: 'musicbrainz', bestGuess: 'Rated R', checked: 1, total: 1 },
+    ]);
+    assert.equal(events.at(-1).result.vision.guesses[0].validated, true);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('POST /api/scan counts each guess looked up, then says it is looking for similar albums', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  globalThis.fetch = (async (input: RequestInfo | URL) =>
+    urlOf(input).includes('generativelanguage')
+      ? threeGuessVisionResponse()
+      : jsonResponse({ count: 0, 'release-groups': [] })) as typeof fetch;
+
+  const { server, port } = await startTestServer();
+  try {
+    const { events } = await streamScan(port);
+    const searches = events.flatMap(({ progress }) => (progress?.step === 'musicbrainz' ? [progress] : []));
+    assert.deepEqual(searches.map(({ checked, total }) => `${checked}/${total}`), ['0/3', '1/3', '2/3', '3/3', '3/3']);
+    assert.deepEqual(searches.map(({ loosening }) => Boolean(loosening)), [false, false, false, false, true]);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('POST /api/scan says when a second AI is being asked', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
+  globalThis.fetch = (async () => jsonResponse({ error: 'boom' }, 500)) as typeof fetch;
+
+  const { server, port } = await startTestServer();
+  try {
+    const { events } = await streamScan(port);
+    assert.deepEqual(events, [
+      { progress: { step: 'ai' } },
+      { progress: { step: 'ai', retrying: true } },
+      { result: { matched: false, aiUnavailable: true } },
+    ]);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('POST /api/scan never claims to ask the AI once the daily limit is reached', async () => {
+  process.env.VISION_DAILY_LIMIT = '1';
+  setUsed('user-a', 1);
+  const { server, port } = await startTestServer();
+  try {
+    assert.deepEqual((await streamScan(port)).events, [{ result: { matched: false, limitReached: true } }]);
+  } finally {
+    await closeServer(server);
+  }
+});
