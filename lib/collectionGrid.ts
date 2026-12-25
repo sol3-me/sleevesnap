@@ -42,4 +42,4 @@ export function collectionGridFor(size: CardSize, isMobile: boolean): Collection
 /** Which records the covers under the shelf are for. */
 export const COVERS_SHOWN = { shelf: 'This shelf', all: 'All' } as const;
 /** Until someone chooses. */
-export const COVERS_SHOWN_AT_FIRST: keyof typeof COVERS_SHOWN = 'shelf';
+export const COVERS_SHOWN_AT_FIRST: keyof typeof COVERS_SHOWN = 'all';
