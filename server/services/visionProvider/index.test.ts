@@ -293,6 +293,45 @@ test('asks OpenRouter for a strict answer from providers that do not keep photos
   ]);
 });
 
+// ── Reading the sleeve ──────────────────────────────────────────────────────
+
+/** What each provider was sent, with the first one failing so that both are asked. */
+async function requestsToBoth() {
+  const bodies: any[] = [];
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return jsonResponse({ error: 'boom' }, 500);
+  }) as typeof fetch;
+  await identifyVinyl(fixtureBuffer);
+  const [gemini, openRouter] = bodies;
+  return [
+    { schema: gemini.generationConfig.responseSchema, prompt: gemini.contents[0].parts[0].text },
+    { schema: openRouter.response_format.json_schema.schema, prompt: openRouter.messages[0].content[0].text },
+  ];
+}
+
+test('both AIs must copy the printed text before they name an album', async () => {
+  for (const { schema, prompt } of await requestsToBoth()) {
+    const fields = Object.keys(schema.properties);
+    assert.ok(fields.includes('sleeveText'), 'the text needs a field of its own');
+    assert.ok(fields.indexOf('sleeveText') < fields.indexOf('guesses'), 'an answer is written in this order');
+    assert.ok(schema.required.includes('sleeveText'));
+    assert.match(prompt, /"sleeveText"/);
+  }
+});
+
+test('the text an AI read comes back with its guesses, without blanks', async () => {
+  globalThis.fetch = (async () => geminiTextResponse(JSON.stringify({
+    isAlbumCover: true,
+    sleeveText: ['Grand Theft Auto VI ', '', 'The Album', 6],
+    guesses: [{ artist: 'Various Artists', title: 'Grand Theft Auto VI: The Album', confidence: 0.9 }],
+  }))) as typeof fetch;
+
+  const result = await identifyVinyl(fixtureBuffer);
+  assert.deepEqual(result.sleeveText, ['Grand Theft Auto VI', 'The Album']);
+  assert.equal(result.guesses[0]?.title, 'Grand Theft Auto VI: The Album');
+});
+
 for (const [name, body, reason] of [
   ['an error', { error: { code: 502, message: 'down', metadata: { error_type: 'provider_unavailable' } } }, 'HTTP 502 provider_unavailable'],
   ['an error in the choice', { choices: [{ finish_reason: 'error', error: { code: 429, message: 'slow down' } }] }, 'HTTP 429'],
