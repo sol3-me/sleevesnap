@@ -72,3 +72,10 @@ test('with too few records for the slider, a button swaps the record', () => {
 test('customising the shelf hides it', () => {
   assert.doesNotMatch(text(shelf({ playing: '3', isCustomising: true })), /Now playing/);
 });
+
+test("the picture of the shelf can't be slid along, as the slider below is for that", () => {
+  const picture = shelf({}).match(/<div[^>]*aria-label="Your records\.[^>]*>/)?.[0] ?? '';
+  assert.doesNotMatch(picture, /swipe|overflow-x-auto|cursor-grab/i);
+  // The page still scrolls up and down from there.
+  assert.match(picture, /touch-pan-y/);
+});

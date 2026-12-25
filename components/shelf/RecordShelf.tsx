@@ -8,6 +8,7 @@ import { toPressings } from '../../lib/shelf/pressings';
 import { createShelfScene, type ShelfScene, type ShelfSelection, type ShelfSpot } from '../../lib/shelf/scene';
 import { shownSettings, type ShelfSettings } from '../../lib/shelf/settings';
 import { followBack, STEP_BACK_AFTER_SECONDS, whenIdle } from '../../lib/shelf/stepBack';
+import { zoomFrom } from '../../lib/shelf/zoom';
 import { Icons } from '../Icons';
 import { Gatefold, type SleevePhase } from './Gatefold';
 import { RecordEditor } from './RecordEditor';
@@ -365,9 +366,9 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
               {/* With a record out, Back does this. */}
               {spot !== 'shelf' && (
                 <StageButton
-                  label={spot === 'bookcase' ? 'Go to a shelf' : 'See the whole bookcase'}
-                  icon={spot === 'bookcase' ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
-                  onClick={() => sceneRef.current?.show(spot === 'bookcase' ? 'shelf' : 'bookcase')}
+                  label={zoomFrom(spot).label}
+                  icon={zoomFrom(spot).isIn ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
+                  onClick={() => sceneRef.current?.show(zoomFrom(spot).to)}
                 />
               )}
               {!isCustomising && !isPhone && (
