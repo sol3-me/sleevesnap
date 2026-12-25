@@ -8,6 +8,7 @@ import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
 import { Icons } from '../components/Icons';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
+import { VinylChoice } from '../components/VinylChoice';
 import { CoverSearchStatus } from '../components/CoverSearchStatus';
 import { SearchOutcome } from '../components/SearchOutcome';
 import { UnmatchedForm } from '../components/UnmatchedForm';
@@ -27,6 +28,7 @@ import {
   canSaveSelection,
   editionsToSave,
   isAlbumSelected,
+  pressingToAdd,
   selectAlbum,
   tickedEditions,
   toggleEdition,
@@ -63,6 +65,7 @@ import {
   SearchIntent,
   SearchRelease,
   SearchResultGroup,
+  VinylLook,
   VinylRecord,
 } from '../types';
 
@@ -187,6 +190,9 @@ export const Scanner: React.FC<ScannerProps> = ({
   // What the user has ticked but not saved. New results start again.
   const [selection, setSelection] = useState<AlbumSelection | null>(null);
   useEffect(() => setSelection(null), [foundGroups]);
+  // The look chosen for the pressing being added. Null is plain black, undefined not chosen.
+  const [vinyl, setVinyl] = useState<VinylLook | null>();
+  useEffect(() => setVinyl(undefined), [foundGroups, selection?.albumId]);
   const saveAlbum = useSaveAlbumMutation();
   const saveUnmatched = useSaveUnmatchedMutation();
   const [isSavingUnmatched, setIsSavingUnmatched] = useState(false);
@@ -606,6 +612,10 @@ export const Scanner: React.FC<ScannerProps> = ({
     ? editionsToSave(selection, groupReleases[selection.albumId]?.releases ?? [], selectedAlbum?.records ?? [])
     : [];
   const canSave = collection !== null && canSaveSelection(selection, ownedEditionIds(selectedAlbum));
+  const newPressing =
+    selectedGroup && isAlbumSelected(selection, selectedGroup.releaseGroupId)
+      ? pressingToAdd({ ...selectedGroup, id: selectedGroup.releaseGroupId }, editions, selectedAlbum?.records ?? [], capturedImage ?? undefined)
+      : undefined;
 
   const selectionSummary = () => {
     if (!selectedGroup || !isAlbumSelected(selection, selectedGroup.releaseGroupId)) return 'Choose an album or edition above.';
@@ -629,6 +639,7 @@ export const Scanner: React.FC<ScannerProps> = ({
         editions,
         releaseDate: selectedGroup.firstReleaseDate,
         photo: capturedImage ?? undefined,
+        vinyl: newPressing && vinyl,
       });
       logEvent('scanner', 'Saved to collection', { artist: saved.artist, title: saved.title, editions: editions.length });
       onScanComplete(saved);
@@ -650,10 +661,10 @@ export const Scanner: React.FC<ScannerProps> = ({
     }
   };
 
-  const saveWithoutMatch = async (names: { title: string; artist: string }) => {
+  const saveWithoutMatch = async (album: { title: string; artist: string; vinyl: VinylLook | null }) => {
     setError(null);
     try {
-      const { record, isNew } = await saveUnmatched.mutateAsync({ ...names, photo: await sleevePhoto() });
+      const { record, isNew } = await saveUnmatched.mutateAsync({ ...album, photo: await sleevePhoto() });
       if (isNew) onScanComplete(record);
       else onAlreadyInCollection(record);
     } catch (err) {
@@ -1268,8 +1279,9 @@ export const Scanner: React.FC<ScannerProps> = ({
               <UnmatchedForm
                 title={searchFields.title}
                 artist={searchFields.artist}
+                photo={capturedImage ?? undefined}
                 isSaving={saveUnmatched.isPending}
-                onSave={(names) => void saveWithoutMatch(names)}
+                onSave={(album) => void saveWithoutMatch(album)}
               />
             ) : (
               <button type="button" onClick={() => setIsSavingUnmatched(true)} className="btn btn-quiet">
@@ -1288,7 +1300,15 @@ export const Scanner: React.FC<ScannerProps> = ({
               canSave={canSave}
               isSaving={saveAlbum.isPending}
               onSave={() => void saveSelection()}
-            />
+            >
+              {newPressing && (
+                <VinylChoice
+                  pressing={vinyl === undefined ? newPressing : { ...newPressing, cover: { ...newPressing.cover, vinyl: vinyl ?? undefined } }}
+                  disabled={saveAlbum.isPending}
+                  onChoose={setVinyl}
+                />
+              )}
+            </SaveSelectionBar>
           )}
         </div>
       )}

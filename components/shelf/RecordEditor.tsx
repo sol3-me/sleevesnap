@@ -8,7 +8,7 @@ import { fileToUploadPhoto } from '../../lib/resizePhoto';
 import { rememberedColours } from '../../lib/shelf/covers';
 import { VINYL_COLOURS, VINYL_KINDS } from '../../lib/shelf/looks';
 import { pressingDetails } from '../../lib/shelf/pressings';
-import { PLAIN_VINYL } from '../../lib/shelf/settings';
+import { PLAIN_VINYL, vinylToSave } from '../../lib/shelf/settings';
 import { sleevePhotoFromFile } from '../../lib/sleevePhoto';
 import type { VinylLook } from '../../types';
 import { AlbumCover } from '../AlbumCover';
@@ -25,7 +25,7 @@ interface RecordEditorProps {
 }
 
 /** Changes the sleeve, vinyl and added date of one pressing, leaving any others of the same album alone. */
-export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onClose }: RecordEditorProps) => {
+export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onChooseVinyl, onClose }: RecordEditorProps) => {
   const record = pressing.cover;
   const [vinyl, setVinyl] = useState<VinylLook>(record.vinyl ?? PLAIN_VINYL);
   /** A new photo as bare base64, or going back to the official artwork. */
@@ -62,10 +62,14 @@ export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onClose }:
   };
 
   const save = async () => {
+    if (onChooseVinyl) {
+      onChooseVinyl(vinylToSave(vinyl));
+      onClose();
+      return;
+    }
     if (dateAdded === undefined) return;
     try {
-      const isPlain = (Object.keys(PLAIN_VINYL) as Array<keyof VinylLook>).every((key) => vinyl[key] === PLAIN_VINYL[key]);
-      await saveVinyl.mutateAsync({ id: record.id, vinyl: isPlain ? null : vinyl });
+      await saveVinyl.mutateAsync({ id: record.id, vinyl: vinylToSave(vinyl) });
       if (sleeve === 'official') await useOfficial.mutateAsync(record.id);
       else if (sleeve) await savePhoto.mutateAsync({ id: record.id, photo: sleeve.photo });
       if (dateAdded !== record.dateAdded) await saveDate.mutateAsync({ id: record.id, dateAdded });
@@ -112,44 +116,48 @@ export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onClose }:
             />
           </div>
 
-          <label htmlFor="record-added-on" className="mb-2 block text-sm font-semibold text-white">
-            Added to your collection
-          </label>
-          <div className="mb-5">
-            <input
-              id="record-added-on"
-              type="date"
-              value={addedOn}
-              min={EARLIEST_DATE}
-              max={toDateField(Date.now())}
-              onChange={(event: { target: { value: string } }) => setAddedOn(event.target.value)}
-              aria-invalid={dateAdded === undefined}
-              aria-describedby={dateAdded === undefined ? 'record-added-on-problem' : undefined}
-              className="field min-h-11 max-w-52 [color-scheme:dark]"
-            />
-            {dateAdded === undefined && (
-              <p id="record-added-on-problem" role="alert" className="mt-2 text-sm text-red-400">
-                Enter a full date that isn't in the future.
-              </p>
-            )}
-          </div>
+          {!onChooseVinyl && (
+            <>
+              <label htmlFor="record-added-on" className="mb-2 block text-sm font-semibold text-white">
+                Added to your collection
+              </label>
+              <div className="mb-5">
+                <input
+                  id="record-added-on"
+                  type="date"
+                  value={addedOn}
+                  min={EARLIEST_DATE}
+                  max={toDateField(Date.now())}
+                  onChange={(event: { target: { value: string } }) => setAddedOn(event.target.value)}
+                  aria-invalid={dateAdded === undefined}
+                  aria-describedby={dateAdded === undefined ? 'record-added-on-problem' : undefined}
+                  className="field min-h-11 max-w-52 [color-scheme:dark]"
+                />
+                {dateAdded === undefined && (
+                  <p id="record-added-on-problem" role="alert" className="mt-2 text-sm text-red-400">
+                    Enter a full date that isn't in the future.
+                  </p>
+                )}
+              </div>
 
-          <h3 className="mb-2 text-sm font-semibold text-white">Sleeve</h3>
-          <div className="mb-5 flex flex-wrap gap-1.5">
-            <button type="button" disabled={isReading} onClick={() => cameraRef.current?.click()} className={`${chipClass(false)} inline-flex items-center gap-2`}>
-              <span className="[&>svg]:h-5 [&>svg]:w-5"><Icons.Camera /></span> Photograph yours
-            </button>
-            <button type="button" disabled={isReading} onClick={() => filesRef.current?.click()} className={`${chipClass(false)} inline-flex items-center gap-2`}>
-              <Icons.Upload /> Choose a picture
-            </button>
-            {isOwnPhoto && (
-              <button type="button" onClick={() => setSleeve(record.coverSource === 'user' ? 'official' : null)} className={chipClass(false)}>
-                Official artwork
-              </button>
-            )}
-          </div>
-          <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={readPhoto(sleevePhotoFromFile)} />
-          <input ref={filesRef} type="file" accept="image/*" className="hidden" onChange={readPhoto(fileToUploadPhoto)} />
+              <h3 className="mb-2 text-sm font-semibold text-white">Sleeve</h3>
+              <div className="mb-5 flex flex-wrap gap-1.5">
+                <button type="button" disabled={isReading} onClick={() => cameraRef.current?.click()} className={`${chipClass(false)} inline-flex items-center gap-2`}>
+                  <span className="[&>svg]:h-5 [&>svg]:w-5"><Icons.Camera /></span> Photograph yours
+                </button>
+                <button type="button" disabled={isReading} onClick={() => filesRef.current?.click()} className={`${chipClass(false)} inline-flex items-center gap-2`}>
+                  <Icons.Upload /> Choose a picture
+                </button>
+                {isOwnPhoto && (
+                  <button type="button" onClick={() => setSleeve(record.coverSource === 'user' ? 'official' : null)} className={chipClass(false)}>
+                    Official artwork
+                  </button>
+                )}
+              </div>
+              <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={readPhoto(sleevePhotoFromFile)} />
+              <input ref={filesRef} type="file" accept="image/*" className="hidden" onChange={readPhoto(fileToUploadPhoto)} />
+            </>
+          )}
 
           <h3 className="mb-2 text-sm font-semibold text-white">Vinyl</h3>
           <Chips label="Kind of vinyl" options={VINYL_KINDS} value={vinyl.kind} onChange={(kind) => setVinyl({ ...vinyl, kind })} />
@@ -164,7 +172,7 @@ export const RecordEditor: React.FC<RecordEditorProps> = ({ pressing, onClose }:
             Cancel
           </button>
           <button type="button" onClick={() => void save()} disabled={isSaving || isReading || dateAdded === undefined} className={`${chipClass(true)} disabled:opacity-60`}>
-            {isSaving ? 'Saving…' : 'Save'}
+            {isSaving ? 'Saving…' : onChooseVinyl ? 'Use this vinyl' : 'Save'}
           </button>
         </div>
       </div>

@@ -82,6 +82,9 @@ function vinylColumn(value: unknown): string | null {
     : null;
 }
 
+/** Whether a request says nothing about the vinyl, asks for plain black, or gives a look that can be drawn. */
+const isVinylValid = (vinyl: unknown) => vinyl === undefined || vinyl === null || vinylColumn(vinyl) !== null;
+
 // Routes below assume the auth middleware ran; a missing user is a server
 // wiring mistake, not a client error, but answering 401 keeps data safe.
 function requireUid(req: Request, res: Response): string | undefined {
@@ -284,16 +287,22 @@ function foldInto(heirId: string, row: CollectionRow): void {
 // PUT /api/collection/albums/:releaseGroupId – make these the owned editions
 // of an album: adds the new ones and removes the rest, all or nothing. An
 // album that isn't owned yet can be saved with none, to choose one later.
+// `vinyl` is what the editions being added look like.
 collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
   const uid = requireUid(req, res);
   if (!uid) return;
 
   const { releaseGroupId } = req.params;
-  const { artist, title, editions, releaseDate, photo } = (req.body ?? {}) as Record<string, unknown>;
+  const { artist, title, editions, releaseDate, photo, vinyl } = (req.body ?? {}) as Record<string, unknown>;
   const parsed = Array.isArray(editions) ? editions.map(editionColumns) : [];
   const chosen = new Map(parsed.flatMap((edition) => (edition ? [[edition.musicbrainz_id, edition] as const] : [])));
   if (!isText(artist) || !isText(title) || !Array.isArray(editions) || parsed.includes(null)) {
     res.status(400).json({ error: 'artist, title and valid editions are required' });
+    return;
+  }
+
+  if (!isVinylValid(vinyl)) {
+    res.status(400).json({ error: 'vinyl must have a kind and two colours, or be null' });
     return;
   }
 
@@ -321,6 +330,7 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
     user_id: uid,
     release_group_id: releaseGroupId,
     date_added: Date.now(),
+    vinyl: vinylColumn(vinyl),
   });
 
   const savedIds = db.transaction(() => {
@@ -363,7 +373,7 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
           cover_url: replaced.cover_source === 'user' ? replaced.cover_url : (edition.cover_url ?? replaced.cover_url),
           thumbnail_url: keepThumbnail ? (replaced.thumbnail_url ?? edition.thumbnail_url) : edition.thumbnail_url,
           // A different pressing doesn't look like the last one.
-          vinyl: replaced.musicbrainz_id === null ? replaced.vinyl : null,
+          vinyl: vinyl === undefined && replaced.musicbrainz_id === null ? replaced.vinyl : vinylColumn(vinyl),
         });
         ids.push(replaced.id);
       } else {
@@ -396,9 +406,13 @@ collectionRouter.post('/unmatched', async (req, res) => {
   const uid = requireUid(req, res);
   if (!uid) return;
 
-  const { artist, title, photo } = (req.body ?? {}) as Record<string, unknown>;
+  const { artist, title, photo, vinyl } = (req.body ?? {}) as Record<string, unknown>;
   if (!isText(artist) || !isText(title)) {
     res.status(400).json({ error: 'artist and title are required' });
+    return;
+  }
+  if (!isVinylValid(vinyl)) {
+    res.status(400).json({ error: 'vinyl must have a kind and two colours, or be null' });
     return;
   }
 
@@ -424,6 +438,7 @@ collectionRouter.post('/unmatched', async (req, res) => {
     artist: artist.trim(),
     title: title.trim(),
     date_added: Date.now(),
+    vinyl: vinylColumn(vinyl),
     cover_source: 'musicbrainz',
     ...photoCover,
   });

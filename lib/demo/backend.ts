@@ -257,12 +257,12 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
     };
 
     /** As PUT /api/collection/albums/:id: these become the owned editions, reusing the records already there. */
-    const saveAlbum: Handler = ([albumId], { artist, title, editions, releaseDate, photo }) => {
+    const saveAlbum: Handler = ([albumId], { artist, title, editions, releaseDate, photo, vinyl }) => {
       const owned = ownedOf(albumId, artist, title).sort((a, b) => a.dateAdded - b.dateAdded);
       const ownPhoto: Partial<VinylRecord> = photo && owned.length === 0 ? { coverUrl: photoUrl(photo), coverSource: 'user' } : {};
       if (editions.length === 0) {
         if (owned.length > 0) throw new Refused(400, 'at least one edition is required for an album you own');
-        const record = { ...withoutEdition(albumId, artist, title, releaseDate), ...ownPhoto };
+        const record = { ...withoutEdition(albumId, artist, title, releaseDate), ...ownPhoto, vinyl: vinyl ?? undefined };
         state.collection.push(record);
         return { records: [record] };
       }
@@ -283,7 +283,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
             coverUrl: isOwnCover ? replaced.coverUrl : edition.coverUrl,
             thumbnailUrl: isOwnCover ? replaced.thumbnailUrl : edition.thumbnailUrl,
             // A different pressing doesn't look like the last one.
-            vinyl: replaced.musicBrainzId ? undefined : replaced.vinyl,
+            vinyl: vinyl === undefined && !replaced.musicBrainzId ? replaced.vinyl : (vinyl ?? undefined),
           });
           records.push(replaced);
         } else {
@@ -295,6 +295,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
             genres: owned[0]?.genres,
             coverSource: 'musicbrainz',
             dateAdded: now(),
+            vinyl: vinyl ?? undefined,
             ...(records.length === 0 && ownPhoto),
           };
           state.collection.push(record);
@@ -308,7 +309,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
     };
 
     /** As POST /api/collection/unmatched. */
-    const saveUnmatched: Handler = (_params, { artist, title, photo }) => {
+    const saveUnmatched: Handler = (_params, { artist, title, photo, vinyl }) => {
       const existing = state.collection.find(
         (owned) => sameName(owned.artist, artist) && [owned.title, owned.releaseGroupTitle ?? ''].some((name) => sameName(name, title)),
       );
@@ -318,6 +319,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
         artist: artist.trim(),
         title: title.trim(),
         dateAdded: now(),
+        vinyl: vinyl ?? undefined,
         ...(photo ? { coverUrl: photoUrl(photo), coverSource: 'user' } : { coverSource: 'musicbrainz' }),
       };
       state.collection.push(record);

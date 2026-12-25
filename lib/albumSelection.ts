@@ -79,10 +79,20 @@ export async function selectAlbum(
  * unless there's exactly one, as each pressing has its own vinyl.
  */
 export function pressingToAdd(
-  _album: { id: string; artist: string; title: string; thumbnailUrl?: string },
-  _editions: VinylRecord[],
-  _owned: VinylRecord[],
-  _photo?: string,
+  { id, artist, title, thumbnailUrl }: { id: string; artist: string; title: string; thumbnailUrl?: string },
+  editions: VinylRecord[],
+  owned: VinylRecord[],
+  photo?: string,
 ): Album | undefined {
-  return undefined;
+  const added = editions.filter(({ musicBrainzId }) => !owned.some((record) => record.musicBrainzId === musicBrainzId));
+  const isNewAlbum = owned.length === 0;
+  if (added.length > 1 || (added.length === 0 && !(isNewAlbum && editions.length === 0))) return undefined;
+
+  const cover: VinylRecord = {
+    ...(added[0] ?? { id, artist, title, thumbnailUrl, dateAdded: 0 }),
+    // The edition is filled in on the record that had none, which keeps its look.
+    vinyl: owned.find((record) => !record.musicBrainzId)?.vinyl,
+    ...(photo && isNewAlbum && { coverUrl: `data:image/jpeg;base64,${photo}`, coverSource: 'user' }),
+  };
+  return { id, artist, title, dateAdded: cover.dateAdded, cover, records: [cover] };
 }
