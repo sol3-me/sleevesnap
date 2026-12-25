@@ -17,7 +17,7 @@ const overlay = (props: Partial<LiveLookupOverlayProps>) =>
       missing={0}
       onOpen={nothing}
       onReject={nothing}
-      onSearch={nothing}
+      onNewCover={nothing}
       {...props}
     />,
   );
@@ -27,8 +27,21 @@ test('an owned album is named, in green, with a way to say it is wrong', () => {
   assert.match(html, /You(&#x27;|')ve got this/);
   assert.match(html, /The Game/);
   assert.match(html, /Queen/);
-  assert.match(html, /Not this one/);
+  assert.match(html, /Not this/);
   assert.match(html, /<polygon[^>]*green/);
+});
+
+test('the frame corners turn green only for an owned album', () => {
+  const corner = (html: string, colour: string) => html.match(new RegExp(`w-7 h-7 border-${colour}`, 'g'))?.length ?? 0;
+  const owned = overlay({ view: { corners, albumId: 'a', isStranger: false }, album });
+  assert.deepEqual([corner(owned, 'green-400'), corner(owned, 'vinyl-accent')], [4, 0]);
+  const unknown = overlay({ view: { corners, albumId: null, isStranger: true } });
+  assert.deepEqual([corner(unknown, 'green-400'), corner(unknown, 'vinyl-accent')], [0, 4]);
+});
+
+test('an owned album can be given a new cover photo', () => {
+  assert.match(overlay({ view: { corners, albumId: 'a', isStranger: false }, album }), /New cover photo/);
+  assert.doesNotMatch(overlay({}), /New cover photo/);
 });
 
 test('the outline is drawn where the sleeve is on screen', () => {
@@ -38,31 +51,19 @@ test('the outline is drawn where the sleeve is on screen', () => {
 
 test("an unrecognised sleeve never looks owned, and is never said not to be", () => {
   const html = overlay({ view: { corners, albumId: null, isStranger: true } });
-  assert.match(html, /[Tt]ake a photo/);
+  assert.match(html, /Not recognised\. Snap to look it up/);
   assert.doesNotMatch(html, /green|got this|don(&#x27;|')t (own|have)|not in your collection/i);
 });
 
 test('while covers are still being fetched, it says so', () => {
-  assert.match(overlay({ missing: 12 }), /12 albums/);
-  assert.match(overlay({ missing: 1 }), /1 album\b/);
-  assert.doesNotMatch(overlay({}), /album/);
+  assert.match(overlay({ missing: 12 }), /Getting 12 covers ready/);
+  assert.match(overlay({ missing: 1 }), /Getting 1 cover ready/);
+  assert.doesNotMatch(overlay({}), /ready/);
 });
 
-test('after "Not this one", searching by name is offered', () => {
-  const html = overlay({ wasRejected: true });
-  assert.match(html, /[Ss]earch by name/);
-  assert.match(html, /[Tt]ake a photo/);
-});
-
-test('before it has an answer, it explains how it works and when to take a photo', () => {
-  const idle = overlay({});
-  assert.match(idle, /green/);
-  assert.match(idle, /If not, take a photo/);
-  // One message at a time: the answer takes its place.
-  assert.doesNotMatch(overlay({ view: { corners, albumId: null, isStranger: true } }), /If not, take a photo/);
-});
-
-test('a match says that a photo still searches as normal', () => {
-  const html = overlay({ view: { corners, albumId: 'a', isStranger: false }, album });
-  assert.match(html, /Wrong album\? Take a photo to search as normal/);
+test('there is only ever one short instruction, and none beside an answer', () => {
+  assert.match(overlay({}), /Line up a sleeve\. Green means it(&#x27;|')s yours\./);
+  assert.match(overlay({ wasRejected: true }), /Snap to look it up/);
+  assert.doesNotMatch(overlay({ wasRejected: true }), /Line up/);
+  assert.doesNotMatch(overlay({ view: { corners, albumId: 'a', isStranger: false }, album }), /Line up|Snap/);
 });
