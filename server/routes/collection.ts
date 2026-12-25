@@ -253,6 +253,19 @@ function updateRow(id: string, changes: RowChanges): void {
   db.prepare(`UPDATE collection SET ${assignments.join(', ')} WHERE id = @id`).run({ ...changes, id });
 }
 
+/** Removes a record, passing on what the user gave it, which outlives the edition it was attached to. */
+function foldInto(heirId: string, row: CollectionRow): void {
+  const heir = db.prepare('SELECT * FROM collection WHERE id = ?').get(heirId) as CollectionRow;
+  const takesCover = row.cover_source === 'user' && heir.cover_source !== 'user';
+  updateRow(heir.id, {
+    date_added: Math.min(heir.date_added, row.date_added),
+    notes: heir.notes ?? row.notes,
+    phash: takesCover ? row.phash : (heir.phash ?? row.phash),
+    ...(takesCover && { cover_url: row.cover_url, thumbnail_url: row.thumbnail_url, cover_source: 'user' }),
+  });
+  db.prepare('DELETE FROM collection WHERE id = ?').run(row.id);
+}
+
 // PUT /api/collection/albums/:releaseGroupId – make these the owned editions
 // of an album: adds the new ones and removes the rest, all or nothing. An
 // album that isn't owned yet can be saved with none, to choose one later.
@@ -356,18 +369,7 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
       }
     }
 
-    // What the user gave the album outlives the edition it was attached to.
-    for (const row of dropped) {
-      const heir = db.prepare('SELECT * FROM collection WHERE id = ?').get(ids[0]) as CollectionRow;
-      const takesCover = row.cover_source === 'user' && heir.cover_source !== 'user';
-      updateRow(heir.id, {
-        date_added: Math.min(heir.date_added, row.date_added),
-        notes: heir.notes ?? row.notes,
-        phash: takesCover ? row.phash : (heir.phash ?? row.phash),
-        ...(takesCover && { cover_url: row.cover_url, thumbnail_url: row.thumbnail_url, cover_source: 'user' }),
-      });
-      db.prepare('DELETE FROM collection WHERE id = ?').run(row.id);
-    }
+    for (const row of dropped) foldInto(ids[0], row);
     return ids;
   })();
   fillAlbumYears();
