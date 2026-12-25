@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useIsMobileLayout } from '../../hooks/useIsMobileLayout';
 import type { useShelfSettings } from '../../hooks/useShelfSettings';
 import type { Album, AlbumOrder } from '../../lib/albums';
 import { arrangeShelf, shelfLabel, tabStops } from '../../lib/shelf/arrange';
@@ -11,6 +12,7 @@ import { Icons } from '../Icons';
 import { Gatefold, type SleevePhase } from './Gatefold';
 import { RecordEditor } from './RecordEditor';
 import { ShelfCustomise } from './ShelfCustomise';
+import { ShelfMenu } from './ShelfMenu';
 import { DividerTabs, SpineStrip } from './ShelfNavigation';
 import { ShelfPanel } from './ShelfPanel';
 
@@ -160,6 +162,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
   /** Goes up when the scene finds more spine colours. */
   const [colourChanges, setColourChanges] = useState(0);
 
+  const isPhone = useIsMobileLayout();
   const { dividers, dividersBy } = shelf;
   const pressings = useMemo(() => toPressings(albums), [albums]);
   const arranged = useMemo(
@@ -327,12 +330,9 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
             </button>
           )}
           {!held && (
-            // Out of the way of the player, or whichever sleeve is showing, on a phone.
-            <div
-              className={`absolute right-2 top-2 flex items-end gap-2 md:right-3 md:top-3 md:flex-row ${spot === 'player' ? '' : 'flex-col'}`}
-            >
-              {!isCustomising && (
-                <div className={`flex gap-2 max-md:order-last md:flex-row ${spot === 'shelf' ? 'flex-col' : ''}`}>
+            <div className="absolute right-2 top-2 flex gap-2 md:right-3 md:top-3">
+              {!isCustomising && !isPhone && (
+                <>
                   <StageToggle label="Dividers" icon={<Icons.Divider />} isOn={shelf.dividers} onChange={(isOn) => change({ dividers: isOn })} />
                   <StageToggle
                     label="Decorations"
@@ -340,28 +340,29 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
                     isOn={shelf.decorations}
                     onChange={(decorations) => change({ decorations })}
                   />
-                </div>
+                </>
               )}
-              <div className={`flex gap-2 md:flex-row ${spot === 'shelf' ? 'flex-col' : ''}`}>
-                {/* With a record out, Back does this. */}
-                {spot !== 'shelf' && (
+              {/* With a record out, Back does this. */}
+              {spot !== 'shelf' && (
+                <StageButton
+                  label={spot === 'bookcase' ? 'Go to a shelf' : 'See the whole bookcase'}
+                  icon={spot === 'bookcase' ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
+                  onClick={() => sceneRef.current?.show(spot === 'bookcase' ? 'shelf' : 'bookcase')}
+                />
+              )}
+              {!isCustomising && !isPhone && (
+                <>
+                  <StageButton label="Customise your shelf" icon={<Icons.Pencil />} onClick={() => onCustomise(true)} />
                   <StageButton
-                    label={spot === 'bookcase' ? 'Go to a shelf' : 'See the whole bookcase'}
-                    icon={spot === 'bookcase' ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
-                    onClick={() => sceneRef.current?.show(spot === 'bookcase' ? 'shelf' : 'bookcase')}
+                    label={shelf.expanded ? 'Make the shelf smaller' : 'Make the shelf bigger'}
+                    icon={shelf.expanded ? <Icons.Contract /> : <Icons.Expand />}
+                    onClick={() => change({ expanded: !shelf.expanded })}
                   />
-                )}
-                {!isCustomising && (
-                  <>
-                    <StageButton label="Customise your shelf" icon={<Icons.Pencil />} onClick={() => onCustomise(true)} />
-                    <StageButton
-                      label={shelf.expanded ? 'Make the shelf smaller' : 'Make the shelf bigger'}
-                      icon={shelf.expanded ? <Icons.Contract /> : <Icons.Expand />}
-                      onClick={() => change({ expanded: !shelf.expanded })}
-                    />
-                  </>
-                )}
-              </div>
+                </>
+              )}
+              {!isCustomising && isPhone && (
+                <ShelfMenu shelf={shelf} change={change} onCustomise={() => onCustomise(true)} className={STAGE_CONTROL} />
+              )}
             </div>
           )}
           {held && inHand && stageRef.current && (
