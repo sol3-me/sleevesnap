@@ -71,7 +71,7 @@ export interface ShelfEvents {
 export interface ShelfElements {
   stage: HTMLElement;
   canvas: HTMLCanvasElement;
-  /** Scrolls sideways over the canvas, so swiping feels like any other scrolling. */
+  /** Over the canvas. Its scroll position is the place along the shelf. Only the scene scrolls it, never a finger or a mouse. */
   scroller: HTMLElement;
   track: HTMLElement;
 }
@@ -95,8 +95,6 @@ export interface ShelfScene {
   /** Goes straight to a place, for a tab or while the strip of spines is dragged. */
   scrub(place: number): void;
   show(spot: ShelfSpot): void;
-  /** Steps back from the shelves: close to the player, or the whole bookcase if there's space for it. */
-  rest(): void;
   /** Pulls out one record. */
   goTo(id: string): void;
   colours(album: Album): CoverColours;
@@ -216,7 +214,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
   const slotX = (index: number) => bookcase.rows[bookcase.spines[index].row].left + POST + bookcase.spines[index].x;
   const baseOf = (index: number) => bookcase.rows[bookcase.spines[index].row].top + BOARD + OPENING;
 
-  // ---- Swiping only counts records that are on the shelf, so the one that's playing is stepped over
+  // ---- Going along the shelf only counts records that are on the shelf, so the one that's playing is stepped over
 
   const count = () => albums().length - (away >= 0 ? 1 : 0);
   const lastPlace = () => Math.max(0, count() - 1);
@@ -988,21 +986,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     setZoomedOut(false);
   }
 
-  const takeOver = () => {
-    hasTouched = true;
-    stopGliding();
-  };
-  scroller.addEventListener(
-    'scroll',
-    () => {
-      // Flipping through records zooms in by itself.
-      if (!isJumping && isZoomedOut && hasTouched) setZoomedOut(false);
-      requestDraw();
-    },
-    { passive: true, ...listen },
-  );
-  scroller.addEventListener('touchstart', takeOver, { passive: true, ...listen });
-  scroller.addEventListener('wheel', takeOver, { passive: true, ...listen });
+  scroller.addEventListener('scroll', requestDraw, { passive: true, ...listen });
   scroller.addEventListener(
     'keydown',
     (event) => {
@@ -1018,52 +1002,13 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     listen,
   );
 
-  // Touch scrolls by itself; a mouse needs dragging.
-  let drag: { startX: number; startScroll: number; lastX: number; lastAt: number; speed: number } | undefined;
-  let hasDragged = false;
-  scroller.addEventListener(
-    'pointerdown',
-    (event) => {
-      hasDragged = false;
-      if (event.pointerType !== 'mouse' || event.button !== 0) return;
-      stopGliding();
-      const { clientX, timeStamp } = event;
-      drag = { startX: clientX, startScroll: scroller.scrollLeft, lastX: clientX, lastAt: timeStamp, speed: 0 };
-    },
-    listen,
-  );
-  window.addEventListener(
-    'pointermove',
-    ({ clientX, timeStamp }) => {
-      if (!drag || (!hasDragged && Math.abs(clientX - drag.startX) < 5)) return;
-      hasDragged = hasTouched = true;
-      scroller.style.scrollSnapType = 'none';
-      scroller.style.cursor = 'grabbing';
-      scroller.scrollLeft = drag.startScroll - (clientX - drag.startX);
-      drag.speed = drag.speed * 0.6 + ((drag.lastX - clientX) / Math.max(timeStamp - drag.lastAt, 1)) * 0.4;
-      drag.lastX = clientX;
-      drag.lastAt = timeStamp;
-    },
-    listen,
-  );
-  const endDrag = () => {
-    if (!drag) return;
-    const { speed } = drag;
-    drag = undefined;
-    if (!hasDragged) return;
-    scroller.style.cursor = '';
-    glideTo(indexAt(Math.round(scroller.scrollLeft / step + clamp((speed * 200) / step, -9, 9))));
-  };
-  window.addEventListener('pointerup', endDrag, listen);
-  window.addEventListener('pointercancel', endDrag, listen);
-
+  // Letting go of a mouse after moving it also counts as a click.
+  let pressedAt = { x: 0, y: 0 };
+  scroller.addEventListener('pointerdown', ({ clientX, clientY }) => (pressedAt = { x: clientX, y: clientY }), listen);
   scroller.addEventListener(
     'click',
     (event) => {
-      if (hasDragged) {
-        hasDragged = false;
-        return;
-      }
+      if (Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > 10) return;
       const box = stage.getBoundingClientRect();
       const x = camera.x + (event.clientX - box.left - width / 2) / camera.scale;
       const y = camera.y + (event.clientY - box.top - height / 2) / camera.scale;
@@ -1194,17 +1139,14 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
   return {
     update,
     scrub(place) {
-      takeOver();
+      hasTouched = true;
+      stopGliding();
       setZoomedOut(false);
       scroller.scrollLeft = place * step;
     },
     show(spot) {
       hasTouched = false;
       show(spot);
-    },
-    rest() {
-      hasTouched = false;
-      rest();
     },
     goTo(id) {
       const index = albums().findIndex((album) => album.id === id);

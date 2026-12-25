@@ -8,9 +8,11 @@ import { toPressings } from '../../lib/shelf/pressings';
 import { createShelfScene, type ShelfScene, type ShelfSelection, type ShelfSpot } from '../../lib/shelf/scene';
 import { shownSettings, type ShelfSettings } from '../../lib/shelf/settings';
 import { followBack, STEP_BACK_AFTER_SECONDS, whenIdle } from '../../lib/shelf/stepBack';
+import { zoomFrom } from '../../lib/shelf/zoom';
 import { Icons } from '../Icons';
 import { Gatefold, type SleevePhase } from './Gatefold';
 import { RecordEditor } from './RecordEditor';
+import { PlayingBar } from './PlayingBar';
 import { ShelfCustomise } from './ShelfCustomise';
 import { ShelfMenu } from './ShelfMenu';
 import { DividerTabs, SpineStrip } from './ShelfNavigation';
@@ -176,6 +178,8 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
   const picked = spot === 'shelf' ? find(selection?.album.id) : undefined;
   const held = find(inHand?.id);
   const editing = find(editingId);
+  /** The one to say more about under the shelf. What's playing has the bar above it. */
+  const out = [held, picked].find((album) => album && album !== playing);
 
   // Its slot stays empty while it's on the player, unless its sleeve isn't shown there.
   const away = playing && shelf.sleeve !== 'off' ? arranged.albums.indexOf(playing) : -1;
@@ -261,6 +265,12 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
   const edit = (id: string) => move(() => setEditingId(id));
   /** Goes to the top of the page. The frame's scroll margin takes in the heading above it. */
   const showStage = () => frameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const lookInside = (id: string) =>
+    move(() => {
+      setInHand({ id, phase: 'open' });
+      showStage();
+    });
+  const browseShelf = () => move(() => sceneRef.current?.show('shelf'));
   /** Puts the record back and shows the whole bookcase. */
   const stepBack = () => {
     setEditingId(undefined);
@@ -306,14 +316,24 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
           isCustomising ? 'sticky top-0 z-10 shadow-xl shadow-black/60' : ''
         }`}
       >
+        {!isCustomising && (
+          <PlayingBar
+            playing={playing}
+            isOpen={playing !== undefined && playing === held}
+            onBrowse={browseShelf}
+            onPutBack={() => move(() => change({ playing: null }))}
+            onSleeve={({ id }) => (id === inHand?.id ? closeSleeve() : lookInside(id))}
+            onEdit={({ id }) => edit(id)}
+          />
+        )}
         <div ref={stageRef} className="relative overflow-hidden" style={{ backgroundColor: shown.wall, height: '40vh' }}>
           <canvas ref={canvasRef} className="absolute inset-x-0 top-0 block w-full" />
           <div
             ref={scrollerRef}
             tabIndex={0}
             role="group"
-            aria-label="Your records. Swipe or use the arrow keys, and press Enter to look inside one."
-            className="no-scrollbar absolute inset-0 cursor-grab select-none overflow-x-auto overflow-y-hidden focus-visible:-outline-offset-4"
+            aria-label="Your records. Use the arrow keys, and press Enter to look inside one."
+            className="absolute inset-0 touch-pan-y touch-pinch-zoom select-none overflow-hidden focus-visible:-outline-offset-4"
             style={{ scrollSnapType: 'x mandatory' }}
             inert={held !== undefined}
           >
@@ -346,9 +366,9 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
               {/* With a record out, Back does this. */}
               {spot !== 'shelf' && (
                 <StageButton
-                  label={spot === 'bookcase' ? 'Go to a shelf' : 'See the whole bookcase'}
-                  icon={spot === 'bookcase' ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
-                  onClick={() => sceneRef.current?.show(spot === 'bookcase' ? 'shelf' : 'bookcase')}
+                  label={zoomFrom(spot).label}
+                  icon={zoomFrom(spot).isIn ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
+                  onClick={() => sceneRef.current?.show(zoomFrom(spot).to)}
                 />
               )}
               {!isCustomising && !isPhone && (
@@ -396,24 +416,30 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
               ) : (
                 <SpineStrip {...navigation} albums={onShelf} colours={spineColours} />
               ))}
-            <div className="p-4">
-              <ShelfPanel
-                playing={playing}
-                picked={picked}
-                held={held}
-                hasOthers={arranged.albums.length > 1}
-                onBrowse={() => sceneRef.current?.show('shelf')}
-                onBackToPlayer={() => sceneRef.current?.rest()}
-                onPlay={({ id }) => move(() => change({ playing: id }))}
-                onPutBack={() => move(() => change({ playing: null }))}
-                onLookInside={({ id }) => {
-                  setInHand({ id, phase: 'open' });
-                  showStage();
-                }}
-                onCloseSleeve={closeSleeve}
-                onEdit={({ id }) => edit(id)}
-              />
-            </div>
+            {out && (
+              <div className="p-4">
+                <ShelfPanel
+                  album={out}
+                  isOpen={out === held}
+                  onPlay={({ id }) => {
+                    // The bar that says so is at the top.
+                    showStage();
+                    move(() => change({ playing: id }));
+                  }}
+                  onLookInside={({ id }) => lookInside(id)}
+                  onCloseSleeve={closeSleeve}
+                  onEdit={({ id }) => edit(id)}
+                />
+              </div>
+            )}
+            {/* The slider does this when there are more. */}
+            {isAFew && !out && playing && arranged.albums.length > 1 && (
+              <div className="p-4">
+                <button type="button" className="btn btn-main w-full md:w-auto" onClick={browseShelf}>
+                  Choose another
+                </button>
+              </div>
+            )}
           </>
         )}
 

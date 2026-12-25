@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { collectionGridFor, nextCardSize } from './collectionGrid.js';
+import { collectionGridFor, COVERS_SHOWN_AT_FIRST, nextCardSize } from './collectionGrid.js';
 
 test('the two smallest sizes fit many more covers per row, on phones and on wide screens', () => {
   assert.equal(collectionGridFor('XXS', true).gridTemplateColumns, 'repeat(7, minmax(0, 1fr))');
@@ -45,4 +45,8 @@ test('covers go up and down one size at a time, and stop at the ends', () => {
   assert.equal(nextCardSize('XXS', 1), 'XS');
   assert.equal(nextCardSize('M', 1), 'L');
   assert.equal(nextCardSize('L', 1), undefined);
+});
+
+test('the grid starts with the whole collection, not one shelf of it', () => {
+  assert.equal(COVERS_SHOWN_AT_FIRST, 'all');
 });
