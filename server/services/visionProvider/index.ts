@@ -366,7 +366,7 @@ async function identifyWithOpenRouter(imageBuffer: Buffer, requestId: string, mo
  *
  * `requestId` ties every log line here back to the originating /api/scan
  * request — pass the same id you're already logging with in the caller.
- * `onRetry` is called if a second provider has to be asked.
+ * `onRetry` hears why the first provider wasn't enough, if a second has to be asked.
  *
  * NOTE: Gemini's exact request/response envelope below is based on the
  * long-documented `generateContent` REST shape (contents/parts/inlineData,
@@ -378,7 +378,7 @@ async function identifyWithOpenRouter(imageBuffer: Buffer, requestId: string, mo
 export async function identifyVinyl(
   imageBuffer: Buffer,
   requestId = 'unknown',
-  onRetry: () => void = () => {},
+  onRetry: (failure: ProviderFailure) => void = () => {},
 ): Promise<VisionIdentifyResult> {
   const ambiguous: VisionIdentifyResult = { isAlbumCover: true, guesses: [] };
   const failures: ProviderFailure[] = [];
@@ -421,7 +421,7 @@ export async function identifyVinyl(
   }
 
   if (process.env.OPENROUTER_API_KEY) {
-    if (process.env.GEMINI_API_KEY) onRetry();
+    if (process.env.GEMINI_API_KEY) onRetry(failures[0] ?? { provider: 'Gemini', model: geminiModel, reason: 'No guesses' });
     const startedAt = Date.now();
     try {
       const openRouterResult = await identifyWithOpenRouter(resized, requestId, openRouterModel);
