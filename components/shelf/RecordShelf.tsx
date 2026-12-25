@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBrowseOption } from '../../hooks/useBrowseOption';
 import type { useShelfSettings } from '../../hooks/useShelfSettings';
 import type { Album, AlbumOrder } from '../../lib/albums';
 import { arrangeShelf, shelfLabel, tabStops } from '../../lib/shelf/arrange';
@@ -11,6 +12,7 @@ import { Icons } from '../Icons';
 import { Gatefold, type SleevePhase } from './Gatefold';
 import { RecordEditor } from './RecordEditor';
 import { ShelfCustomise } from './ShelfCustomise';
+import { ShelfBrowseOption } from './ShelfBrowseOptions';
 import { DividerTabs, SpineStrip } from './ShelfNavigation';
 import { ShelfPanel } from './ShelfPanel';
 
@@ -179,12 +181,14 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
   const tabs = useMemo(() => tabStops(arranged.dividers, arranged.albums.length, away), [arranged, away]);
   const isAFew = arranged.albums.length < A_FEW;
   const browse = dividers ? shelf.browse : 'spines';
+  const browseOption = useBrowseOption();
+  const onShelf = useMemo(() => arranged.albums.filter((_, index) => index !== away), [arranged, away]);
   const spineColours = useMemo(
     () =>
-      browse === 'spines' && sceneRef.current
-        ? arranged.albums.filter((_, index) => index !== away).map((album) => sceneRef.current!.colours(album).main)
+      (browse === 'spines' || browseOption !== 'today') && sceneRef.current
+        ? onShelf.map((album) => sceneRef.current!.colours(album).main)
         : [],
-    [browse, arranged, away, colourChanges],
+    [browse, browseOption, onShelf, colourChanges],
   );
 
   // The scene outlives renders, so its events go through here to reach the latest props.
@@ -387,7 +391,9 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
         {!isCustomising && (
           <>
             {!isAFew &&
-              (browse === 'tabs' ? (
+              (browseOption !== 'today' ? (
+                <ShelfBrowseOption {...navigation} option={browseOption} albums={onShelf} colours={spineColours} />
+              ) : browse === 'tabs' ? (
                 <DividerTabs {...navigation} />
               ) : (
                 <SpineStrip {...navigation} colours={spineColours} current={picked && `${picked.title} by ${picked.artist}`} />
