@@ -253,6 +253,21 @@ function updateRow(id: string, changes: RowChanges): void {
   db.prepare(`UPDATE collection SET ${assignments.join(', ')} WHERE id = @id`).run({ ...changes, id });
 }
 
+const normalize = (value: string) => value.trim().toLowerCase();
+
+/** Stores the photo taken of a sleeve, to be the album's cover. Null if it can't be read, so the album still saves. */
+async function keepPhoto(photo: string): Promise<RowChanges | null> {
+  try {
+    const buffer = Buffer.from(photo, 'base64');
+    const phash = await computeHash(buffer);
+    const coverUrl = await storage.put(`scans/${randomUUID()}.jpg`, buffer, 'image/jpeg');
+    return { cover_url: coverUrl, cover_source: 'user', phash };
+  } catch (err) {
+    console.warn('[collection] Could not keep the scanned photo, saving without it:', err);
+    return null;
+  }
+}
+
 /** Removes a record, passing on what the user gave it, which outlives the edition it was attached to. */
 function foldInto(heirId: string, row: CollectionRow): void {
   const heir = db.prepare('SELECT * FROM collection WHERE id = ?').get(heirId) as CollectionRow;
@@ -283,7 +298,6 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
   }
 
   // Older records without an album id match by name, as in lib/ownedAlbum.ts.
-  const normalize = (value: string) => value.trim().toLowerCase();
   const findOwned = () =>
     (db.prepare('SELECT * FROM collection WHERE user_id = ? ORDER BY date_added').all(uid) as CollectionRow[]).filter(
       (row) =>
@@ -299,17 +313,7 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
     return;
   }
 
-  let photoCover: RowChanges | null = null;
-  if (isText(photo) && findOwned().length === 0) {
-    try {
-      const buffer = Buffer.from(photo, 'base64');
-      const phash = await computeHash(buffer);
-      const coverUrl = await storage.put(`scans/${randomUUID()}.jpg`, buffer, 'image/jpeg');
-      photoCover = { cover_url: coverUrl, cover_source: 'user', phash };
-    } catch (err) {
-      console.warn('[collection] Could not keep the scanned photo, saving without it:', err);
-    }
-  }
+  const photoCover = isText(photo) && findOwned().length === 0 ? await keepPhoto(photo) : null;
 
   const newRow = () => ({
     cover_source: 'musicbrainz',
