@@ -82,6 +82,7 @@ export function buildLooseQuery({ title = '', artist = '' }: SleeveDetails): str
 /** The albums enough like the sleeve to be worth showing, closest first. */
 export function closestAlbums<T extends Album>({ title = '', artist = '', year = '' }: SleeveDetails, albums: T[]): T[] {
   const namedArtist = isPlaceholderArtist(artist) ? '' : artist;
+  const isCompilation = isVariousArtists(artist);
   return albums
     .map((album) => {
       const byTitle = likeness(title, album.title);
@@ -90,8 +91,9 @@ export function closestAlbums<T extends Album>({ title = '', artist = '', year =
       return {
         album,
         isSimilar: byTitle >= MIN_TITLE_LIKENESS || byArtist >= MIN_ARTIST_LIKENESS,
+        // A compilation's credit can't make an album similar, but it does tell similar ones apart.
         // The title says more than the artist. Ties go to the title that starts the same way, then to the year.
-        score: byTitle + byArtist / 2 + sharedStart(title, album.title) / 20 + (sameYear ? 0.001 : 0),
+        score: byTitle + (isCompilation && isVariousArtists(album.artist) ? 1 : byArtist) / 2 + sharedStart(title, album.title) / 20 + (sameYear ? 0.001 : 0),
       };
     })
     .filter(({ isSimilar }) => isSimilar)
