@@ -22,14 +22,6 @@ export function SearchOutcome({ resultCount, isLoose, onEditTitle, onRetake }: S
         <button type="button" onClick={onEditTitle} className="btn-small btn-main">Edit the title</button>
         <button type="button" onClick={onRetake} className="btn-small btn-quiet">Take another photo</button>
       </div>
-      <a
-        href="https://musicbrainz.org/release/add"
-        target="_blank"
-        rel="noreferrer"
-        className="text-xs text-gray-400 underline underline-offset-2 hover:text-white"
-      >
-        Not listed yet? Add it to MusicBrainz
-      </a>
     </div>
   );
 }
