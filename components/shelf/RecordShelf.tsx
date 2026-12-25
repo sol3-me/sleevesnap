@@ -179,12 +179,13 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
   const tabs = useMemo(() => tabStops(arranged.dividers, arranged.albums.length, away), [arranged, away]);
   const isAFew = arranged.albums.length < A_FEW;
   const browse = dividers ? shelf.browse : 'spines';
+  const onShelf = useMemo(() => arranged.albums.filter((_, index) => index !== away), [arranged, away]);
   const spineColours = useMemo(
     () =>
       browse === 'spines' && sceneRef.current
-        ? arranged.albums.filter((_, index) => index !== away).map((album) => sceneRef.current!.colours(album).main)
+        ? onShelf.map((album) => sceneRef.current!.colours(album).main)
         : [],
-    [browse, arranged, away, colourChanges],
+    [browse, onShelf, colourChanges],
   );
 
   // The scene outlives renders, so its events go through here to reach the latest props.
@@ -390,7 +391,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
               (browse === 'tabs' ? (
                 <DividerTabs {...navigation} />
               ) : (
-                <SpineStrip {...navigation} colours={spineColours} current={picked && `${picked.title} by ${picked.artist}`} />
+                <SpineStrip {...navigation} albums={onShelf} colours={spineColours} />
               ))}
             <div className="p-4">
               <ShelfPanel
