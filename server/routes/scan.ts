@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { AuthenticatedUser } from '../auth.js';
 import {
   getUserVisionCallCount,
@@ -64,6 +64,33 @@ interface VisionSuggestionsResult {
   aiFailures?: ProviderFailure[];
 }
 
+/** Mirrors ScanProgress in the app's types.ts. */
+type ScanProgress =
+  | { step: 'ai'; retrying?: boolean }
+  | { step: 'musicbrainz'; bestGuess: string; checked: number; total: number; loosening?: boolean };
+
+/**
+ * Answers with server-sent events if the app asked for them, so it can show
+ * each step as it starts, or with plain JSON at the end if not.
+ */
+function openReply(req: Request, res: Response) {
+  if (!req.get('accept')?.includes('text/event-stream')) {
+    return { progress: (_progress: ScanProgress) => {}, finish: (result: object) => void res.json(result) };
+  }
+  // Without these, a proxy may hold every step back until the scan is over.
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders();
+  const toEvent = (event: object) => `data: ${JSON.stringify(event)}\n\n`;
+  return {
+    progress: (progress: ScanProgress) => void res.write(toEvent({ progress })),
+    finish: (result: object) => void res.end(toEvent({ result })),
+  };
+}
+
 function rowToRecord(row: CollectionRow) {
   return {
     id: row.id,
@@ -100,6 +127,9 @@ function rowToRecord(row: CollectionRow) {
  *   { matched: true,  record: VinylRecord }  – collection match found
  *   { matched: false }                        – no match; caller should prompt
  *                                               the user to search manually
+ *
+ * With `Accept: text/event-stream` the same response arrives as a last
+ * `{ result }` event, after a `{ progress }` event for each step.
  */
 scanRouter.post('/', async (req, res) => {
   const requestId = newRequestId();
@@ -162,7 +192,8 @@ scanRouter.post('/', async (req, res) => {
     threshold: PHOTO_MATCH_THRESHOLD,
   });
 
-  const visionResult = await getVisionSuggestions(imageBuffer, user, requestId);
+  const reply = openReply(req, res);
+  const visionResult = await getVisionSuggestions(imageBuffer, user, requestId, reply.progress);
 
   logEvent('scan', requestId, 'Request complete', {
     matched: false,
@@ -172,20 +203,20 @@ scanRouter.post('/', async (req, res) => {
     totalMs: Date.now() - startedAt,
   });
   if (visionResult.notAlbumCover) {
-    res.json({ matched: false, notAlbumCover: true });
+    reply.finish({ matched: false, notAlbumCover: true });
   } else if (visionResult.limitReached) {
-    res.json({ matched: false, limitReached: true });
+    reply.finish({ matched: false, limitReached: true });
   } else if (visionResult.aiFailures) {
     // Provider details help an admin fix it and mean nothing to anyone else.
-    res.json({
+    reply.finish({
       matched: false,
       aiUnavailable: true,
       ...(accessFor(user).isAdmin && { aiFailures: visionResult.aiFailures }),
     });
   } else if (visionResult.vision) {
-    res.json({ matched: false, vision: visionResult.vision });
+    reply.finish({ matched: false, vision: visionResult.vision });
   } else {
-    res.json({ matched: false });
+    reply.finish({ matched: false });
   }
 });
 
@@ -239,6 +270,7 @@ async function getVisionSuggestions(
   imageBuffer: Buffer,
   user: AuthenticatedUser,
   requestId: string,
+  onProgress: (progress: ScanProgress) => void,
 ): Promise<VisionSuggestionsResult> {
   const { uid } = user;
   const dateKey = visionDateKey();
@@ -256,7 +288,8 @@ async function getVisionSuggestions(
 
   try {
     const visionStartedAt = Date.now();
-    const identifyResult = await identifyVinyl(imageBuffer, requestId);
+    onProgress({ step: 'ai' });
+    const identifyResult = await identifyVinyl(imageBuffer, requestId, () => onProgress({ step: 'ai', retrying: true }));
     if (identifyResult.noProviderAnswered) {
       refundUserVisionCall(dateKey, uid);
       return { aiFailures: identifyResult.failures ?? [] };
@@ -291,6 +324,13 @@ async function getVisionSuggestions(
     // noise) and false positives (title words matching the artist index).
     // Searches run in parallel; a failure leaves that one guess unchecked
     // rather than sinking the whole scan.
+    const searching = {
+      step: 'musicbrainz' as const,
+      bestGuess: topGuess.title,
+      checked: 0,
+      total: Math.min(guesses.length, validationGuessLimit),
+    };
+    onProgress(searching);
     const validatedGuesses: ValidatedGuess[] = await Promise.all(
       guesses.map(async (guess, index): Promise<ValidatedGuess> => {
         if (index >= validationGuessLimit) {
@@ -317,6 +357,9 @@ async function getVisionSuggestions(
             error: String(err),
           });
           return { ...guess, matchedGroups: [] };
+        } finally {
+          searching.checked += 1;
+          onProgress(searching);
         }
       }),
     );
@@ -324,6 +367,7 @@ async function getVisionSuggestions(
     // Nothing matched, so look once for albums like the best guess.
     const [best] = validatedGuesses;
     if (best?.validated === false && !validatedGuesses.some((guess) => guess.validated)) {
+      onProgress({ ...searching, loosening: true });
       try {
         best.similarGroups = await searchSimilarGroups({ artist: best.artist, title: best.title, year: best.year });
         logEvent('scan', requestId, 'Looser search for the best guess', { matchCount: best.similarGroups.length });

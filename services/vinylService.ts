@@ -5,6 +5,7 @@ import {
   LabelSearchEntity,
   ScanHistoryCreatePayload,
   ScanHistoryEntry,
+  ScanProgress,
   ScanQuota,
   ScanResponse,
   SearchEntityPage,
@@ -101,14 +102,19 @@ function setCached<T>(key: string, value: T, ttl = CACHE_TTL_MS): void {
  * checks the image against the user's collection using a local perceptual
  * hashing algorithm (dHash).
  *
+ * `onProgress` hears about each later step as it starts.
+ *
  * Returns `{ matched: true, record }` when a collection item matches, or
  * `{ matched: false }` when no match is found and the user should be asked
  * to search manually.
  */
-export const scanImage = async (base64Image: string): Promise<ScanResponse> => {
+export const scanImage = async (
+  base64Image: string,
+  onProgress: (progress: ScanProgress) => void = () => {},
+): Promise<ScanResponse> => {
   const res = await apiFetch('/api/scan', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
     body: JSON.stringify({ base64Image }),
   });
 
@@ -117,8 +123,54 @@ export const scanImage = async (base64Image: string): Promise<ScanResponse> => {
     throw new Error(err.error ?? 'Failed to scan image.');
   }
 
-  return res.json();
+  // The demo answers in one go.
+  if (!res.body || !res.headers.get('content-type')?.includes('text/event-stream')) return res.json();
+  return readScanEvents(res.body, onProgress);
 };
+
+type ScanEvent = { progress: ScanProgress } | { result: ScanResponse };
+
+/** Reads the scan's events by hand, because EventSource can't send a photo or a sign-in token. */
+async function readScanEvents(
+  body: ReadableStream<Uint8Array>,
+  onProgress: (progress: ScanProgress) => void,
+): Promise<ScanResponse> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let unread = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error('The connection dropped before the scan finished. Please try again.');
+    const events = (unread + decoder.decode(value, { stream: true })).split('\n\n');
+    unread = events.pop() ?? '';
+    for (const text of events) {
+      const event = JSON.parse(text.slice('data: '.length)) as ScanEvent;
+      if ('result' in event) return event.result;
+      onProgress(event.progress);
+    }
+  }
+}
+
+/** A photo of a sleeve: bare base64, or the user's own photo of a record they own. */
+export type SleevePhoto = { photo: string } | { recordId: string };
+
+async function postCoverMatches<T>(path: string, body: object): Promise<T> {
+  const res = await apiFetch(`/api/cover-matches${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Comparing covers failed (${res.status})`);
+  return res.json();
+}
+
+/** The ids of the albums whose cover looks like the photo. */
+export const compareCovers = async (sleeve: SleevePhoto, releaseGroupIds: string[]): Promise<string[]> =>
+  (await postCoverMatches<{ matches: string[] }>('', { ...sleeve, releaseGroupIds })).matches;
+
+/** Searches less and less specifically for albums whose cover looks like the photo. `seen` were compared already. */
+export const findAlbumsByCover = async (sleeve: SleevePhoto, intent: SearchIntent, seen: string[]): Promise<SearchResultGroup[]> =>
+  (await postCoverMatches<{ groups: SearchResultGroup[] }>('/wider', { ...sleeve, intent, seen })).groups;
 
 /** Reads the user's remaining daily AI-scan allowance — never triggers a scan itself. */
 export const getScanQuota = async (): Promise<ScanQuota> => {

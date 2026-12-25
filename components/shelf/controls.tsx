@@ -2,7 +2,7 @@
 
 export const chipClass = (isOn: boolean) =>
   `min-h-11 rounded-full border px-4 text-sm font-semibold transition-colors ${
-    isOn ? 'border-vinyl-accent bg-vinyl-accent text-vinyl-950' : 'border-white/10 bg-white/5 text-white hover:bg-white/10'
+    isOn ? 'border-vinyl-accent bg-vinyl-accent text-vinyl-950' : 'border-white/40 bg-white/5 text-white hover:bg-white/15'
   }`;
 
 export function Panel({ title, children }: { title: string; children?: any }) {

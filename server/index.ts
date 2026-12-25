@@ -9,7 +9,8 @@ import { createFirebaseVerifier } from './firebaseVerifier.js';
 import { collectionRouter } from './routes/collection.js';
 import { settingsRouter } from './routes/settings.js';
 import { scanRouter } from './routes/scan.js';
-import { searchGroupsByIntent, searchRouter, searchSimilarGroups } from './routes/search.js';
+import { searchGroupsByIntent, searchRouter, searchSimilarGroups, widerSleeveSearches } from './routes/search.js';
+import { createCoverMatchesRouter } from './routes/coverMatches.js';
 import { createCoversRouter } from './routes/covers.js';
 import { createScanHistoryRouter } from './routes/scanHistory.js';
 import { createLandingRouter } from './routes/landing.js';
@@ -23,6 +24,7 @@ import { createCapturesRouter } from './routes/captures.js';
 import { createAlbumGenreFiller } from './services/albumGenres.js';
 import { createRecordDetailsRouter } from './routes/recordDetails.js';
 import { createCaptureWorker } from './services/captures/captureWorker.js';
+import { fetchCover } from './services/coverMatch.js';
 import { fetchRecordDetails, fetchReleaseGroupGenres } from './services/search/musicbrainzCatalogGateway.js';
 import { identifyVinyl } from './services/visionProvider/index.js';
 import { apiLimiter, createSignedInGuards } from './rateLimiters.js';
@@ -126,6 +128,15 @@ app.use('/api/artists', signedIn.api, createArtistsRouter());
 app.use('/api/features', signedIn.api, featuresRouter);
 app.use('/api/captures', signedIn.captures, createCapturesRouter(storage, captureWorker));
 app.use('/api/covers', signedIn.api, createCoversRouter(storage));
+app.use(
+  '/api/cover-matches',
+  signedIn.api,
+  createCoverMatchesRouter({
+    storage,
+    fetchCover: (releaseGroupId) => fetchCover(releaseGroupId, musicBrainzAppName),
+    widerSearches: widerSleeveSearches,
+  }),
+);
 
 // Deliberately public: the logged-out landing page's cover wall. Serves
 // only covers from the curated landing pool (never user data) and lazily

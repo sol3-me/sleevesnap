@@ -2,7 +2,7 @@ import type { DetailsSource, RecordDetails } from '../../routes/recordDetails.js
 import { toRecordDetails, type MusicBrainzReleaseDetails } from './recordDetails.js';
 import { db } from '../../db.js';
 import { createRateLimiter } from './requestRateLimiter.js';
-import { buildLooseQuery, closestAlbums, isPlaceholderArtist, isVariousArtists } from './sleeveSearch.js';
+import { buildLooseQuery, buildWiderQueries, closestAlbums, isPlaceholderArtist, isVariousArtists } from './sleeveSearch.js';
 import { userAgent } from '../../userAgent.js';
 
 const DEFAULT_GROUP_PAGE_SIZE = 10;
@@ -12,6 +12,8 @@ const FLAT_SEARCH_LIMIT = 15;
 // A loose search brings back a lot that isn't similar, so look through a full page of it.
 const LOOSE_SEARCH_LIMIT = 100;
 const MAX_SIMILAR_ALBUMS = 10;
+// Each one's cover is downloaded, so only the likeliest of a wider search.
+const MAX_COVERS_PER_SEARCH = 30;
 const ENTITY_SEARCH_DEFAULT_PAGE_SIZE = 10;
 const ENTITY_SEARCH_MAX_PAGE_SIZE = 25;
 // When MusicBrainz is overloaded it turns away most requests for seconds at a
@@ -157,7 +159,7 @@ interface CandidateReleaseGroup {
 // SearchGroupReleases. Fetching those eagerly for every one of ~10 search
 // results is what used to make a single search take 10+ seconds under the
 // MusicBrainz rate limiter (see requestRateLimiter.ts).
-interface ReleaseGroupListItem extends CandidateReleaseGroup {
+export interface ReleaseGroupListItem extends CandidateReleaseGroup {
     thumbnailUrl?: string;
 }
 
@@ -266,6 +268,8 @@ export interface CatalogSearchGateway {
     findSleeve(intent: SearchIntent, limit: number): Promise<SearchGroupsResponse>;
     /** Albums merely like this one, closest first, for when findSleeve finds nothing. Costs one MusicBrainz request. */
     findSimilarToSleeve(intent: SearchIntent): Promise<ReleaseGroupListItem[]>;
+    /** Searches to find the album by its cover, each less specific than the last. Each costs one MusicBrainz request. */
+    widerSleeveSearches(intent: SearchIntent): Array<() => Promise<ReleaseGroupListItem[]>>;
     getReleaseGroupReleases(releaseGroupId: string): Promise<SearchGroupReleases & { discogsMasterUrl?: string }>;
     searchArtists(query: string, page?: number, pageSize?: number): Promise<SearchEntitiesResponse<ArtistSearchEntity>>;
     searchLabels(query: string, page?: number, pageSize?: number): Promise<SearchEntitiesResponse<LabelSearchEntity>>;
@@ -336,6 +340,13 @@ export function createMusicBrainzCatalogGateway(appName: string): CatalogSearchG
             if (!query) return [];
             const { groups } = await fetchReleaseGroupPage(query, appName, 0, LOOSE_SEARCH_LIMIT);
             return closestAlbums(intent, groups).slice(0, MAX_SIMILAR_ALBUMS);
+        },
+
+        widerSleeveSearches(intent) {
+            return buildWiderQueries(intent).map((query) => async () => {
+                const { groups } = await fetchReleaseGroupPage(query, appName, 0, LOOSE_SEARCH_LIMIT);
+                return closestAlbums(intent, groups).slice(0, MAX_COVERS_PER_SEARCH);
+            });
         },
 
         async getReleaseGroupReleases(releaseGroupId) {

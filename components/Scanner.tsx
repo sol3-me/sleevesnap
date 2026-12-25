@@ -8,6 +8,8 @@ import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
 import { Icons } from '../components/Icons';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
+import { ScanSteps } from '../components/ScanSteps';
+import { CoverSearchStatus } from '../components/CoverSearchStatus';
 import { SearchOutcome } from '../components/SearchOutcome';
 import { UnmatchedForm } from '../components/UnmatchedForm';
 import { isDemo } from '../lib/demo/isDemo';
@@ -16,6 +18,7 @@ import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../componen
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
 import { useSaveAlbumMutation, useSaveUnmatchedMutation } from '../hooks/useCollection';
+import { useCoverMatches } from '../hooks/useCoverMatches';
 import { useFeatures } from '../hooks/useFeatures';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { useTapToFocus } from '../hooks/useTapToFocus';
@@ -55,6 +58,7 @@ import {
 import {
   AiFailure,
   ScanHistoryEntry,
+  ScanProgress,
   ScanQuota,
   ScanVisionSuggestion,
   SearchGroupReleases,
@@ -165,6 +169,7 @@ export const Scanner: React.FC<ScannerProps> = ({
   const [frameRect, setFrameRect] = useState({ size: 0, left: 0, top: 0 });
   // Plays the stamp over the photo just taken, while it's already being analysed.
   const [isStamping, setIsStamping] = useState(false);
+  const [scanProgress, setScanProgress] = useState<ScanProgress>({ step: 'collection' });
 
   const { user } = useAuth();
   const userId = user?.uid ?? '';
@@ -178,17 +183,17 @@ export const Scanner: React.FC<ScannerProps> = ({
 
   // search state
   const [searchFields, setSearchFields] = useState<AdvancedSearchFieldsValue>(emptySearchFields);
-  const [searchGroups, setSearchGroups] = useState<SearchResultGroup[]>([]);
+  const [foundGroups, setSearchGroups] = useState<SearchResultGroup[]>([]);
   /** True when nothing matched, so the results are only similar. */
   const [isLoose, setIsLoose] = useState(false);
   const searchFormRef = useRef<HTMLDivElement>(null);
   // What the user has ticked but not saved. New results start again.
   const [selection, setSelection] = useState<AlbumSelection | null>(null);
-  useEffect(() => setSelection(null), [searchGroups]);
+  useEffect(() => setSelection(null), [foundGroups]);
   const saveAlbum = useSaveAlbumMutation();
   const saveUnmatched = useSaveUnmatchedMutation();
   const [isSavingUnmatched, setIsSavingUnmatched] = useState(false);
-  useEffect(() => setIsSavingUnmatched(false), [searchGroups, stage]);
+  useEffect(() => setIsSavingUnmatched(false), [foundGroups, stage]);
   const preferences = useRepresentativePreferences();
   const [groupReleases, setGroupReleases] = useState<Record<string, SearchGroupReleases>>({});
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
@@ -414,11 +419,12 @@ export const Scanner: React.FC<ScannerProps> = ({
     setError(null);
     setLimitReached(false);
     setAiFailures(null);
+    setScanProgress({ step: 'collection' });
     setStage('analyzing');
     const kept = keptPhoto.keep(base64);
     const startedAt = performance.now();
     try {
-      const result = await scanImage(base64);
+      const result = await scanImage(base64, setScanProgress);
       const ms = Math.round(performance.now() - startedAt);
       refreshQuota();
       if (wasIdentified(result)) {
@@ -551,6 +557,32 @@ export const Scanner: React.FC<ScannerProps> = ({
   const downloadCapturedImage = () => {
     if (!capturedImage) return;
     triggerImageDownload(capturedImage, `sleevesnap-scan-${Date.now()}.jpg`);
+  };
+
+  // ── Covers ──────────────────────────────────────────────────────────────────
+
+  const {
+    groups: searchGroups,
+    matches: coverMatchIds,
+    state: coverSearch,
+    lookFurther,
+  } = useCoverMatches({
+    groups: foundGroups,
+    isActive: stage === 'search_results',
+    others: aiGuesses.flatMap((guess) => guess.matchedGroups ?? []),
+    intent: intentFromFields(searchFields),
+    widensAlone: isLoose || foundGroups.length === 0,
+    getPhoto: async () => {
+      const photo = await sleevePhoto();
+      return photo ? { photo } : undefined;
+    },
+    canReorder: () => selection === null && !Object.values(expandedGroups).some(Boolean),
+  });
+
+  /** Looks further by the cover. Once that's been tried, or without a photo, only better words can help. */
+  const rejectResults = () => {
+    if (stage === 'search_results' && displayImageSrc && coverSearch !== 'none') lookFurther();
+    else editTitle();
   };
 
   // ── Choose & save ───────────────────────────────────────────────────────────
@@ -892,7 +924,7 @@ export const Scanner: React.FC<ScannerProps> = ({
 
           <button
             onClick={() => void openHistory()}
-            className="btn text-gray-300 hover:bg-white/10 hover:text-white"
+            className="btn btn-quiet"
           >
             <HistoryIcon />
             View past scans
@@ -960,7 +992,7 @@ export const Scanner: React.FC<ScannerProps> = ({
         </div>
       )}
 
-      {/* ── Analysing (captured still + spinner overlay) ── */}
+      {/* ── Analysing (captured still + progress overlay) ── */}
       {stage === 'analyzing' && capturedImage && (
         <div className="flex-1 flex flex-col items-center justify-center">
           <div className="relative w-full max-w-xs aspect-square rounded-3xl overflow-hidden bg-black border border-white/10">
@@ -983,9 +1015,9 @@ export const Scanner: React.FC<ScannerProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center z-10">
-                <div className="w-16 h-16 border-4 border-vinyl-accent border-t-transparent rounded-full animate-spin mb-4" />
+              <div className="absolute inset-0 bg-black/70 flex flex-col gap-5 p-6 z-10">
                 <p className="text-lg font-bold">Matching sleeve…</p>
+                <ScanSteps progress={scanProgress} />
               </div>
             )}
           </div>
@@ -1074,7 +1106,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                 {searchGroups.length > 0 ? (
                   <>
                     <p className="text-[11px] text-gray-500 uppercase tracking-wide">
-                      {isLoose ? 'Closest' : 'Top match'}{searchGroups.length > 1 ? ` · ${searchGroups.length} results` : ''}
+                      {coverMatchIds.includes(searchGroups[0]!.releaseGroupId) ? 'Cover match' : isLoose ? 'Closest' : 'Top match'}{searchGroups.length > 1 ? ` · ${searchGroups.length} results` : ''}
                     </p>
                     <p className="text-sm font-semibold text-white truncate">{searchGroups[0]!.title}</p>
                     <p className="text-xs text-gray-400 truncate">
@@ -1107,7 +1139,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                 )}
               </div>
               {(searchGroups.length > 0 || aiGuesses.length > 0) && (
-                <button type="button" onClick={editTitle} disabled={stage === 'searching'} className="btn-small btn-quiet shrink-0">
+                <button type="button" onClick={rejectResults} disabled={stage === 'searching' || coverSearch === 'widening'} className="btn-small btn-quiet shrink-0">
                   Not this one?
                 </button>
               )}
@@ -1205,11 +1237,15 @@ export const Scanner: React.FC<ScannerProps> = ({
               is the single scroll region, so results are never starved of
               height by AI-suggestion chips or the (4-field) search form above them. */}
           <div className="space-y-2">
-            {stage === 'search_results' && (
+            {stage === 'search_results' && coverSearch && !(coverSearch === 'none' && searchGroups.length === 0) && (
+              <CoverSearchStatus state={coverSearch} onEditTitle={editTitle} />
+            )}
+            {stage === 'search_results' && coverSearch !== 'matched' && !(coverSearch === 'widening' && searchGroups.length === 0) && (
               <SearchOutcome resultCount={searchGroups.length} isLoose={isLoose} onEditTitle={editTitle} onRetake={reset} />
             )}
             <ReleaseGroupResultsList
               groups={searchGroups}
+              coverMatchIds={coverMatchIds}
               groupReleases={groupReleases}
               expandedGroups={expandedGroups}
               loadingGroupIds={loadingGroupIds}
