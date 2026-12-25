@@ -4,6 +4,7 @@ import {
   canSaveSelection,
   editionsToSave,
   isAlbumSelected,
+  pressingToAdd,
   selectAlbum,
   tickedEditions,
   toggleEdition,
@@ -44,6 +45,38 @@ test('an owned edition that is no longer listed is still saved, not lost', () =>
     [edition('lp', 'owned'), edition('delisted', 'owned')],
   );
   assert.deepEqual(saved.map((e) => [e.musicBrainzId, e.id]), [['lp', 'listed'], ['delisted', 'owned']]);
+});
+
+// ── The pressing about to be added ─────────────────────────────────────────
+
+const RED = { kind: 'solid', main: '#d7263d', second: '#f4f1ea' } as const;
+const album = { id: 'album', artist: 'Blur', title: 'Parklife', thumbnailUrl: 'official.jpg' };
+const pressed = (musicBrainzId: string | undefined, fields: object = {}) =>
+  ({ id: `id-${musicBrainzId}`, musicBrainzId, artist: 'Blur', title: 'Parklife', dateAdded: 0, ...fields });
+
+test('a new album is one pressing to add, whether or not its edition is known', () => {
+  assert.equal(pressingToAdd(album, [], [])?.title, 'Parklife');
+  assert.equal(pressingToAdd(album, [pressed('lp', { country: 'GB' })], [])?.cover.country, 'GB');
+});
+
+test('only an edition that is not owned yet is being added', () => {
+  const lp = pressed('lp');
+  assert.equal(pressingToAdd(album, [lp, pressed('reissue')], [lp])?.cover.musicBrainzId, 'reissue');
+  assert.equal(pressingToAdd(album, [lp], [lp, pressed('reissue')]), undefined);
+  assert.equal(pressingToAdd(album, [], [lp]), undefined);
+});
+
+test('several editions added at once have no single vinyl to set', () => {
+  assert.equal(pressingToAdd(album, [pressed('lp'), pressed('reissue')], []), undefined);
+});
+
+test('the photo just taken is the sleeve of a new album, but not of another edition', () => {
+  assert.equal(pressingToAdd(album, [pressed('lp')], [], 'abc')?.cover.coverUrl, 'data:image/jpeg;base64,abc');
+  assert.notEqual(pressingToAdd(album, [pressed('reissue')], [pressed('lp')], 'abc')?.cover.coverSource, 'user');
+});
+
+test('choosing the edition of an owned record starts from the vinyl it already has', () => {
+  assert.deepEqual(pressingToAdd(album, [pressed('lp')], [pressed(undefined, { vinyl: RED })])?.cover.vinyl, RED);
 });
 
 // ── Choosing a whole album ─────────────────────────────────────────────────

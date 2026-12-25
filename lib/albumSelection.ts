@@ -1,4 +1,5 @@
 import type { VinylRecord } from '../types';
+import type { Album } from './albums';
 
 /** The editions ticked for one album, not saved yet. */
 export interface AlbumSelection {
@@ -71,4 +72,27 @@ export async function selectAlbum(
 
   if (!editionId) return stopWaiting();
   update((current) => (current === finding || current === unknown ? { albumId, editionIds: [editionId] } : current));
+}
+
+/**
+ * The pressing that saving would add, to preview before it exists. Undefined
+ * unless there's exactly one, as each pressing has its own vinyl.
+ */
+export function pressingToAdd(
+  { id, artist, title, thumbnailUrl }: { id: string; artist: string; title: string; thumbnailUrl?: string },
+  editions: VinylRecord[],
+  owned: VinylRecord[],
+  photo?: string,
+): Album | undefined {
+  const added = editions.filter(({ musicBrainzId }) => !owned.some((record) => record.musicBrainzId === musicBrainzId));
+  const isNewAlbum = owned.length === 0;
+  if (added.length > 1 || (added.length === 0 && !(isNewAlbum && editions.length === 0))) return undefined;
+
+  const cover: VinylRecord = {
+    ...(added[0] ?? { id, artist, title, thumbnailUrl, dateAdded: 0 }),
+    // The edition is filled in on the record that had none, which keeps its look.
+    vinyl: owned.find((record) => !record.musicBrainzId)?.vinyl,
+    ...(photo && isNewAlbum && { coverUrl: `data:image/jpeg;base64,${photo}`, coverSource: 'user' }),
+  };
+  return { id, artist, title, dateAdded: cover.dateAdded, cover, records: [cover] };
 }

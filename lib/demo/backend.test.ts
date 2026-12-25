@@ -111,6 +111,19 @@ test('saving an album adds, swaps and drops editions', async () => {
   assert.equal((await save([releases[0]])).length, 1);
 });
 
+test('an album can be added with its vinyl already set', async () => {
+  const { call } = demo();
+  const vinyl = { kind: 'marble', main: '#d7263d', second: '#ffffff' };
+  const { releases } = (await call<SearchGroupReleases>('GET', '/api/search/groups/wall/releases')).body;
+  const save = async (editions: unknown[], look?: unknown) =>
+    (await call<{ records: VinylRecord[] }>('PUT', '/api/collection/albums/wall', { artist: 'Pink Floyd', title: 'The Wall', editions, vinyl: look })).body.records;
+  assert.deepEqual((await save([], vinyl))[0].vinyl, vinyl);
+  assert.deepEqual((await save([releases[0]]))[0].vinyl, vinyl, 'choosing the edition keeps it');
+  assert.deepEqual((await save(releases, null)).map((record) => record.vinyl), [vinyl, undefined]);
+  const unmatched = await call<{ record: VinylRecord }>('POST', '/api/collection/unmatched', { artist: 'A', title: 'B', vinyl });
+  assert.deepEqual(unmatched.body.record.vinyl, vinyl);
+});
+
 test('an album can be saved before its edition is chosen', async () => {
   const { call } = demo();
   const { body } = await call<{ records: VinylRecord[] }>('PUT', '/api/collection/albums/wall', {

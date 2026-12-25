@@ -31,6 +31,8 @@ export interface SaveAlbumRequest {
   releaseDate?: string;
   /** Bare base64. Becomes the cover if the album is new. */
   photo?: string;
+  /** What the pressing being added looks like. Null is plain black. Left out, it isn't changed. */
+  vinyl?: VinylLook | null;
 }
 
 export const saveAlbum = async ({ albumId, ...album }: SaveAlbumRequest): Promise<VinylRecord[]> => {
@@ -48,6 +50,8 @@ export interface SaveUnmatchedRequest {
   title: string;
   /** Bare base64. Becomes the cover. */
   photo?: string;
+  /** Null is plain black. */
+  vinyl?: VinylLook | null;
 }
 
 /** Saves an album without a MusicBrainz match. If it's already owned, answers with the record that's there. */

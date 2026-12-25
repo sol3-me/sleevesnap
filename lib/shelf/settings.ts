@@ -76,6 +76,9 @@ export const DEFAULT_SHELF_SETTINGS: ShelfSettings = {
 };
 
 export const PLAIN_VINYL: VinylLook = { kind: 'solid', main: '#121214', second: '#f4f1ea' };
+/** Plain black is saved as nothing at all. */
+export const vinylToSave = (look: VinylLook): VinylLook | null =>
+  (Object.keys(PLAIN_VINYL) as Array<keyof VinylLook>).every((key) => look[key] === PLAIN_VINYL[key]) ? null : look;
 export const PER_SHELF = { min: 20, max: 80, step: 5 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
