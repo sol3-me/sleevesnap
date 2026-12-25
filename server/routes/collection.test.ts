@@ -805,6 +805,58 @@ test('saying which edition a record is keeps the look it was given', async () =>
   });
 });
 
+const addWithVinyl = (port: number, editions: unknown[], vinyl: unknown) =>
+  requestJson(port, `/api/collection/albums/${GROUP}`, 'PUT', 'token-a', { artist: 'Radiohead', title: 'OK Computer', editions, vinyl });
+
+test('an album can be added with its vinyl already set, with or without an edition', async () => {
+  for (const editions of [[edition('lp')], []]) {
+    await withCollection(async ({ list, port }) => {
+      const res = await addWithVinyl(port, editions, RED);
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(res.json.records[0].vinyl, RED);
+      assert.deepEqual((await list())[0].vinyl, RED);
+    });
+  }
+});
+
+test('vinyl set while adding another edition leaves the owned one alone', async () => {
+  await withCollection(async ({ list, port }) => {
+    insertRow({ id: 'mine', musicbrainz_id: 'lp', release_group_id: GROUP });
+    await addWithVinyl(port, [edition('lp'), edition('reissue')], RED);
+    assert.deepEqual(vinylOf(await list()), { lp: undefined, reissue: RED });
+  });
+});
+
+test('vinyl set while choosing an edition replaces the look the record had, even with plain black', async () => {
+  const blue = { ...RED, main: '#2b59c3' };
+  for (const [chosen, expected] of [[blue, blue], [null, undefined]]) {
+    await withCollection(async ({ list, port }) => {
+      insertRow({ id: 'mine', release_group_id: GROUP });
+      await colourIn(port, 'mine', RED);
+      await addWithVinyl(port, [edition('lp')], chosen);
+      assert.deepEqual(vinylOf(await list()), { lp: expected });
+    });
+  }
+});
+
+test('an album saved without a match can have its vinyl set too', async () => {
+  await withCollection(async ({ list, port }) => {
+    const res = await requestJson(port, '/api/collection/unmatched', 'POST', 'token-a', { artist: 'A', title: 'B', vinyl: RED });
+    assert.equal(res.statusCode, 201);
+    assert.deepEqual((await list())[0].vinyl, RED);
+  });
+});
+
+test('nothing is added when its vinyl cannot be drawn', async () => {
+  await withCollection(async ({ list, port }) => {
+    const bad = { ...RED, kind: 'glitter' };
+    assert.equal((await addWithVinyl(port, [edition('lp')], bad)).statusCode, 400);
+    const unmatched = await requestJson(port, '/api/collection/unmatched', 'POST', 'token-a', { artist: 'A', title: 'B', vinyl: bad });
+    assert.equal(unmatched.statusCode, 400);
+    assert.deepEqual(await list(), []);
+  });
+});
+
 test('an imported backup brings back vinyl looks, ignoring ones that make no sense', async () => {
   await withCollection(async ({ list, port }) => {
     const records = [

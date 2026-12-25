@@ -19,6 +19,8 @@ import { VinylDisc } from './VinylDisc';
 interface RecordEditorProps {
   /** One pressing, from toPressings. */
   pressing: Album;
+  /** Set while the record is still being added: only asks about its vinyl, and saves nothing itself. Null is plain black. */
+  onChooseVinyl?: (vinyl: VinylLook | null) => void;
   onClose: () => void;
 }
 

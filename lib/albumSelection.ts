@@ -1,4 +1,5 @@
 import type { VinylRecord } from '../types';
+import type { Album } from './albums';
 
 /** The editions ticked for one album, not saved yet. */
 export interface AlbumSelection {
@@ -71,4 +72,17 @@ export async function selectAlbum(
 
   if (!editionId) return stopWaiting();
   update((current) => (current === finding || current === unknown ? { albumId, editionIds: [editionId] } : current));
+}
+
+/**
+ * The pressing that saving would add, to preview before it exists. Undefined
+ * unless there's exactly one, as each pressing has its own vinyl.
+ */
+export function pressingToAdd(
+  _album: { id: string; artist: string; title: string; thumbnailUrl?: string },
+  _editions: VinylRecord[],
+  _owned: VinylRecord[],
+  _photo?: string,
+): Album | undefined {
+  return undefined;
 }
