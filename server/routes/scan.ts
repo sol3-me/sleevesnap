@@ -10,6 +10,8 @@ import { computeHash } from '../imageHash.js';
 import { accessFor } from '../liveConfig.js';
 import { logEvent, logWarn, newRequestId } from '../logger.js';
 import { closestOwnedPhoto, PHOTO_MATCH_THRESHOLD } from '../photoMatch.js';
+import { fetchCover, openSleeve } from '../services/coverMatch.js';
+import { matchGuesses, type MatchedGuess } from '../services/guessMatcher.js';
 import { identifyVinyl, ProviderFailure, VisionScanResult } from '../services/visionProvider/index.js';
 import { visionDateKey } from '../visionQuota.js';
 import { searchGroupsByIntent, searchSimilarGroups } from './search.js';
@@ -42,18 +44,9 @@ interface CollectionRow {
 
 type ValidatedGroup = Awaited<ReturnType<typeof searchGroupsByIntent>>['groups'][number];
 
-interface ValidatedGuess extends VisionScanResult {
-  /** Whether MusicBrainz has this album. Left out when it wasn't looked up, or couldn't be. */
-  validated?: boolean;
-  /** The release groups that search found (empty when not validated). */
-  matchedGroups: ValidatedGroup[];
-  /** Albums merely like this guess. Set, even if empty, once a looser search has run. */
-  similarGroups?: ValidatedGroup[];
-}
-
 interface VisionSuggestionsResult {
   vision?: {
-    guesses: ValidatedGuess[];
+    guesses: Array<MatchedGuess<VisionScanResult, ValidatedGroup>>;
     suggestedQuery?: string;
   };
   /** True when the AI determined the photo does not show a record sleeve at all. */
@@ -67,7 +60,7 @@ interface VisionSuggestionsResult {
 /** Mirrors ScanProgress in the app's types.ts. */
 type ScanProgress =
   | { step: 'ai'; retrying?: boolean }
-  | { step: 'musicbrainz'; bestGuess: string; checked: number; total: number; loosening?: boolean };
+  | { step: 'musicbrainz'; bestGuess: string; checked: number; total: number; compared?: number; loosening?: boolean };
 
 /**
  * Answers with server-sent events if the app asked for them, so it can show
@@ -220,7 +213,10 @@ scanRouter.post('/', async (req, res) => {
   }
 });
 
-const VALIDATION_GROUP_LIMIT = 3;
+/** One search brings this many as quickly as one, and the right album isn't always near the top. */
+const GROUPS_PER_GUESS = 10;
+/** A cover slower than this isn't worth keeping the user waiting for. */
+const COVER_TIMEOUT_MS = 4_000;
 const DEFAULT_VALIDATION_GUESSES = 3;
 
 function quotaFor(user: AuthenticatedUser) {
@@ -318,67 +314,53 @@ async function getVisionSuggestions(
       Number(process.env.VISION_VALIDATION_GUESSES ?? DEFAULT_VALIDATION_GUESSES),
     );
 
-    // Validate every guess with the same structured (indexed) release-group
-    // search the user's own advanced search runs — a flat "artist title"
-    // string match here previously produced both false negatives (word-order
-    // noise) and false positives (title words matching the artist index).
-    // Searches run in parallel; a failure leaves that one guess unchecked
-    // rather than sinking the whole scan.
-    const searching = {
+    // Guesses are looked up with the same structured (indexed) release-group
+    // search the user's own advanced search runs. A flat "artist title" string
+    // match here previously produced both false negatives (word-order noise)
+    // and false positives (title words matching the artist index).
+    const progress = {
       step: 'musicbrainz' as const,
       bestGuess: topGuess.title,
       checked: 0,
       total: Math.min(guesses.length, validationGuessLimit),
+      compared: 0,
     };
-    onProgress(searching);
-    const validatedGuesses: ValidatedGuess[] = await Promise.all(
-      guesses.map(async (guess, index): Promise<ValidatedGuess> => {
-        if (index >= validationGuessLimit) {
-          return { ...guess, matchedGroups: [] };
-        }
+    onProgress(progress);
+    const sleeve = openSleeve(imageBuffer);
+    sleeve.catch((err) => logWarn('scan', requestId, 'The photo could not be compared with covers', { error: String(err) }));
+    const searchStartedAt = Date.now();
+    const matchedGuesses = await matchGuesses<VisionScanResult, ValidatedGroup>({
+      guesses,
+      searchLimit: validationGuessLimit,
+      search: async ({ artist, title, year }) => (await searchGroupsByIntent({ artist, title, year }, GROUPS_PER_GUESS)).groups,
+      searchSimilar: ({ artist, title, year }) => searchSimilarGroups({ artist, title, year }),
+      compare: async (releaseGroupId) => {
         try {
-          const result = await searchGroupsByIntent(
-            { artist: guess.artist, title: guess.title, year: guess.year },
-            VALIDATION_GROUP_LIMIT,
-          );
-          const validated = result.groups.length > 0;
-          logEvent('scan', requestId, validated
-            ? 'Vision guess validated against MusicBrainz'
-            : 'Vision guess did NOT validate — no release group matched', {
-            guess: `${guess.artist} - ${guess.title}`,
-            confidence: guess.confidence,
-            matchCount: result.groups.length,
-            top: result.groups[0] ? `${result.groups[0].artist} - ${result.groups[0].title}` : undefined,
-          });
-          return { ...guess, validated, matchedGroups: result.groups };
-        } catch (err) {
-          logWarn('scan', requestId, 'Vision guess validation search failed — leaving it unchecked', {
-            guess: `${guess.artist} - ${guess.title}`,
-            error: String(err),
-          });
-          return { ...guess, matchedGroups: [] };
-        } finally {
-          searching.checked += 1;
-          onProgress(searching);
+          const cover = await fetchCover(releaseGroupId, process.env.MUSICBRAINZ_APP_NAME ?? 'sleevesnap', COVER_TIMEOUT_MS);
+          return cover && (await (await sleeve).sharedWith(cover));
+        } catch {
+          return null;
         }
-      }),
-    );
-
-    // Nothing matched, so look once for albums like the best guess.
-    const [best] = validatedGuesses;
-    if (best?.validated === false && !validatedGuesses.some((guess) => guess.validated)) {
-      onProgress({ ...searching, loosening: true });
-      try {
-        best.similarGroups = await searchSimilarGroups({ artist: best.artist, title: best.title, year: best.year });
-        logEvent('scan', requestId, 'Looser search for the best guess', { matchCount: best.similarGroups.length });
-      } catch (err) {
-        logWarn('scan', requestId, 'Looser search failed', { error: String(err) });
-      }
-    }
+      },
+      onProgress: (latest) => onProgress({ ...progress, ...latest }),
+      requestId,
+    });
+    // Covers still on their way are no longer needed.
+    void sleeve.then((opened) => opened.close(), () => {});
+    logEvent('scan', requestId, 'Guesses looked up', {
+      guesses: matchedGuesses.map(({ artist, title, confidence, validated, matchedGroups, coverMatchIds }) => ({
+        guess: `${artist} - ${title}`,
+        confidence,
+        validated,
+        matchCount: matchedGroups.length,
+        coverMatches: coverMatchIds?.length,
+      })),
+      ms: Date.now() - searchStartedAt,
+    });
 
     return {
       vision: {
-        guesses: validatedGuesses,
+        guesses: matchedGuesses,
         suggestedQuery: `${topGuess.artist} ${topGuess.title}`,
       },
     };

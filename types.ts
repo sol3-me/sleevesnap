@@ -166,6 +166,8 @@ export interface ScanVisionSuggestion {
   matchedGroups?: SearchResultGroup[];
   /** Albums merely like this guess. Set, even if empty, once a looser search has run. */
   similarGroups?: SearchResultGroup[];
+  /** Which of its albums have the cover in the photo. Missing when none could be compared. */
+  coverMatchIds?: string[];
 }
 
 /** Response from GET /api/scan/quota — the user's remaining daily AI-scan allowance. */
@@ -207,7 +209,7 @@ export type ScanProgress =
   /** `retrying` once the first AI has failed and another is being asked. */
   | { step: 'ai'; retrying?: boolean }
   /** `loosening` once no guess was found and similar albums are being looked for. */
-  | { step: 'musicbrainz'; bestGuess: string; checked: number; total: number; loosening?: boolean };
+  | { step: 'musicbrainz'; bestGuess: string; checked: number; total: number; compared?: number; loosening?: boolean };
 
 export interface ScanHistorySearchEntry {
   intent: SearchIntent;

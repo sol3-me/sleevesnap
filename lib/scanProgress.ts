@@ -19,7 +19,12 @@ function detailFor(step: ScanProgress['step'], progress: ScanProgress): string |
   }
   if (step === 'musicbrainz' && progress.step === 'musicbrainz') {
     if (progress.loosening) return 'No exact match, looking for similar albums';
-    if (progress.total > 1) return `${progress.checked} of ${progress.total} guesses checked`;
+    const { checked, total, compared } = progress;
+    const counts = [
+      total > 1 && `${checked} of ${total} guesses checked`,
+      compared && `${compared} ${compared === 1 ? 'cover' : 'covers'} compared`,
+    ];
+    return counts.filter(Boolean).join(', ') || undefined;
   }
   return undefined;
 }

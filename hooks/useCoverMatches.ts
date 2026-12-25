@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { withMatchesFirst } from '../lib/coverMatches';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CoversFromScan, withMatchesFirst } from '../lib/coverMatches';
 import { logWarn } from '../services/telemetry';
 import { compareCovers, findAlbumsByCover, type SleevePhoto } from '../services/vinylService';
 import type { SearchIntent, SearchResultGroup } from '../types';
@@ -14,6 +14,8 @@ interface CoverMatchesOptions {
   isActive: boolean;
   /** Albums found for other guesses. Shown only if their cover matches. */
   others?: SearchResultGroup[];
+  /** What the scan already learned about these results' covers, so they aren't compared again. */
+  known?: CoversFromScan;
   /** What was searched for, to look further from. */
   intent: SearchIntent;
   /** Looks further by itself when no cover matches, for results that are a poor match by name. */
@@ -68,16 +70,28 @@ export function useCoverMatches(options: CoverMatchesOptions) {
     }));
   }, []);
 
-  useEffect(() => {
+  // Before the results are drawn, so a match the scan found doesn't first look like a guess.
+  useLayoutEffect(() => {
     const current = ++run.current;
     setProgress(nothingYet);
     if (!isActive) return;
+    const { others = [], getPhoto, known } = latest.current;
+    if (known?.matches && (known.matches.length > 0 || known.isMatchedElsewhere)) {
+      const { matches } = known;
+      setProgress({ groups, state: matches.length > 0 ? 'matched' : null, matches, extra: others, isReordered: true });
+      return;
+    }
     void (async () => {
-      const { others = [], getPhoto } = latest.current;
       const sleeve = await getPhoto();
       if (!sleeve || run.current !== current) return;
+      if (known?.matches) {
+        await widen(sleeve, current, false);
+        return;
+      }
       const shown = new Set(groups.map(({ releaseGroupId }) => releaseGroupId));
-      const compared = [...groups, ...others.filter(({ releaseGroupId }) => !shown.has(releaseGroupId))].slice(0, MAX_COMPARED);
+      // Someone choosing other results than the scan's match doesn't want it back on top.
+      const alsoCompared = known?.isMatchedElsewhere ? [] : others;
+      const compared = [...groups, ...alsoCompared.filter(({ releaseGroupId }) => !shown.has(releaseGroupId))].slice(0, MAX_COMPARED);
       let matches: string[] = [];
       if (compared.length > 0) {
         setProgress({ ...nothingYet, groups, state: 'comparing' });

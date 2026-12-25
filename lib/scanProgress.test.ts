@@ -25,6 +25,14 @@ test('searching shows what the AI thought and how many guesses are checked', () 
   assert.equal(scanSteps({ ...search, checked: 0, total: 1 })[2]?.detail, undefined, 'no count worth showing for one guess');
 });
 
+test('searching shows how many covers have been compared with the photo', () => {
+  const detail = (compared: number, total = 3) => scanSteps({ ...search, total, compared })[2]?.detail;
+  assert.equal(detail(5), '1 of 3 guesses checked, 5 covers compared');
+  assert.equal(detail(1), '1 of 3 guesses checked, 1 cover compared');
+  assert.equal(detail(0), '1 of 3 guesses checked');
+  assert.equal(detail(5, 1), '5 covers compared');
+});
+
 test('slower turns are explained', () => {
   assert.match(scanSteps({ step: 'ai', retrying: true })[1]?.detail ?? '', /another AI/);
   assert.match(scanSteps({ ...search, checked: 3, loosening: true })[2]?.detail ?? '', /similar/);

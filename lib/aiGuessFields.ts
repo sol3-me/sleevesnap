@@ -7,48 +7,33 @@ export interface GuessFieldsValue {
   label: string;
 }
 
-export type ConfidenceTier = 'high' | 'medium' | 'low' | 'guess';
+/** What came of looking a guess up: an album with the photo's cover, an album with that name, or neither. */
+export type GuessStanding = 'matched' | 'found' | 'unknown';
 
 export interface FieldAlternate {
   value: string;
   confidence: number;
   validated?: boolean;
+  coverMatchIds?: string[];
 }
 
-/** Confidence band for colour-coding: high ≥ 0.85, medium ≥ 0.6, low ≥ 0.35, else guess. */
-export function confidenceTier(confidence: number | undefined): ConfidenceTier {
-  const score = Math.max(0, Math.min(1, confidence ?? 0));
-  if (score >= 0.85) return 'high';
-  if (score >= 0.6) return 'medium';
-  if (score >= 0.35) return 'low';
-  return 'guess';
-}
+type LookedUpGuess = Pick<ScanVisionSuggestion, 'confidence' | 'validated' | 'coverMatchIds'>;
 
-const TIER_LABELS: Record<ConfidenceTier, string> = {
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-  guess: 'Total Guess',
-};
-
-export function confidenceTierLabel(tier: ConfidenceTier): string {
-  return TIER_LABELS[tier];
+function standingOf({ validated, coverMatchIds }: LookedUpGuess): GuessStanding {
+  if (coverMatchIds?.length) return 'matched';
+  return validated ? 'found' : 'unknown';
 }
 
 /**
- * How sure to look about a guess, and what to say. The AI rates itself and can
- * be certain of an album that isn't the one in the photo, so only a guess found
- * on MusicBrainz is ever called High.
+ * What to say about a guess. The AI rates itself and can be certain of an album
+ * that isn't the one in the photo, so how sure it was is only ever words, and
+ * what came of the guess decides how it looks.
  */
-export function guessBadge({ confidence, validated }: Pick<ScanVisionSuggestion, 'confidence' | 'validated'>): {
-  tier: ConfidenceTier;
-  label: string;
-} {
-  if (validated === false) return { tier: 'guess', label: 'Not found' };
-  const tier = confidenceTier(confidence);
-  if (validated) return { tier, label: `${confidenceTierLabel(tier)} ✓` };
-  const capped = tier === 'high' ? 'medium' : tier;
-  return { tier: capped, label: confidenceTierLabel(capped) };
+export function guessBadge(guess: LookedUpGuess): { standing: GuessStanding; label: string } {
+  const standing = standingOf(guess);
+  const outcome = { matched: 'Cover match', found: 'On MusicBrainz', unknown: guess.validated === false && 'Not found' }[standing];
+  const sureness = `AI ${Math.round((guess.confidence ?? 0) * 100)}% sure`;
+  return { standing, label: [outcome, sureness].filter(Boolean).join(' · ') };
 }
 
 /**
@@ -65,21 +50,17 @@ export function applyFieldEdit(
   return isCorrection && isGuessedYear ? { ...next, year: '' } : next;
 }
 
+const STANDINGS: GuessStanding[] = ['matched', 'found', 'unknown'];
+
 /**
- * Orders guesses by usefulness: MusicBrainz-validated guesses first, then by
- * confidence descending. A validated low-confidence guess beats an
- * unvalidated high-confidence one — the AI confidently misreading label text
- * as an album title is exactly the failure mode validation exists to catch.
- * Stable for ties. Does not mutate the input.
+ * Orders guesses by what came of them, then by how sure the AI was. A guess
+ * that found an album beats a surer one that didn't: the AI confidently
+ * misreading label text as an album title is exactly what looking it up is
+ * meant to catch. Stable for ties. Does not mutate the input.
  */
 export function rankGuesses(guesses: ScanVisionSuggestion[]): ScanVisionSuggestion[] {
-  return guesses
-    .slice()
-    .sort((a, b) => {
-      const validatedDelta = Number(b.validated ?? false) - Number(a.validated ?? false);
-      if (validatedDelta !== 0) return validatedDelta;
-      return (b.confidence ?? 0) - (a.confidence ?? 0);
-    });
+  const rank = (guess: ScanVisionSuggestion) => STANDINGS.indexOf(standingOf(guess));
+  return guesses.slice().sort((a, b) => rank(a) - rank(b) || (b.confidence ?? 0) - (a.confidence ?? 0));
 }
 
 /** The guess that should auto-fill the search fields, or undefined when there are none. */
@@ -99,8 +80,7 @@ export function guessToFields(guess: ScanVisionSuggestion): GuessFieldsValue {
 
 /**
  * Alternate values for one field, drawn from the other guesses: deduplicated,
- * excluding the current value, keeping the strongest (validated, then highest
- * confidence) annotation per distinct value, ordered by guess rank.
+ * excluding the current value, ordered by guess rank.
  */
 export function fieldAlternates(
   guesses: ScanVisionSuggestion[],
@@ -108,30 +88,12 @@ export function fieldAlternates(
   currentValue: string,
 ): FieldAlternate[] {
   const byValue = new Map<string, FieldAlternate>();
-
+  // Best first, so the first guess with a value is the strongest one with it.
   for (const guess of rankGuesses(guesses)) {
     const value = guess[key]?.trim();
-    if (!value || value === currentValue) continue;
-
-    const candidate: FieldAlternate = {
-      value,
-      confidence: guess.confidence ?? 0,
-      validated: guess.validated,
-    };
-
-    const existing = byValue.get(value);
-    if (!existing) {
-      byValue.set(value, candidate);
-      continue;
-    }
-    const candidateStronger =
-      (candidate.validated && !existing.validated) ||
-      (Boolean(candidate.validated) === Boolean(existing.validated) && candidate.confidence > existing.confidence);
-    if (candidateStronger) {
-      // Keep the original (rank-ordered) position; upgrade the annotation only.
-      byValue.set(value, { ...candidate });
-    }
+    if (!value || value === currentValue || byValue.has(value)) continue;
+    const { confidence, validated, coverMatchIds } = guess;
+    byValue.set(value, { value, confidence: confidence ?? 0, validated, coverMatchIds });
   }
-
-  return Array.from(byValue.values());
+  return [...byValue.values()];
 }
