@@ -545,7 +545,7 @@ test("GET /api/scan/quota is scoped per user — one user's scans don't count ag
   }
 });
 
-test('POST /api/scan degrades a guess to unvalidated when its validation search fails, without failing the scan', async () => {
+test('POST /api/scan leaves a guess unchecked when its search fails, without failing the scan', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
@@ -588,11 +588,64 @@ test('POST /api/scan degrades a guess to unvalidated when its validation search 
     assert.equal(res.statusCode, 200);
     assert.equal(res.json.matched, false);
     assert.equal(res.json.vision?.guesses.length, 3);
-    assert.equal(res.json.vision?.guesses[0]?.validated, false);
+    assert.equal(res.json.vision?.guesses[0]?.validated, undefined, 'a failed search says nothing about the guess');
     assert.equal(res.json.vision?.guesses[1]?.validated, true);
   } finally {
     await closeServer(server);
   }
+});
+
+/** Answers the AI with three guesses and MusicBrainz with whatever `search` returns, counting its requests. */
+async function scanWith(search: (query: string) => Response) {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const queries: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = urlOf(input);
+    if (url.includes('generativelanguage.googleapis.com')) return threeGuessVisionResponse();
+    const query = new URL(url).searchParams.get('query') ?? '';
+    queries.push(query);
+    return search(query);
+  }) as typeof fetch;
+  const { server, port } = await startTestServer();
+  try {
+    const res = await postScan(port, TINY_JPEG_BASE64);
+    assert.equal(res.statusCode, 200);
+    return { queries, guesses: res.json.vision.guesses };
+  } finally {
+    await closeServer(server);
+  }
+}
+
+const ALIVE = {
+  id: 'alive',
+  title: 'Rated R (Deluxe)',
+  'first-release-date': '2010-08-03',
+  'primary-type': 'Album',
+  'artist-credit': [{ artist: { name: 'Queens of the Stone Age' } }],
+};
+
+test('POST /api/scan offers similar albums, not a match, when no guess is on MusicBrainz', async () => {
+  let calls = 0;
+  const { queries, guesses } = await scanWith(() => {
+    calls += 1;
+    return jsonResponse(calls <= 3 ? { count: 0, 'release-groups': [] } : { count: 1, 'release-groups': [ALIVE] });
+  });
+  assert.equal(queries.length, 4, 'one search per guess, then one looser search');
+  assert.deepEqual(guesses[0].similarGroups?.map((g: { releaseGroupId: string }) => g.releaseGroupId), ['alive']);
+  assert.equal(guesses[0].validated, false);
+  assert.deepEqual(guesses[0].matchedGroups, []);
+  assert.equal(guesses[1].similarGroups, undefined);
+});
+
+test('POST /api/scan says when even the looser search finds nothing, so the app need not repeat it', async () => {
+  const { guesses } = await scanWith(() => jsonResponse({ count: 0, 'release-groups': [] }));
+  assert.deepEqual(guesses[0].similarGroups, []);
+});
+
+test('POST /api/scan runs no looser search once a guess is found', async () => {
+  const { queries } = await scanWith((query) =>
+    jsonResponse(/deaf/i.test(query) ? { count: 1, 'release-groups': [ALIVE] } : { count: 0, 'release-groups': [] }));
+  assert.equal(queries.length, 3);
 });
 
 const setUsed = (uid: string, count: number) =>

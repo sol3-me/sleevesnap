@@ -24,7 +24,9 @@ const CHECK_INTERVAL_MS = 5_000;
 export interface CaptureWorkerDeps {
   storage: Pick<BlobStorageProvider, 'get'>;
   identify: (photo: Buffer, requestId: string) => Promise<VisionIdentifyResult>;
-  searchGroups: (intent: { artist: string; title: string }) => Promise<CaptureGroup[]>;
+  searchGroups: (intent: { artist: string; title: string; year?: string }) => Promise<CaptureGroup[]>;
+  /** A looser search, for when no guess matches anything. */
+  searchSimilar: (intent: { artist: string; title: string; year?: string }) => Promise<CaptureGroup[]>;
   now?: () => number;
   retryDelayMs?: number;
 }

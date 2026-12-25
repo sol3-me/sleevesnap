@@ -1498,3 +1498,106 @@ test('POST /api/search/groups supports indexed excludePrimaryTypes clauses', asy
         await closeServer(server);
     }
 });
+
+// ── Searching for a photographed sleeve (loosen: true) ───────────────────────
+
+const GTA_VI = {
+    id: 'gta-vi',
+    title: 'Grand Theft Auto VI: The Album',
+    'first-release-date': '2026-11-20',
+    'primary-type': 'Album',
+    'artist-credit': [{ artist: { name: 'Various Artists' } }],
+};
+
+function album(id: string, title: string, artist: string, date = '2000') {
+    return { id, title, 'first-release-date': date, 'primary-type': 'Album', 'artist-credit': [{ artist: { name: artist } }] };
+}
+
+/** Runs one search, answering each MusicBrainz request in turn, and returns what was asked and answered. */
+async function searchSleeve(intent: Record<string, string>, answers: unknown[][], extra: Record<string, unknown> = { loosen: true }) {
+    const asked: string[] = [];
+    globalThis.fetch = (async (input) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        asked.push(url.searchParams.get('query') ?? '');
+        const groups = answers[asked.length - 1] ?? [];
+        return jsonResponse({ count: groups.length, 'release-groups': groups });
+    }) as typeof fetch;
+    const { server, port } = await startTestServer();
+    try {
+        const res = await requestJson(port, '/api/search/groups', 'POST', { mode: 'indexed', intent, page: 1, pageSize: 5, ...extra });
+        assert.equal(res.statusCode, 200);
+        return { asked, json: res.json, ids: res.json.groups.map((g: { releaseGroupId: string }) => g.releaseGroupId) as string[] };
+    } finally {
+        await closeServer(server);
+    }
+}
+
+/** What an album must match, with the parts that only affect the order taken out. */
+const required = (query: string) => query.split(' OR ((')[0];
+
+test('a sleeve search ranks by year instead of requiring it', async () => {
+    const { asked, ids, json } = await searchSleeve({ title: 'Rated R', artist: 'Queens of the Stone Age', year: '2010' }, [[album('r', 'Rated R', 'Queens of the Stone Age')]]);
+    assert.deepEqual(ids, ['r']);
+    assert.equal(asked.length, 1, 'a match needs no second search');
+    assert.equal(json.isLoose, false);
+    assert.match(asked[0], /firstreleasedate:2010/);
+    assert.doesNotMatch(required(asked[0]), /firstreleasedate/);
+    assert.match(required(asked[0]), /artist:"Queens of the Stone Age"/);
+});
+
+test('a sleeve search never requires a placeholder artist', async () => {
+    for (const artist of ['Various Artists', 'various', 'V/A', 'VA', 'Original Soundtrack', 'Unknown Artist']) {
+        const { asked } = await searchSleeve({ title: 'Grand Theft Auto VI: The Album', artist }, [[GTA_VI]]);
+        assert.doesNotMatch(required(asked[0]), /artist/, artist);
+    }
+});
+
+test('correcting only V to VI finds the album, with the wrong year still in place', async () => {
+    const { ids, asked, json } = await searchSleeve(
+        { title: 'Grand Theft Auto VI: The Album', artist: 'Various Artists', year: '2013' },
+        [[GTA_VI]],
+    );
+    assert.deepEqual(ids, ['gta-vi']);
+    assert.equal(json.isLoose, false);
+    assert.doesNotMatch(required(asked[0]), /2013|Various/);
+});
+
+test('a wrong title finds similar ones with a single second search, closest first', async () => {
+    const { asked, ids, json } = await searchSleeve({ title: 'Grand Theft Auto V: The Album', artist: 'Various Artists', year: '2013' }, [
+        [],
+        [album('auto', 'Auto', 'Someone'), album('theft', 'Theft of the Album Covers', 'Someone'), GTA_VI],
+    ]);
+    assert.equal(asked.length, 2);
+    assert.equal(json.isLoose, true);
+    assert.equal(ids[0], 'gta-vi');
+    assert.equal(ids.includes('auto'), false, 'one shared word out of five is not similar');
+});
+
+test('a sleeve search gives up after two requests', async () => {
+    const { asked, ids, json } = await searchSleeve({ title: 'Nothing Like This', artist: 'Nobody' }, []);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(ids, []);
+    assert.equal(json.isLoose, true);
+});
+
+test('a misread artist or a misread title still finds the album', async () => {
+    const wrongArtist = await searchSleeve({ title: 'Rated R', artist: 'Kings of the Iron Era' }, [[], [album('r', 'Rated R', 'Queens of the Stone Age')]]);
+    assert.deepEqual(wrongArtist.ids, ['r']);
+    const wrongTitle = await searchSleeve({ title: 'Feel Good Hits', artist: 'Queens of the Stone Age' }, [
+        [],
+        [album('x', 'Unrelated', 'Someone Else'), album('r', 'Rated R', 'Queens of the Stone Age')],
+    ]);
+    assert.deepEqual(wrongTitle.ids, ['r'], "the same artist's albums are worth showing");
+});
+
+test('words that mean something in a search query are only words in a title', async () => {
+    const { asked } = await searchSleeve({ title: 'Love OR Money NOT Both', artist: 'X' }, []);
+    assert.doesNotMatch(asked[1], / (OR|AND) (OR|NOT|AND) /);
+});
+
+test('without loosen, a structured search stays exact', async () => {
+    const { asked, ids } = await searchSleeve({ title: 'Grand Theft Auto V', artist: 'Various Artists', year: '2013' }, [[], [GTA_VI]], {});
+    assert.equal(asked.length, 1);
+    assert.deepEqual(ids, []);
+    assert.match(asked[0], /AND firstreleasedate:2013$/);
+});

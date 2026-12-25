@@ -52,8 +52,10 @@ function addPhoto(id: string, uid = 'user-a', email?: string) {
 function setup(overrides: Partial<CaptureWorkerDeps> = {}) {
   const aiCalls: string[] = [];
   const searches: string[] = [];
+  const looseSearches: string[] = [];
   const identify = overrides.identify ?? (async () => sleeve(sure));
   const searchGroups = overrides.searchGroups ?? (async () => [RATED_R]);
+  const searchSimilar = overrides.searchSimilar ?? (async () => []);
   const worker = createCaptureWorker({
     storage: { get: async (key) => Buffer.from(key) },
     now: () => clock,
@@ -67,8 +69,12 @@ function setup(overrides: Partial<CaptureWorkerDeps> = {}) {
       searches.push(intent.title);
       return searchGroups(intent);
     },
+    searchSimilar: (intent) => {
+      looseSearches.push(intent.title);
+      return searchSimilar(intent);
+    },
   });
-  return { worker, aiCalls, searches };
+  return { worker, aiCalls, searches, looseSearches };
 }
 
 const item = (id: string, uid = 'user-a') => store.getCapture(uid, id);
@@ -110,6 +116,26 @@ test('looks up later guesses only while earlier ones find nothing, and at most t
   assert.deepEqual(second.searches, ['A', 'B', 'C']);
   assert.equal(item('two')?.status, 'unrecognised');
   assert.equal(item('two')?.guesses.length, 4, 'guesses are kept so a manual search can start from them');
+});
+
+test('similar albums are offered as a choice, never accepted, and only when nothing matches', async () => {
+  addPhoto('one');
+  // Even a similar album with exactly the guessed name needs a person to confirm it.
+  const similar = setup({
+    identify: async () => sleeve(sure, { ...sure, title: 'B' }),
+    searchGroups: async () => [],
+    searchSimilar: async () => [RATED_R],
+  });
+  await similar.worker.drain();
+  assert.deepEqual(similar.looseSearches, ['Rated R'], 'one looser search, for the best guess');
+  assert.equal(item('one')?.status, 'needs_choice');
+  assert.equal(item('one')?.chosenGroup, null);
+  assert.deepEqual(item('one')?.matchedGroups.map((g) => g.releaseGroupId), ['rated-r']);
+
+  addPhoto('two');
+  const exact = setup();
+  await exact.worker.drain();
+  assert.deepEqual(exact.looseSearches, []);
 });
 
 test('a photo that is not a sleeve, or gets no guesses, is unrecognised', async () => {

@@ -91,6 +91,7 @@ const captureWorker = createCaptureWorker({
   storage,
   identify: identifyVinyl,
   searchGroups: async (intent) => (await searchGroupsByIntent(intent, CAPTURE_SEARCH_LIMIT)).groups,
+  searchSimilar: async () => [],
 });
 // Resumes unfinished photos once everyone's real limits are known.
 void liveConfigLoaded.finally(() => captureWorker.start());
