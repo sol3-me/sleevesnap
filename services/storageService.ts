@@ -43,6 +43,43 @@ export const saveAlbum = async ({ albumId, ...album }: SaveAlbumRequest): Promis
   return ((await res.json()) as { records: VinylRecord[] }).records;
 };
 
+export interface SaveUnmatchedRequest {
+  artist: string;
+  title: string;
+  /** Bare base64. Becomes the cover. */
+  photo?: string;
+}
+
+/** Saves an album without a MusicBrainz match. If it's already owned, answers with the record that's there. */
+export const saveUnmatched = async (album: SaveUnmatchedRequest): Promise<{ record: VinylRecord; isNew: boolean }> => {
+  const res = await apiFetch('/api/collection/unmatched', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(album),
+  });
+  if (!res.ok && res.status !== 409) throw new Error('Failed to save album.');
+  return { record: ((await res.json()) as { record: VinylRecord }).record, isNew: res.ok };
+};
+
+export interface MatchAlbumRequest {
+  /** Any record of the unmatched album. */
+  recordId: string;
+  releaseGroupId: string;
+  artist: string;
+  title: string;
+  releaseDate?: string;
+}
+
+/** Links an unmatched album to one on MusicBrainz. */
+export const matchAlbum = async ({ recordId, ...match }: MatchAlbumRequest): Promise<void> => {
+  const res = await apiFetch(`/api/collection/${encodeURIComponent(recordId)}/match`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(match),
+  });
+  if (!res.ok) throw new Error('Failed to match album.');
+};
+
 export const removeRecord = async (id: string): Promise<void> => {
   const res = await apiFetch(`/api/collection/${encodeURIComponent(id)}`, { method: 'DELETE' });
   if (!res.ok) throw new Error('Failed to remove record.');

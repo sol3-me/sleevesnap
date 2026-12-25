@@ -6,7 +6,7 @@ _Captured 2026-07-16, right after Firebase Authentication merged to main. Reorga
 
 ## Current direction (2026-12-22)
 
-SleeveSnap is a field guide for records: "do I own this album?", answered in the shop. Albums, not pressings. MusicBrainz is the only source of truth; Discogs is an outbound link. The audience for now is Ben plus a small test group.
+SleeveSnap is a field guide for records: "do I own this album?", answered in the shop. Albums, not pressings. MusicBrainz is the source of truth, except for albums it doesn't have or that couldn't be found: those are saved as unmatched, under a title and artist the user approves, and matched later from the album page. Discogs is an outbound link. The audience for now is Ben plus a small test group.
 
 1. **Live scan limits and reset**: `docs/superpowers/specs/2026-12-22-live-scan-limits-design.md` (closes #3)
 2. **"Do I own this?" answer when checking one sleeve**: the scanner only recognises an owned album if the photo matches a stored one. Results should also say "Owned" when the album is in the collection.

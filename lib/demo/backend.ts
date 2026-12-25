@@ -150,7 +150,7 @@ type Handler = (params: string[], body: any) => unknown;
 
 /** Thrown to answer with an error. */
 class Refused extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly details: object = {}) {
     super(message);
   }
 }
@@ -309,10 +309,10 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
 
     /** As POST /api/collection/unmatched. */
     const saveUnmatched: Handler = (_params, { artist, title, photo }) => {
-      const isOwned = state.collection.some(
+      const existing = state.collection.find(
         (owned) => sameName(owned.artist, artist) && [owned.title, owned.releaseGroupTitle ?? ''].some((name) => sameName(name, title)),
       );
-      if (isOwned) throw new Refused(409, 'Album already in collection');
+      if (existing) throw new Refused(409, 'Album already in collection', { record: existing });
       const record: VinylRecord = {
         id: newId(),
         artist: artist.trim(),
@@ -479,8 +479,8 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       }
       return Response.json({ error: 'Not in the demo' }, { status: 404 });
     } catch (err) {
-      const status = err instanceof Refused ? err.status : 502;
-      return Response.json({ error: err instanceof Refused ? err.message : 'The demo could not load. Check your connection.' }, { status });
+      if (err instanceof Refused) return Response.json({ error: err.message, ...err.details }, { status: err.status });
+      return Response.json({ error: 'The demo could not load. Check your connection.' }, { status: 502 });
     }
   };
 }
