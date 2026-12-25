@@ -958,7 +958,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="absolute inset-0 bg-black/70 flex flex-col justify-center gap-5 p-6 z-10">
+              <div className="absolute inset-0 bg-black/70 flex flex-col gap-5 p-6 z-10">
                 <p className="text-lg font-bold">Matching sleeve…</p>
                 <ScanSteps progress={scanProgress} />
               </div>
