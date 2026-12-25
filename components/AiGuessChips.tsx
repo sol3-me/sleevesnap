@@ -33,7 +33,7 @@ export const AiGuessChips: React.FC<AiGuessChipsProps> = ({ guesses, onApplyGues
           className={`px-3 py-1.5 rounded-full border text-xs transition-colors ${style.chipBg} ${style.chipBorder} ${style.text}`}
         >
           {`${guess.artist} - ${guess.title}`}
-          <span className="ml-1 opacity-75">{label}</span>
+          <span className="ml-1 whitespace-nowrap opacity-75">{label}</span>
         </button>
       );
     })}
