@@ -252,6 +252,11 @@ export async function searchSimilarGroups(intent: SearchIntent) {
     return gateway.findSimilarToSleeve(intent);
 }
 
+/** Searches to find the album on a sleeve by its cover, each less specific than the last. */
+export function widerSleeveSearches(intent: SearchIntent) {
+    return gateway.widerSleeveSearches(intent);
+}
+
 /** Searches once exactly and, only if that finds nothing, once more loosely. */
 async function searchLoosening(intent: SearchIntent, limit: number) {
     const exact = await searchGroupsByIntent(intent, limit);

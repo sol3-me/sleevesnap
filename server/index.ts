@@ -9,7 +9,7 @@ import { createFirebaseVerifier } from './firebaseVerifier.js';
 import { collectionRouter } from './routes/collection.js';
 import { settingsRouter } from './routes/settings.js';
 import { scanRouter } from './routes/scan.js';
-import { searchGroupsByIntent, searchRouter, searchSimilarGroups } from './routes/search.js';
+import { searchGroupsByIntent, searchRouter, searchSimilarGroups, widerSleeveSearches } from './routes/search.js';
 import { createCoverMatchesRouter } from './routes/coverMatches.js';
 import { createCoversRouter } from './routes/covers.js';
 import { createScanHistoryRouter } from './routes/scanHistory.js';
@@ -131,7 +131,11 @@ app.use('/api/covers', signedIn.api, createCoversRouter(storage));
 app.use(
   '/api/cover-matches',
   signedIn.api,
-  createCoverMatchesRouter({ storage, fetchCover: (releaseGroupId) => fetchCover(releaseGroupId, musicBrainzAppName) }),
+  createCoverMatchesRouter({
+    storage,
+    fetchCover: (releaseGroupId) => fetchCover(releaseGroupId, musicBrainzAppName),
+    widerSearches: widerSleeveSearches,
+  }),
 );
 
 // Deliberately public: the logged-out landing page's cover wall. Serves
