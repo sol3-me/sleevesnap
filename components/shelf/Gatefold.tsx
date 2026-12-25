@@ -134,8 +134,9 @@ export const Gatefold: React.FC<GatefoldProps> = ({
               <VinylDisc look={record.vinyl} label={colours} isSpinning={isSpinning} pixels={640} className="h-full w-full" />
             </div>
           )}
+          {/* A layer of its own, or the side headings' z-index puts them over the front cover while it's shut. */}
           <div
-            className="absolute inset-0 overflow-y-auto overscroll-contain p-4 shadow-2xl shadow-black/60 md:p-5"
+            className="absolute inset-0 isolate overflow-y-auto overscroll-contain p-4 shadow-2xl shadow-black/60 md:p-5"
             style={{ backgroundColor: inside, color: ink, scrollbarWidth: 'thin', scrollbarColor: `${ink}55 transparent` }}
             inert={!isOpen}
           >
