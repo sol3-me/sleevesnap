@@ -8,6 +8,7 @@ import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
 import { Icons } from '../components/Icons';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
+import { ScanSteps } from '../components/ScanSteps';
 import { SearchOutcome } from '../components/SearchOutcome';
 import { isDemo } from '../lib/demo/isDemo';
 import { DemoSleeves } from './DemoSleeves';
@@ -53,6 +54,7 @@ import {
 import {
   AiFailure,
   ScanHistoryEntry,
+  ScanProgress,
   ScanQuota,
   ScanVisionSuggestion,
   SearchGroupReleases,
@@ -163,6 +165,7 @@ export const Scanner: React.FC<ScannerProps> = ({
   const [frameRect, setFrameRect] = useState({ size: 0, left: 0, top: 0 });
   // Plays the stamp over the photo just taken, while it's already being analysed.
   const [isStamping, setIsStamping] = useState(false);
+  const [scanProgress, setScanProgress] = useState<ScanProgress>({ step: 'collection' });
 
   const { user } = useAuth();
   const userId = user?.uid ?? '';
@@ -409,11 +412,12 @@ export const Scanner: React.FC<ScannerProps> = ({
     setError(null);
     setLimitReached(false);
     setAiFailures(null);
+    setScanProgress({ step: 'collection' });
     setStage('analyzing');
     const kept = keptPhoto.keep(base64);
     const startedAt = performance.now();
     try {
-      const result = await scanImage(base64);
+      const result = await scanImage(base64, setScanProgress);
       const ms = Math.round(performance.now() - startedAt);
       refreshQuota();
       if (wasIdentified(result)) {
@@ -931,7 +935,7 @@ export const Scanner: React.FC<ScannerProps> = ({
         </div>
       )}
 
-      {/* ── Analysing (captured still + spinner overlay) ── */}
+      {/* ── Analysing (captured still + progress overlay) ── */}
       {stage === 'analyzing' && capturedImage && (
         <div className="flex-1 flex flex-col items-center justify-center">
           <div className="relative w-full max-w-xs aspect-square rounded-3xl overflow-hidden bg-black border border-white/10">
@@ -954,9 +958,9 @@ export const Scanner: React.FC<ScannerProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center z-10">
-                <div className="w-16 h-16 border-4 border-vinyl-accent border-t-transparent rounded-full animate-spin mb-4" />
+              <div className="absolute inset-0 bg-black/70 flex flex-col justify-center gap-5 p-6 z-10">
                 <p className="text-lg font-bold">Matching sleeve…</p>
+                <ScanSteps progress={scanProgress} />
               </div>
             )}
           </div>

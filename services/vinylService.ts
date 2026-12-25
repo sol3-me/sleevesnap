@@ -102,6 +102,8 @@ function setCached<T>(key: string, value: T, ttl = CACHE_TTL_MS): void {
  * checks the image against the user's collection using a local perceptual
  * hashing algorithm (dHash).
  *
+ * `onProgress` hears about each later step as it starts.
+ *
  * Returns `{ matched: true, record }` when a collection item matches, or
  * `{ matched: false }` when no match is found and the user should be asked
  * to search manually.
@@ -112,7 +114,7 @@ export const scanImage = async (
 ): Promise<ScanResponse> => {
   const res = await apiFetch('/api/scan', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
     body: JSON.stringify({ base64Image }),
   });
 
@@ -121,8 +123,33 @@ export const scanImage = async (
     throw new Error(err.error ?? 'Failed to scan image.');
   }
 
-  return res.json();
+  // The demo answers in one go.
+  if (!res.body || !res.headers.get('content-type')?.includes('text/event-stream')) return res.json();
+  return readScanEvents(res.body, onProgress);
 };
+
+type ScanEvent = { progress: ScanProgress } | { result: ScanResponse };
+
+/** Reads the scan's events by hand, because EventSource can't send a photo or a sign-in token. */
+async function readScanEvents(
+  body: ReadableStream<Uint8Array>,
+  onProgress: (progress: ScanProgress) => void,
+): Promise<ScanResponse> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let unread = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error('The connection dropped before the scan finished. Please try again.');
+    const events = (unread + decoder.decode(value, { stream: true })).split('\n\n');
+    unread = events.pop() ?? '';
+    for (const text of events) {
+      const event = JSON.parse(text.slice('data: '.length)) as ScanEvent;
+      if ('result' in event) return event.result;
+      onProgress(event.progress);
+    }
+  }
+}
 
 /** Reads the user's remaining daily AI-scan allowance — never triggers a scan itself. */
 export const getScanQuota = async (): Promise<ScanQuota> => {

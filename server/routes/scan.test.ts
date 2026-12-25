@@ -762,8 +762,9 @@ async function streamScan(port: number, onEvent: (event: any) => void = () => {}
   const events: any[] = [];
   let text = '';
   const decoder = new TextDecoder();
-  for await (const chunk of res.body!) {
-    text += decoder.decode(chunk, { stream: true });
+  const reader = res.body!.getReader();
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    text += decoder.decode(read.value, { stream: true });
     const parts = text.split('\n\n');
     text = parts.pop()!;
     for (const part of parts) {
