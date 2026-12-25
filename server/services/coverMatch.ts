@@ -96,6 +96,41 @@ function sharedDetails(cv: OpenCv, photo: Details, cover: Details): number {
   return shared;
 }
 
+/** Which covers look like the photo, given how many details each shares with it. In the order given. */
+export function coversThatMatch(compared: Array<{ id: string; shared: number }>): string[] {
+  const least = Math.max(LEAST_SHARED_DETAILS, NEXT_TO_BEST * Math.max(0, ...compared.map(({ shared }) => shared)));
+  return compared.filter(({ shared }) => shared >= least).map(({ id }) => id);
+}
+
+/** A photo ready to be compared with covers. Close it when done, as its memory isn't freed by itself. */
+export interface ComparableSleeve {
+  /** How many details the cover shares with the photo, or null if the cover can't be read. */
+  sharedWith(cover: Buffer): Promise<number | null>;
+  close(): void;
+}
+
+/** Throws if the photo can't be read. */
+export async function openSleeve(photo: Buffer): Promise<ComparableSleeve> {
+  const { cv } = await loadOpenCv();
+  const wanted = await findDetails(cv, photo);
+  let isClosed = false;
+  return {
+    async sharedWith(cover) {
+      const details = await findDetails(cv, cover).catch(() => null);
+      if (!details) return null;
+      try {
+        return isClosed ? null : sharedDetails(cv, wanted, details);
+      } finally {
+        details.looks.delete();
+      }
+    },
+    close() {
+      if (!isClosed) wanted.looks.delete();
+      isClosed = true;
+    },
+  };
+}
+
 /**
  * The ids of the covers that look like the photo, in the order given. Empty
  * when none clearly do, which doesn't mean the album is something else: the
@@ -103,23 +138,16 @@ function sharedDetails(cv: OpenCv, photo: Details, cover: Details): number {
  * can't be read.
  */
 export async function matchingCovers(photo: Buffer, covers: Cover[]): Promise<string[]> {
-  const { cv } = await loadOpenCv();
-  const wanted = await findDetails(cv, photo);
+  const sleeve = await openSleeve(photo);
   try {
     const compared: Array<{ id: string; shared: number }> = [];
     for (const { id, image } of covers) {
-      const details = await findDetails(cv, image).catch(() => null);
-      if (!details) continue;
-      try {
-        compared.push({ id, shared: sharedDetails(cv, wanted, details) });
-      } finally {
-        details.looks.delete();
-      }
+      const shared = await sleeve.sharedWith(image);
+      if (shared !== null) compared.push({ id, shared });
     }
-    const least = Math.max(LEAST_SHARED_DETAILS, NEXT_TO_BEST * Math.max(0, ...compared.map(({ shared }) => shared)));
-    return compared.filter(({ shared }) => shared >= least).map(({ id }) => id);
+    return coversThatMatch(compared);
   } finally {
-    wanted.looks.delete();
+    sleeve.close();
   }
 }
 
