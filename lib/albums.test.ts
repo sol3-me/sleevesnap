@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VinylRecord } from '../types';
-import { ALBUM_GROUPINGS, albumCoverUrls, AlbumGrouping, AlbumSort, arrangeAlbums, findAlbum, NATURAL_DIRECTION, SortDirection, toAlbums } from './albums.js';
+import { ALBUM_GROUPINGS, albumCoverUrls, albumDetails, AlbumGrouping, AlbumSort, arrangeAlbums, findAlbum, NATURAL_DIRECTION, SortDirection, toAlbums } from './albums.js';
 
 let nextId = 0;
 const record = (artist: string, title: string, fields: Partial<VinylRecord> = {}): VinylRecord => ({
@@ -144,4 +144,11 @@ test('the sort applies to everything under a letter', () => {
 
 test('an empty collection has no sections', () => {
   assert.deepEqual(arranged([], 'none', 'added'), []);
+});
+
+test("an album MusicBrainz hasn't been matched to says so", () => {
+  const details = (fields: Partial<VinylRecord>) => albumDetails(toAlbums([record('Radiohead', 'OK Computer', fields)])[0]!);
+  assert.equal(details({ releaseGroupId: undefined }), 'Not matched yet');
+  assert.equal(details({ releaseGroupId: undefined, year: '1997' }), '1997 · Not matched yet');
+  assert.equal(details({ year: '1997' }), '1997');
 });

@@ -10,12 +10,13 @@ import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
 import { ScanSteps } from '../components/ScanSteps';
 import { SearchOutcome } from '../components/SearchOutcome';
+import { UnmatchedForm } from '../components/UnmatchedForm';
 import { isDemo } from '../lib/demo/isDemo';
 import { DemoSleeves } from './DemoSleeves';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
-import { useSaveAlbumMutation } from '../hooks/useCollection';
+import { useSaveAlbumMutation, useSaveUnmatchedMutation } from '../hooks/useCollection';
 import { useFeatures } from '../hooks/useFeatures';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { useTapToFocus } from '../hooks/useTapToFocus';
@@ -37,6 +38,7 @@ import { openRearCamera } from '../lib/camera';
 import { devicePhotoStore } from '../lib/devicePhotoStore';
 import { createKeptPhoto, wasIdentified } from '../lib/keptPhoto';
 import { triggerImageDownload } from '../lib/downloadImage';
+import { fileToUploadPhoto } from '../lib/resizePhoto';
 import { takeSleevePhoto } from '../lib/sleevePhoto';
 import { SNAP_TEXT_OUTLINE } from '../lib/snapOutline';
 import { viewfinderSquare } from '../lib/viewfinder';
@@ -187,6 +189,9 @@ export const Scanner: React.FC<ScannerProps> = ({
   const [selection, setSelection] = useState<AlbumSelection | null>(null);
   useEffect(() => setSelection(null), [searchGroups]);
   const saveAlbum = useSaveAlbumMutation();
+  const saveUnmatched = useSaveUnmatchedMutation();
+  const [isSavingUnmatched, setIsSavingUnmatched] = useState(false);
+  useEffect(() => setIsSavingUnmatched(false), [searchGroups, stage]);
   const preferences = useRepresentativePreferences();
   const [groupReleases, setGroupReleases] = useState<Record<string, SearchGroupReleases>>({});
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
@@ -605,6 +610,30 @@ export const Scanner: React.FC<ScannerProps> = ({
       onScanComplete(saved);
     } catch (err) {
       logWarn('scanner', 'Save failed', { title: selectedGroup.title, error: err instanceof Error ? err.message : String(err) });
+      setError(err instanceof Error ? err.message : 'Failed to save album.');
+    }
+  };
+
+  /** The photo of this sleeve, fetched again when it comes from an earlier scan. */
+  const sleevePhoto = async (): Promise<string | undefined> => {
+    if (capturedImage) return capturedImage;
+    if (!resumedImageUrl) return undefined;
+    try {
+      return await fileToUploadPhoto(await (await fetch(resumedImageUrl)).blob());
+    } catch (err) {
+      logWarn('scanner', 'Could not load the earlier photo', { error: err instanceof Error ? err.message : String(err) });
+      return undefined;
+    }
+  };
+
+  const saveWithoutMatch = async (names: { title: string; artist: string }) => {
+    setError(null);
+    try {
+      const { record, isNew } = await saveUnmatched.mutateAsync({ ...names, photo: await sleevePhoto() });
+      if (isNew) onScanComplete(record);
+      else onAlreadyInCollection(record);
+    } catch (err) {
+      logWarn('scanner', 'Saving without a match failed', { error: err instanceof Error ? err.message : String(err) });
       setError(err instanceof Error ? err.message : 'Failed to save album.');
     }
   };
@@ -1205,6 +1234,20 @@ export const Scanner: React.FC<ScannerProps> = ({
               compact
             />
           </div>
+
+          {stage !== 'searching' &&
+            (isSavingUnmatched ? (
+              <UnmatchedForm
+                title={searchFields.title}
+                artist={searchFields.artist}
+                isSaving={saveUnmatched.isPending}
+                onSave={(names) => void saveWithoutMatch(names)}
+              />
+            ) : (
+              <button type="button" onClick={() => setIsSavingUnmatched(true)} className="btn btn-quiet">
+                {searchGroups.length > 0 ? 'None of these? Save it without a match' : 'Save it without a match'}
+              </button>
+            ))}
 
           <button onClick={reset} className="mt-2 text-sm text-gray-500 hover:text-gray-300 text-center">
             ← Scan again
