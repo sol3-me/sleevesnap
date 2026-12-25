@@ -12,8 +12,13 @@ export function TrackList({ songs, background }: TrackListProps) {
   return (
     <>
       {toSides(songs).map(({ heading, songs: onSide }) => (
-        <section key={heading} className="mb-4">
-          {heading && <h3 className="mb-1 text-sm font-bold">{heading}</h3>}
+        <section key={heading} className={heading ? '-mt-4 mb-4' : 'mb-4'}>
+          {/* The offsets cover the sleeve's own padding, so no song shows above or beside a stuck heading. */}
+          {heading && (
+            <h3 className="sticky -top-4 z-10 -mx-4 px-4 pb-1 pt-4 text-sm font-bold md:-top-5 md:-mx-5 md:px-5" style={{ backgroundColor: background }}>
+              {heading}
+            </h3>
+          )}
           <ol>
             {onSide.map(({ disc, number, title, seconds }) => (
               <li key={`${disc}/${number}`} className="flex items-baseline gap-3 py-1 text-sm">

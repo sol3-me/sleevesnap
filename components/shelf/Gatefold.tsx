@@ -231,7 +231,7 @@ function Songs({ recordId, isExact, background }: { recordId: string; isExact: b
   if (data.songs.length === 0) return <p className="text-sm opacity-75">MusicBrainz has no track list for this one.</p>;
   return (
     <>
-      {!isExact && <p className="mb-3 text-xs opacity-75">From another vinyl edition. Pick yours on the album page.</p>}
+      {!isExact && <p className="mb-4 text-xs opacity-75">From another vinyl edition. Pick yours on the album page.</p>}
       <TrackList songs={data.songs} background={background} />
     </>
   );
