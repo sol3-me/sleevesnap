@@ -14,6 +14,8 @@ type OpenCv = typeof openCv;
 // 94 of 100 badly tilted photos and all the straighter ones. The most a cover by someone
 // else reached was 27. Only the same band's lettering, or a shared cover, goes past 40.
 const LEAST_SHARED_DETAILS = 40;
+/** Past any wrong cover measured by a good margin (55 was the most), and reached by about 9 in 10 right ones. */
+const UNMISTAKABLE_DETAILS = 80;
 /** A cover only counts next to the closest one if it shares at least this much of what that one does. */
 const NEXT_TO_BEST = 0.5;
 
@@ -95,6 +97,9 @@ function sharedDetails(cv: OpenCv, photo: Details, cover: Details): number {
   for (const used of [from, to, inPlace, tilt]) used.delete();
   return shared;
 }
+
+/** True when no other cover is worth waiting for. */
+export const isUnmistakable = (shared: number) => shared >= UNMISTAKABLE_DETAILS;
 
 /** Which covers look like the photo, given how many details each shares with it. In the order given. */
 export function coversThatMatch(compared: Array<{ id: string; shared: number }>): string[] {
