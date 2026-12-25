@@ -15,7 +15,7 @@ const top = {
 const guess = { title: 'Rated R', artist: 'Queens of the Stone Age', confidence: 0.95, validated: false };
 const summary = (props: Partial<ComponentProps<typeof ScanSummary>>) =>
   renderToStaticMarkup(
-    <ScanSummary photoSrc="mine.jpg" isCoverMatch={false} isGuessed fallback="Couldn't identify this record." {...props} />,
+    <ScanSummary photoSrc="mine.jpg" isCoverMatch={false} from="best guess" fallback="Couldn't identify this record." {...props} />,
   );
 
 test("an album with the photo's cover is shown as a match, with its official cover", () => {
@@ -41,7 +41,13 @@ test('an album found only by name is called a guess, and never looks confirmed',
 });
 
 test("the user's own search isn't put down to the AI", () => {
-  assert.doesNotMatch(summary({ top, isGuessed: false }), /AI/);
+  assert.doesNotMatch(summary({ top, from: 'search' }), /AI/);
+});
+
+test("another of the AI's guesses isn't called its best", () => {
+  const html = summary({ top, from: 'other guess' });
+  assert.match(html, /AI/);
+  assert.doesNotMatch(html, /best guess/);
 });
 
 test('without results, the guess is shown, and without a guess, what to do', () => {

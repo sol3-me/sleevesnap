@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { ScanVisionSuggestion } from '../types.js';
 import { coversFromScan, withMatchesFirst } from './coverMatches.js';
 
 const groups = ['a', 'b', 'c', 'd'].map((id) => ({ releaseGroupId: id, title: id, artist: '', releaseGroupUrl: '' }));
@@ -17,15 +18,16 @@ test('an album only the cover search found is put on top, once', () => {
   assert.equal(ids, 'xabcd');
 });
 
-const guess = (found: typeof groups, more: object = {}) => ({ title: '', artist: '', confidence: 0.5, matchedGroups: found, ...more });
+const guess = (found: typeof groups, more: Partial<ScanVisionSuggestion> = {}): ScanVisionSuggestion => ({ title: '', artist: '', confidence: 0.5, matchedGroups: found, ...more });
 
 test("a guess's covers aren't compared again when the scan already did", () => {
   const compared = guess([groups[0]!], { coverMatchIds: ['a'] });
   const notCompared = guess([groups[1]!]);
   const similar = guess([], { similarGroups: [groups[2]!], coverMatchIds: [] });
   const guesses = [compared, notCompared, similar];
-  assert.deepEqual(coversFromScan(guesses, compared.matchedGroups), { matches: ['a'], isMatchedElsewhere: false });
-  assert.deepEqual(coversFromScan(guesses, similar.similarGroups), { matches: [], isMatchedElsewhere: true });
-  assert.equal(coversFromScan(guesses, notCompared.matchedGroups), undefined);
-  assert.equal(coversFromScan(guesses, [groups[0]!]), undefined, 'the same album from a new search is compared afresh');
+  const known = (...found: typeof groups) => coversFromScan(guesses, found);
+  assert.deepEqual(known(groups[0]!), { matches: ['a'], isMatchedElsewhere: false });
+  assert.deepEqual(known(groups[2]!), { matches: [], isMatchedElsewhere: true });
+  assert.deepEqual(known(groups[1]!), { matches: undefined, isMatchedElsewhere: true });
+  assert.deepEqual(known(groups[0]!, groups[1]!), { matches: undefined, isMatchedElsewhere: true }, 'a new search');
 });
