@@ -1,4 +1,4 @@
-import { getRouteApi, Link } from '@tanstack/react-router';
+import { getRouteApi, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlbumCard } from '../components/AlbumCard';
 import { Icons } from '../components/Icons';
@@ -50,7 +50,8 @@ function useRememberedChoice<Choice extends string>(key: string, options: Record
 }
 
 export function CollectionView() {
-  const { highlight, customise: isCustomising = false } = routeApi.useSearch();
+  const { highlight, customise: isCustomising = false, browsing: isBrowsing = false } = routeApi.useSearch();
+  const router = useRouter();
   const navigate = routeApi.useNavigate();
   const { data: collection } = useCollectionQuery();
   const isMobileLayout = useIsMobileLayout();
@@ -89,6 +90,19 @@ export function CollectionView() {
     }, 2500);
     return () => clearTimeout(timeout);
   }, [highlight, navigate]);
+
+  /** Adds a page for a record that's out of the shelf, or leaves it. */
+  const browse = async (isStarting: boolean) => {
+    if (!isStarting) {
+      if (router.history.canGoBack()) router.history.back();
+      // Opened from a link, so there's no page before this one.
+      else void navigate({ search: {}, replace: true });
+      return;
+    }
+    // Going back to a highlighted record would only pull it out again.
+    if (highlight) await navigate({ search: {}, replace: true });
+    void navigate({ search: { browsing: true } });
+  };
 
   const cards = (contents: any) => (
     <div className={`grid md:gap-5 ${grid.density === 'full' ? 'gap-3' : 'gap-2'}`} style={{ gridTemplateColumns: grid.gridTemplateColumns }}>
@@ -180,6 +194,8 @@ export function CollectionView() {
         order={order}
         isCustomising={isCustomising}
         onCustomise={(customise) => void navigate({ search: customise ? { customise } : {} })}
+        isBrowsing={isBrowsing}
+        onBrowse={(isStarting) => void browse(isStarting)}
         heading={
           <div className="md:flex md:items-baseline md:gap-3">
             <h2 className="text-2xl font-bold leading-tight tracking-tight text-white md:text-3xl">Collection</h2>
