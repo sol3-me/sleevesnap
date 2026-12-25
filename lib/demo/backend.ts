@@ -150,7 +150,7 @@ type Handler = (params: string[], body: any) => unknown;
 
 /** Thrown to answer with an error. */
 class Refused extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly details: object = {}) {
     super(message);
   }
 }
@@ -248,6 +248,14 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       dateAdded: now(),
     });
 
+    /** What the visitor gave an album outlives the record it was attached to. */
+    const passOn = (record: VinylRecord, heir: VinylRecord) => {
+      heir.dateAdded = Math.min(heir.dateAdded, record.dateAdded);
+      if (record.coverSource === 'user' && heir.coverSource !== 'user') {
+        Object.assign(heir, { coverUrl: record.coverUrl, thumbnailUrl: record.thumbnailUrl, coverSource: 'user' });
+      }
+    };
+
     /** As PUT /api/collection/albums/:id: these become the owned editions, reusing the records already there. */
     const saveAlbum: Handler = ([albumId], { artist, title, editions, releaseDate, photo }) => {
       const owned = ownedOf(albumId, artist, title).sort((a, b) => a.dateAdded - b.dateAdded);
@@ -294,16 +302,42 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
         }
       }
 
-      // What the visitor gave the album outlives the edition it was attached to.
-      const [heir] = records;
-      for (const record of dropped) {
-        heir.dateAdded = Math.min(heir.dateAdded, record.dateAdded);
-        if (record.coverSource === 'user' && heir.coverSource !== 'user') {
-          Object.assign(heir, { coverUrl: record.coverUrl, thumbnailUrl: record.thumbnailUrl, coverSource: 'user' });
-        }
-      }
+      for (const record of dropped) passOn(record, records[0]);
       state.collection = state.collection.filter((record) => !dropped.includes(record));
       return { records };
+    };
+
+    /** As POST /api/collection/unmatched. */
+    const saveUnmatched: Handler = (_params, { artist, title, photo }) => {
+      const existing = state.collection.find(
+        (owned) => sameName(owned.artist, artist) && [owned.title, owned.releaseGroupTitle ?? ''].some((name) => sameName(name, title)),
+      );
+      if (existing) throw new Refused(409, 'Album already in collection', { record: existing });
+      const record: VinylRecord = {
+        id: newId(),
+        artist: artist.trim(),
+        title: title.trim(),
+        dateAdded: now(),
+        ...(photo ? { coverUrl: photoUrl(photo), coverSource: 'user' } : { coverSource: 'musicbrainz' }),
+      };
+      state.collection.push(record);
+      return { record };
+    };
+
+    /** As POST /api/collection/:id/match, for the one record a visitor can have saved unmatched. */
+    const matchAlbum: Handler = ([id], { releaseGroupId, artist, title, releaseDate }) => {
+      const unmatched = find(id);
+      if (unmatched.releaseGroupId) throw new Refused(409, 'Album is already matched');
+      const owned = state.collection.filter((record) => record.releaseGroupId === releaseGroupId);
+      const isOwnCover = unmatched.coverSource === 'user';
+      if (owned.length > 0) {
+        passOn(unmatched, owned[0]);
+        state.collection = state.collection.filter((record) => record !== unmatched);
+        return { records: owned };
+      }
+      const { id: _id, dateAdded: _date, coverUrl, coverSource: _source, ...album } = withoutEdition(releaseGroupId, artist, title, releaseDate);
+      Object.assign(unmatched, album, !isOwnCover && { coverUrl });
+      return { records: [unmatched] };
     };
 
     const findCapture = (id: string) => {
@@ -347,6 +381,8 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
         return { added, duplicates: records.length - added };
       }],
       ['PUT', /^\/api\/collection\/albums\/([^/]+)$/, saveAlbum],
+      ['POST', /^\/api\/collection\/unmatched$/, saveUnmatched],
+      ['POST', /^\/api\/collection\/([^/]+)\/match$/, matchAlbum],
       ['DELETE', /^\/api\/collection\/([^/]+)$/, ([id]) => {
         state.collection = state.collection.filter((record) => record.id !== id);
         return { success: true };
@@ -443,8 +479,8 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       }
       return Response.json({ error: 'Not in the demo' }, { status: 404 });
     } catch (err) {
-      const status = err instanceof Refused ? err.status : 502;
-      return Response.json({ error: err instanceof Refused ? err.message : 'The demo could not load. Check your connection.' }, { status });
+      if (err instanceof Refused) return Response.json({ error: err.message, ...err.details }, { status: err.status });
+      return Response.json({ error: 'The demo could not load. Check your connection.' }, { status: 502 });
     }
   };
 }

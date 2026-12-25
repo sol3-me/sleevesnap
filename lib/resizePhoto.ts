@@ -16,7 +16,7 @@ export function toUploadPhoto(
   return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
 }
 
-export async function fileToUploadPhoto(file: File): Promise<string> {
+export async function fileToUploadPhoto(file: Blob): Promise<string> {
   const bitmap = await createImageBitmap(file);
   try {
     return toUploadPhoto(bitmap, { left: 0, top: 0, width: bitmap.width, height: bitmap.height });
