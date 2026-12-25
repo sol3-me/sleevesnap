@@ -12,9 +12,9 @@ const nothing = () => {};
 before(() => Object.assign(globalThis, { window: { innerHeight: 561 } }));
 after(() => Reflect.deleteProperty(globalThis, 'window'));
 
-const sleeve = (isPlaying: boolean) =>
+const sleeve = (isPlaying: boolean, client = new QueryClient()) =>
   renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <Gatefold
         pressing={album}
         stage={{ clientWidth: 411 } as HTMLElement}
@@ -35,4 +35,14 @@ const sleeve = (isPlaying: boolean) =>
 test('an open sleeve has its own edit button, on the player or off it', () => {
   assert.match(sleeve(true), /<button[^>]*aria-label="Edit this record"/);
   assert.match(sleeve(false), /<button[^>]*aria-label="Edit this record"/);
+});
+
+// Without a layer of its own, a heading's z-index lifts it over the front cover while the sleeve is shut.
+test('the side headings stay in the layer of their own page, under the front cover', () => {
+  const client = new QueryClient();
+  client.setQueryData(['record-details', '1'], { songs: [{ disc: 1, number: 'A1', title: 'Plainsong', seconds: 312 }] });
+  const [beforeHeading, afterHeading] = sleeve(true, client).split('Side A');
+  assert.ok(afterHeading, 'the side heading is shown');
+  const page = beforeHeading.match(/<div class="([^"]*overflow-y-auto[^"]*)"/)?.[1] ?? '';
+  assert.match(page, /(^| )isolate( |$)/);
 });
