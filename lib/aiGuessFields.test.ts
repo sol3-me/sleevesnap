@@ -4,8 +4,6 @@ import type { ScanVisionSuggestion } from '../types.js';
 import {
   applyFieldEdit,
   bestGuess,
-  confidenceTier,
-  confidenceTierLabel,
   fieldAlternates,
   guessBadge,
   guessToFields,
@@ -20,31 +18,6 @@ function guess(overrides: Partial<ScanVisionSuggestion>): ScanVisionSuggestion {
     ...overrides,
   };
 }
-
-// ── confidenceTier ────────────────────────────────────────────────────────────
-
-test('confidenceTier maps the same bands the scanner has always shown', () => {
-  assert.equal(confidenceTier(0.95), 'high');
-  assert.equal(confidenceTier(0.85), 'high');
-  assert.equal(confidenceTier(0.7), 'medium');
-  assert.equal(confidenceTier(0.6), 'medium');
-  assert.equal(confidenceTier(0.4), 'low');
-  assert.equal(confidenceTier(0.35), 'low');
-  assert.equal(confidenceTier(0.1), 'guess');
-  assert.equal(confidenceTier(undefined), 'guess');
-});
-
-test('confidenceTier clamps out-of-range values instead of misbanding them', () => {
-  assert.equal(confidenceTier(1.5), 'high');
-  assert.equal(confidenceTier(-0.2), 'guess');
-});
-
-test('confidenceTierLabel gives each band a human-readable label', () => {
-  assert.equal(confidenceTierLabel('high'), 'High');
-  assert.equal(confidenceTierLabel('medium'), 'Medium');
-  assert.equal(confidenceTierLabel('low'), 'Low');
-  assert.equal(confidenceTierLabel('guess'), 'Total Guess');
-});
 
 // ── rankGuesses / bestGuess ───────────────────────────────────────────────────
 

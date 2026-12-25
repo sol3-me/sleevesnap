@@ -1,13 +1,11 @@
 import React from 'react';
-import { ConfidenceTier, guessBadge, rankGuesses } from '../lib/aiGuessFields';
+import { GuessStanding, guessBadge, rankGuesses } from '../lib/aiGuessFields';
 import { ScanVisionSuggestion } from '../types';
 
-/** Confidence-tier colour classes, tuned for the app's dark theme. */
-const TIER_STYLES: Record<ConfidenceTier, { text: string; chipBg: string; chipBorder: string }> = {
-  high: { text: 'text-green-400', chipBg: 'bg-green-500/10', chipBorder: 'border-green-500/40' },
-  medium: { text: 'text-amber-400', chipBg: 'bg-amber-500/10', chipBorder: 'border-amber-500/40' },
-  low: { text: 'text-red-400', chipBg: 'bg-red-500/10', chipBorder: 'border-red-500/40' },
-  guess: { text: 'text-gray-400', chipBg: 'bg-white/5', chipBorder: 'border-white/15' },
+const STANDING_STYLES: Record<GuessStanding, string> = {
+  matched: 'border-green-500/50 bg-green-500/15 text-green-300',
+  found: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  unknown: 'border-white/15 bg-white/5 text-gray-300',
 };
 
 interface AiGuessChipsProps {
@@ -17,23 +15,22 @@ interface AiGuessChipsProps {
 }
 
 /**
- * Whole-guess chips, colour-coded by confidence; ✓ = found on MusicBrainz.
+ * Whole-guess chips, coloured by what came of each guess.
  * Split out from AiGuessSearchFields so the scan result page can show these
  * suggestions and the editable search fields as visually separate groups.
  */
 export const AiGuessChips: React.FC<AiGuessChipsProps> = ({ guesses, onApplyGuess }) => (
   <div className="flex flex-wrap gap-2">
     {rankGuesses(guesses).map((guess, idx) => {
-      const { tier, label } = guessBadge(guess);
-      const style = TIER_STYLES[tier];
+      const { standing, label } = guessBadge(guess);
       return (
         <button
           key={`${guess.artist}-${guess.title}-${idx}`}
           onClick={() => onApplyGuess(guess)}
-          className={`px-3 py-1.5 rounded-full border text-xs transition-colors ${style.chipBg} ${style.chipBorder} ${style.text}`}
+          className={`rounded-xl border px-3 py-1.5 text-left text-xs transition-colors ${STANDING_STYLES[standing]}`}
         >
-          {`${guess.artist} - ${guess.title}`}
-          <span className="ml-1 whitespace-nowrap opacity-75">{label}</span>
+          <span className="block font-medium">{`${guess.artist} - ${guess.title}`}</span>
+          <span className="block opacity-80">{label}</span>
         </button>
       );
     })}

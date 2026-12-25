@@ -10,13 +10,25 @@ export function withMatchesFirst(groups: SearchResultGroup[], matches: string[],
   return [...groups.filter(isMatch), ...extra.filter((group) => isNew(group) && isMatch(group)), ...groups.filter((group) => !isMatch(group))];
 }
 
-/**
- * What the scan learned by comparing covers with these results, or undefined
- * if they didn't come from one of its guesses or couldn't be compared.
- */
-export function coversFromScan(
-  _guesses: ScanVisionSuggestion[],
-  _groups: SearchResultGroup[] | undefined,
-): { matches: string[]; isMatchedElsewhere: boolean } | undefined {
-  return undefined;
+/** The guess that brought these results, if they came from one. */
+export function guessBehind(guesses: ScanVisionSuggestion[], groups: SearchResultGroup[]): ScanVisionSuggestion | undefined {
+  const isSame = (found: SearchResultGroup[] = []) =>
+    found.length === groups.length && found.every(({ releaseGroupId }, i) => releaseGroupId === groups[i]!.releaseGroupId);
+  return groups.length > 0 ? guesses.find((guess) => isSame(guess.matchedGroups) || isSame(guess.similarGroups)) : undefined;
+}
+
+export interface CoversFromScan {
+  /** Which of the results have the photo's cover. Undefined when the scan didn't compare them. */
+  matches?: string[];
+  /** True when the scan found the photo's cover, but for another guess. */
+  isMatchedElsewhere: boolean;
+}
+
+/** What the scan already knows about the covers of these results. */
+export function coversFromScan(guesses: ScanVisionSuggestion[], groups: SearchResultGroup[]): CoversFromScan {
+  const source = guessBehind(guesses, groups);
+  return {
+    matches: source?.coverMatchIds,
+    isMatchedElsewhere: guesses.some((guess) => guess !== source && (guess.coverMatchIds ?? []).length > 0),
+  };
 }
