@@ -157,8 +157,12 @@ export async function matchingCovers(photo: Buffer, covers: Cover[]): Promise<st
 }
 
 /** An album's front cover from the Cover Art Archive, or null if it has none. */
-export async function fetchCover(releaseGroupId: string, appName: string, timeoutMs = 8_000): Promise<Buffer | null> {
-  const res = await fetch(`https://coverartarchive.org/release-group/${releaseGroupId}/front-250`, {
+export const fetchCover = (releaseGroupId: string, appName: string, timeoutMs?: number) =>
+  fetchFrontCover(`release-group/${releaseGroupId}`, appName, timeoutMs);
+
+/** The front cover of `release-group/<id>` or `release/<id>`, or null if it has none. */
+export async function fetchFrontCover(path: string, appName: string, timeoutMs = 8_000): Promise<Buffer | null> {
+  const res = await fetch(`https://coverartarchive.org/${path}/front-250`, {
     headers: { 'User-Agent': userAgent(appName) },
     signal: AbortSignal.timeout(timeoutMs),
   });

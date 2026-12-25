@@ -16,11 +16,13 @@ import { UnmatchedForm } from '../components/UnmatchedForm';
 import { isDemo } from '../lib/demo/isDemo';
 import { DemoSleeves } from './DemoSleeves';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
+import { LiveLookup } from '../components/LiveLookup';
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
 import { useSaveAlbumMutation, useSaveUnmatchedMutation } from '../hooks/useCollection';
 import { useCoverMatches } from '../hooks/useCoverMatches';
 import { useFeatures } from '../hooks/useFeatures';
+import { useLiveCovers } from '../hooks/useLiveCovers';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { applyFieldEdit, bestGuess, guessToFields } from '../lib/aiGuessFields';
@@ -160,7 +162,8 @@ export const Scanner: React.FC<ScannerProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const isMounted = useRef(true);
   const { ring, onPointerDown } = useTapToFocus(videoRef);
-  const { sleeveStraightening } = useFeatures();
+  const { liveLookup, sleeveStraightening } = useFeatures();
+  const liveCovers = useLiveCovers(liveLookup);
 
   const [stage, setStage] = useState<Stage>('capture');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -552,6 +555,13 @@ export const Scanner: React.FC<ScannerProps> = ({
     if (guess.matchedGroups?.length) showResults(intent, guess.matchedGroups, false);
     else if (guess.similarGroups) showResults(intent, guess.similarGroups, true);
     else void runGroupedSearch(intent);
+  };
+
+  /** From the live camera to the search form, without a photo. */
+  const searchByName = () => {
+    stopCamera();
+    flushSync(() => setStage('no_match'));
+    editTitle();
   };
 
   /** Opens the form on the title, which is usually the part that's wrong. */
@@ -970,6 +980,17 @@ export const Scanner: React.FC<ScannerProps> = ({
 
             {frameRect.size > 0 && <ViewfinderFrame square={frameRect} isCapturing={false} />}
             <FocusRing at={ring} />
+            {liveCovers && collection && frameRect.size > 0 && (
+              <LiveLookup
+                videoRef={videoRef}
+                containerRef={videoContainerRef}
+                square={frameRect}
+                covers={liveCovers}
+                collection={collection}
+                onOpen={(album) => onAlreadyInCollection(album.cover)}
+                onSearch={searchByName}
+              />
+            )}
           </div>
 
           {/* Controls — in normal document flow so they can never be clipped by an

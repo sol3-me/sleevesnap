@@ -1,7 +1,7 @@
 import { toUploadPhoto } from './resizePhoto';
 import { findSleeveCorners } from './sleeveCorners';
 import { straighten } from './straighten';
-import { FRAME_RATIO, videoSquare } from './viewfinder';
+import { FRAME_RATIO, Square, videoSquare } from './viewfinder';
 
 /** Small enough to search quickly on a phone, with enough detail to place the corners. */
 const SEARCH_SIZE = 224;
@@ -22,13 +22,24 @@ export function takeSleevePhoto(video: HTMLVideoElement, container: DOMRect, sho
 
   // An angled sleeve pokes out of the frame, so take in what's around it too.
   // Grab it before searching, so the phone can't move in between.
-  const size = Math.round(frame.size / FRAME_RATIO);
-  const margin = (size - frame.size) / 2;
-  const area = drawSquare(video, frame.left - margin, frame.top - margin, size, size);
+  const { left, top, size, margin } = withMargin(frame);
+  const area = drawSquare(video, left, top, size, size);
   return (
     straightened(area) ??
     toUploadPhoto(area.canvas, { left: margin, top: margin, width: frame.size, height: frame.size })
   );
+}
+
+/** The viewfinder frame and the margin around it, small enough to look for a sleeve in while the camera runs. */
+export function viewToSearch(video: HTMLVideoElement, container: DOMRect): ImageData {
+  const { left, top, size } = withMargin(videoSquare(container, { width: video.videoWidth, height: video.videoHeight }));
+  return drawSquare(video, left, top, size, SEARCH_SIZE).getImageData(0, 0, SEARCH_SIZE, SEARCH_SIZE);
+}
+
+function withMargin(frame: Square) {
+  const size = Math.round(frame.size / FRAME_RATIO);
+  const margin = (size - frame.size) / 2;
+  return { left: frame.left - margin, top: frame.top - margin, size, margin };
 }
 
 /** Squares up a photo of a sleeve taken with the phone's own camera, or crops it if the corners aren't clear. */

@@ -13,18 +13,20 @@ import { searchGroupsByIntent, searchRouter, searchSimilarGroups, widerSleeveSea
 import { createCoverMatchesRouter } from './routes/coverMatches.js';
 import { createCoversRouter } from './routes/covers.js';
 import { createScanHistoryRouter } from './routes/scanHistory.js';
+import { createLiveLookupRouter } from './routes/liveLookup.js';
 import { createLandingRouter } from './routes/landing.js';
 import { createArtistsRouter } from './routes/artists.js';
 import { featuresRouter } from './routes/features.js';
 import { createFirebaseConfigSource } from './firebaseConfigSource.js';
-import { startLiveConfig } from './liveConfig.js';
+import { accessFor, startLiveConfig } from './liveConfig.js';
 import { startLandingWarmup } from './services/landingCovers.js';
 import { createStorageProvider } from './storage/index.js';
 import { createCapturesRouter } from './routes/captures.js';
 import { createAlbumGenreFiller } from './services/albumGenres.js';
 import { createRecordDetailsRouter } from './routes/recordDetails.js';
 import { createCaptureWorker } from './services/captures/captureWorker.js';
-import { fetchCover } from './services/coverMatch.js';
+import { fetchCover, fetchFrontCover } from './services/coverMatch.js';
+import { createSwatchFiller } from './services/coverSwatches.js';
 import { fetchRecordDetails, fetchReleaseGroupGenres } from './services/search/musicbrainzCatalogGateway.js';
 import { identifyVinyl } from './services/visionProvider/index.js';
 import { apiLimiter, createSignedInGuards } from './rateLimiters.js';
@@ -105,12 +107,19 @@ const albumGenreFiller = createAlbumGenreFiller({
   fetchGenres: (releaseGroupId) => fetchReleaseGroupGenres(releaseGroupId, musicBrainzAppName),
 });
 
+// Opening the collection also gets its covers ready for live lookup, so there's no wait at the shop.
+const swatchFiller = createSwatchFiller({
+  readPhoto: (key) => storage.get(key),
+  fetchArt: (path) => fetchFrontCover(path, musicBrainzAppName),
+});
+
 // API routes
 app.use(
   '/api/collection',
   signedIn.api,
-  (_req: Request, _res: Response, next: NextFunction) => {
+  (req: Request, _res: Response, next: NextFunction) => {
     albumGenreFiller.kick();
+    if (req.user && accessFor(req.user).features.liveLookup) swatchFiller.kick(req.user.uid);
     next();
   },
   collectionRouter,
@@ -126,6 +135,7 @@ app.use('/api/scan-history', signedIn.api, createScanHistoryRouter(storage));
 app.use('/api/search', signedIn.api, searchRouter);
 app.use('/api/artists', signedIn.api, createArtistsRouter());
 app.use('/api/features', signedIn.api, featuresRouter);
+app.use('/api/live-lookup', signedIn.api, createLiveLookupRouter(swatchFiller));
 app.use('/api/captures', signedIn.captures, createCapturesRouter(storage, captureWorker));
 app.use('/api/covers', signedIn.api, createCoversRouter(storage));
 app.use(
