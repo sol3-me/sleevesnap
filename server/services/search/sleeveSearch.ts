@@ -102,3 +102,17 @@ export function closestAlbums<T extends Album>({ title = '', artist = '', year =
     .sort((a, b) => b.score - a.score)
     .map(({ album }) => album);
 }
+
+/**
+ * Queries for finding an album by its cover, each going less by what the
+ * sleeve seemed to say: anything like it, then whatever the title is, then
+ * whoever the artist is.
+ */
+export function buildWiderQueries({ title = '', artist = '' }: SleeveDetails): string[] {
+  const loose = buildLooseQuery({ title, artist });
+  const artistWords = words(artist);
+  if (artistWords.length === 0 || isPlaceholderArtist(artist)) return loose ? [loose] : [];
+  // "Official" leaves out bootlegs, which can outnumber a popular artist's own albums.
+  const byArtist = `artist:"${artistWords.join(' ')}" AND primarytype:album AND status:official`;
+  return [loose, byArtist, buildLooseQuery({ title })].filter(Boolean);
+}
