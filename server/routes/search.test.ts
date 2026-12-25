@@ -1609,6 +1609,14 @@ test('a misread artist or a misread title still finds the album', async () => {
     assert.deepEqual(wrongTitle.ids, ['r'], "the same artist's albums are worth showing");
 });
 
+test("the right artist's nearly right title beats a stranger's exact one", async () => {
+    const { ids } = await searchSleeve({ title: 'Rated X', artist: 'Queens of the Stone Age' }, [
+        [],
+        [album('stranger', 'Rated X', 'Miles Davis'), album('r', 'Rated R', 'Queens of the Stone Age')],
+    ]);
+    assert.deepEqual(ids, ['r', 'stranger']);
+});
+
 test('words that mean something in a search query are only words in a title', async () => {
     const { asked } = await searchSleeve({ title: 'Love OR Money NOT Both', artist: 'X' }, []);
     assert.doesNotMatch(asked[1], / (OR|AND) (OR|NOT|AND) /);
