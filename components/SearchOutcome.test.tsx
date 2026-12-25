@@ -28,7 +28,7 @@ test('finding nothing always leaves something to do', () => {
   const html = outcome(0, true);
   assert.match(html, /<button[^>]*>Edit the title/);
   assert.match(html, /<button[^>]*>Take another photo/);
-  assert.match(html, /href="https:\/\/musicbrainz\.org\/release\/add"/);
+  assert.doesNotMatch(html, /<a /, 'nobody should be sent out of the app to do admin');
 });
 
 test('a confident guess with no match is not shown as High anywhere', () => {
