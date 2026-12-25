@@ -54,6 +54,14 @@ function likeness(a: string, b: string): number {
   return (2 * left.filter((word) => right.has(word)).length) / (left.length + right.size);
 }
 
+/** How much of the wanted title's start the other shares, from 0 to 1. */
+function sharedStart(wanted: string, other: string): number {
+  const left = keyWords(wanted);
+  const right = keyWords(other);
+  const firstDifference = left.findIndex((word, i) => word !== right[i]);
+  return left.length === 0 || firstDifference === -1 ? 1 : firstDifference / left.length;
+}
+
 /**
  * One query for anything that might be the album: any of the title's words, or
  * the same artist. It's deliberately broad, so pass the results to closestAlbums.
@@ -82,8 +90,8 @@ export function closestAlbums<T extends Album>({ title = '', artist = '', year =
       return {
         album,
         isSimilar: byTitle >= MIN_TITLE_LIKENESS || byArtist >= MIN_ARTIST_LIKENESS,
-        // The title says more than the artist, and the year only settles ties.
-        score: byTitle + byArtist / 2 + (sameYear ? 0.01 : 0),
+        // The title says more than the artist. Ties go to the title that starts the same way, then to the year.
+        score: byTitle + byArtist / 2 + sharedStart(title, album.title) / 20 + (sameYear ? 0.001 : 0),
       };
     })
     .filter(({ isSimilar }) => isSimilar)
