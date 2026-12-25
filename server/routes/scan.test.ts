@@ -799,8 +799,8 @@ test('POST /api/scan says the AI is being asked before the AI has answered', asy
     assert.equal(heardBeforeAnswer, true);
     assert.deepEqual(events.slice(0, -1).map((event) => event.progress), [
       { step: 'ai' },
-      { step: 'musicbrainz', bestGuess: 'Rated R', checked: 0, total: 1 },
-      { step: 'musicbrainz', bestGuess: 'Rated R', checked: 1, total: 1 },
+      { step: 'musicbrainz', bestGuess: 'Rated R', checked: 0, total: 1, compared: 0 },
+      { step: 'musicbrainz', bestGuess: 'Rated R', checked: 1, total: 1, compared: 0 },
     ]);
     assert.equal(events.at(-1).result.vision.guesses[0].validated, true);
   } finally {
@@ -852,7 +852,7 @@ test('POST /api/scan says which guess led to an album with the cover in the phot
     const [ratedR, sftd] = events.at(-1).result.vision.guesses;
     assert.deepEqual(sftd.coverMatchIds, [THE_GAME]);
     assert.deepEqual(ratedR.coverMatchIds, []);
-    assert.equal(events.findLast(({ progress }) => progress)?.progress.compared, 2);
+    assert.equal(events.at(-2).progress.compared, 2);
   } finally {
     await closeServer(server);
   }
