@@ -22,6 +22,7 @@ import {
   type RoomPaint,
 } from './paint';
 import { PLAIN_VINYL, type ShelfSettings } from './settings';
+import { spaceTags, tagSize } from './tags';
 
 /** How much a sleeve grows as it comes out, on a wide screen. */
 const SLEEVE_GROWTH = 0.1;
@@ -33,8 +34,10 @@ const FULL_CIRCLE = Math.PI * 2;
 const SPIN_SECONDS = 3.2;
 const PHONE_WIDTH = 600;
 const BADGE_REACH = 24;
-/** Space for the divider tags, which hang below their shelf. */
-const TAG_ROOM = 52;
+/** The divider tags cover the front of the board they hang on. */
+const TAG_HEIGHT = BOARD;
+/** Space below a shelf, so its board and tags are clear of the edge. */
+const TAG_ROOM = 32;
 const PENCIL = new Path2D('M-7 7l1-4L3-6a2 2 0 0 1 3 3L-3 6zM1-4l3 3');
 const TURNTABLE = new Path2D('M-9-7h18v14h-18zM-6 0a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M-2 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M6.5-4v5l-2 2.5');
 
@@ -682,35 +685,36 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     });
   }
 
-  /** Tabs that hang over the front of the shelf, narrower where the next one is close. */
+  /** Tags on the front of the shelf, all one size however few records are behind them. */
   function drawDividers(makeRoomOn: Array<ReturnType<typeof makeRoom>>, seen: Box) {
     const { dividerColour, theme } = settings();
-    const tabs = [...(view?.dividers ?? [])].map(([index, text]) => {
-      const { row, x } = bookcase.spines[index];
-      const { left } = bookcase.rows[row];
-      return { text, row, x: clamp(left + POST + makeRoomOn[row](index, x), left + 8, left + bookcase.oneWidth - 30) };
-    });
+    const dividers = [...(view?.dividers ?? [])];
+    if (dividers.length === 0) return;
     g.textBaseline = 'middle';
     g.textAlign = 'center';
-    tabs.forEach(({ text, row, x }, place) => {
-      const y = bookcase.rows[row].top + BOARD + OPENING - 3;
-      if (y + 60 < seen.y || y > seen.y + seen.height) return;
-      const next = tabs[place + 1];
-      const space = (next?.row === row ? next.x : bookcase.rows[row].left + bookcase.oneWidth) - x - 1.5;
-      g.font = `700 25px ${themeFont(theme)}`;
-      const textWidth = g.measureText(text).width;
-      const wide = Math.min(Math.max(36, textWidth + 18), space);
-      if (wide < 12) return;
-      const size = Math.min(1, (wide - 3) / textWidth);
-      g.fillStyle = '#0005';
-      g.fillRect(x + 2, y + 4, wide, 45);
-      g.fillStyle = dividerColour;
-      g.fillRect(x, y, wide, 45);
-      g.fillStyle = '#fff3';
-      g.fillRect(x, y, wide, 2);
-      g.fillStyle = isLight(dividerColour) ? '#1c1410' : '#ffffff';
-      g.font = `700 ${25 * size}px ${themeFont(theme)}`;
-      g.fillText(text, x + wide / 2, y + 23.5);
+    g.font = `700 100px ${themeFont(theme)}`;
+    const { wide, font } = tagSize(Math.max(...dividers.map(([, text]) => g.measureText(text).width / 100)));
+    g.font = `700 ${font}px ${themeFont(theme)}`;
+    bookcase.rows.forEach(({ start, end, left, top }, row) => {
+      const y = top + BOARD + OPENING;
+      if (y + TAG_HEIGHT < seen.y || y > seen.y + seen.height) return;
+      // An open sleeve can push records off the end of the shelf, and their tags go with them.
+      const onRow = dividers
+        .filter(([index]) => index >= start && index < end)
+        .map(([index, text]) => ({ text, at: left + POST + makeRoomOn[row](index, bookcase.spines[index].x) }))
+        .filter(({ at }) => at > left + POST - SPINE && at < left + bookcase.oneWidth - POST);
+      const places = spaceTags(onRow.map(({ at }) => at), wide, left + 8, left + bookcase.oneWidth - 8);
+      onRow.forEach(({ text }, place) => {
+        const x = places[place];
+        g.fillStyle = '#0005';
+        g.fillRect(x + 1, y + 2, wide, TAG_HEIGHT);
+        g.fillStyle = dividerColour;
+        g.fillRect(x, y, wide, TAG_HEIGHT);
+        g.fillStyle = '#fff3';
+        g.fillRect(x, y, wide, 1);
+        g.fillStyle = isLight(dividerColour) ? '#1c1410' : '#ffffff';
+        g.fillText(text, x + wide / 2, y + TAG_HEIGHT / 2 + 0.5);
+      });
     });
     g.textAlign = 'left';
   }
