@@ -21,6 +21,7 @@ import {
   type Picture,
   type RoomPaint,
 } from './paint';
+import { phoneFraming } from './phoneFraming';
 import { PLAIN_VINYL, type ShelfSettings } from './settings';
 import { spaceTags, tagSize } from './tags';
 
@@ -258,23 +259,13 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     return { x: playerX() + wide + 22, y: -WALL_SLEEVE, ...size };
   };
 
-  /** How much of a phone's view is above and below the bottom of the shelf you're on, in shelf units. */
-  function phoneView() {
-    const tall = height / near;
-    const below = Math.max(44, tall * 0.3 - 78);
-    return { above: tall - below, below };
-  }
-
   function pose(index: number, out: number): Pose {
     const { tilt } = bookcase.spines[index];
     const { left } = bookcase.rows[bookcase.spines[index].row];
     const [x, base] = [slotX(index), baseOf(index)];
     const straightened = tilt * (1 - Math.min(1, out * 3));
     if (isPhone) {
-      // Held up above its shelf, so every spine stays in reach of a thumb.
-      const { above } = phoneView();
-      const size = clamp((above - SLEEVE - 46) / SLEEVE, 0.85, 1.4);
-      const lift = Math.min(SLEEVE + 28, above - 8 - SLEEVE * size);
+      const { size, lift } = phoneFraming(height / near);
       const turned = clamp((out - 0.12) / 0.88, 0, 1);
       const outX = left + (bookcase.oneWidth - SLEEVE * size * (1 + RECORD_OUT)) / 2;
       return {
@@ -411,7 +402,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     const x = clamp(slotX(index), middle - slack, middle + slack);
     // With only just enough height for one shelf, sit a little lower to fit its tags.
     const lower = height / near < ROW + TAG_ROOM * 2 ? 12 : -14;
-    const y = isPhone ? base + phoneView().below - height / near / 2 : base - OPENING / 2 + lower;
+    const y = isPhone ? base + phoneFraming(height / near).below - height / near / 2 : base - OPENING / 2 + lower;
     if (seconds === 0) {
       settle(eyeX, x);
       settle(eyeY, y);
