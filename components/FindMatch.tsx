@@ -18,6 +18,8 @@ interface FindMatchProps {
 export function FindMatch({ album, onMatched }: FindMatchProps) {
   const { title, artist } = album;
   const [chosen, setChosen] = useState<SearchResultGroup | null>(null);
+  // The photo taken when it was saved, if there was one.
+  const [sleeve] = useState(() => (album.cover.coverSource === 'user' ? { recordId: album.cover.id } : undefined));
   const matchAlbum = useMatchAlbumMutation();
   const { data, isFetching, refetch } = useQuery({
     queryKey: ['match-suggestions', title, artist],
@@ -47,6 +49,7 @@ export function FindMatch({ album, onMatched }: FindMatchProps) {
           groups={data.groups}
           isLoose={data.isLoose ?? false}
           disabled={matchAlbum.isPending}
+          sleeve={sleeve}
           onChoose={setChosen}
         />
       ) : isFetching ? (

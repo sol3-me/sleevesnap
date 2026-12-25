@@ -429,6 +429,8 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
         const record = await ownedSleeve(base64Image, state.collection);
         return record ? { matched: true, record } : { matched: false, limitReached: true };
       }],
+      ['POST', /^\/api\/cover-matches$/, () => ({ matches: [] })],
+      ['POST', /^\/api\/cover-matches\/wider$/, () => ({ groups: [] })],
       ['GET', /^\/api\/scan\/quota$/, () => ({ used: 0, limit: 0, remaining: 0, canReset: false })],
       // Only photos an AI has looked at are kept there, so the demo never has any.
       ['GET', /^\/api\/scan-history$/, () => ({ entries: [] })],
