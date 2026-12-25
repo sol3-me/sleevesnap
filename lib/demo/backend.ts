@@ -40,6 +40,19 @@ export interface DemoState {
   collection: VinylRecord[];
   settings: UserSettings;
   captures: CaptureItem[];
+  /** Matches that can be undone, oldest first. Missing in a visit that began before they could be. */
+  matches?: PastMatch[];
+}
+
+/** A match, as PastMatch in server/routes/collection.ts. Only one record is ever matched at a time here. */
+interface PastMatch {
+  /** The record it ended up in. */
+  heirId: string;
+  at: number;
+  joined: boolean;
+  before: VinylRecord;
+  heirBefore: VinylRecord;
+  heirAfter: VinylRecord;
 }
 
 export interface DemoBackendDeps {
@@ -210,12 +223,13 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
   }
 
   function routes(catalog: DemoCatalog, state: DemoState): Array<[method: string, path: RegExp, handler: Handler]> {
+    const matches = (state.matches ??= []);
     const find = (id: string) => {
       const record = state.collection.find((owned) => owned.id === id);
       if (!record) throw new Refused(404, 'Record not found');
       return record;
     };
-    const change = (id: string, changes: Partial<VinylRecord>) => ({ record: Object.assign(find(id), changes) });
+    const change = (id: string, changes: Partial<VinylRecord>) => ({ record: withMatch(Object.assign(find(id), changes)) });
     const albumYear = (albumId: string) =>
       catalog.groups.find(({ releaseGroupId }) => releaseGroupId === albumId)?.firstReleaseDate?.slice(0, 4);
     const isDuplicate = ({ musicBrainzId, artist, title }: VinylRecord) =>
@@ -254,6 +268,13 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       if (record.coverSource === 'user' && heir.coverSource !== 'user') {
         Object.assign(heir, { coverUrl: record.coverUrl, thumbnailUrl: record.thumbnailUrl, coverSource: 'user' });
       }
+      for (const match of matches) if (match.heirId === record.id) match.heirId = heir.id;
+    };
+
+    /** A record as it's sent, with the latest match that ended up in it. */
+    const withMatch = (record: VinylRecord): VinylRecord => {
+      const match = matches.filter(({ heirId }) => heirId === record.id).at(-1);
+      return match ? { ...record, matchedFrom: { artist: match.before.artist, title: match.before.title, at: match.at, joined: match.joined } } : record;
     };
 
     /** As PUT /api/collection/albums/:id: these become the owned editions, reusing the records already there. */
@@ -332,13 +353,55 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       if (unmatched.releaseGroupId) throw new Refused(409, 'Album is already matched');
       const owned = state.collection.filter((record) => record.releaseGroupId === releaseGroupId);
       const isOwnCover = unmatched.coverSource === 'user';
+      const remember = (heir: VinylRecord, change: () => void) => {
+        const [before, heirBefore] = [{ ...unmatched }, { ...heir }];
+        change();
+        matches.push({ heirId: heir.id, at: now(), joined: owned.length > 0, before, heirBefore, heirAfter: { ...heir } });
+      };
       if (owned.length > 0) {
-        passOn(unmatched, owned[0]);
+        remember(owned[0], () => passOn(unmatched, owned[0]));
         state.collection = state.collection.filter((record) => record !== unmatched);
         return { records: owned };
       }
       const { id: _id, dateAdded: _date, coverUrl, coverSource: _source, ...album } = withoutEdition(releaseGroupId, artist, title, releaseDate);
-      Object.assign(unmatched, album, !isOwnCover && { coverUrl });
+      remember(unmatched, () => Object.assign(unmatched, album, !isOwnCover && { coverUrl }));
+      return { records: [unmatched] };
+    };
+
+    /** As POST /api/collection/:id/unmatch. */
+    const unmatchAlbum: Handler = ([id]) => {
+      const { releaseGroupId } = find(id);
+      if (!releaseGroupId) throw new Refused(409, 'Album is not matched');
+      const records = state.collection.filter((record) => record.releaseGroupId === releaseGroupId);
+      const match = matches.filter(({ heirId }) => records.some((record) => record.id === heirId)).at(-1);
+      if (match) matches.splice(matches.indexOf(match), 1);
+
+      let unmatched: VinylRecord;
+      if (match?.joined) {
+        const { heirBefore, heirAfter } = match;
+        const heir = find(match.heirId);
+        if (heir.dateAdded === heirAfter.dateAdded) heir.dateAdded = heirBefore.dateAdded;
+        if (heirBefore.coverUrl !== heirAfter.coverUrl && heir.coverUrl === heirAfter.coverUrl) {
+          const { coverUrl, thumbnailUrl, coverSource } = heirBefore;
+          Object.assign(heir, { coverUrl, thumbnailUrl, coverSource });
+        }
+        unmatched = match.before;
+        state.collection.push(unmatched);
+      } else {
+        const own = records.find(({ coverSource }) => coverSource === 'user');
+        const [{ id: firstId, artist, title, releaseGroupTitle, vinyl }] = records;
+        unmatched = {
+          id: firstId,
+          artist: match?.before.artist ?? artist,
+          title: match?.before.title ?? releaseGroupTitle ?? title,
+          dateAdded: Math.min(...records.map(({ dateAdded }) => dateAdded)),
+          vinyl,
+          ...(own ? { coverUrl: own.coverUrl, coverSource: 'user' } : { coverSource: 'musicbrainz' }),
+        };
+        state.collection = [...state.collection.filter((record) => !records.includes(record)), unmatched];
+      }
+      const isTaken = state.collection.some((record) => record !== unmatched && sameName(record.artist, unmatched.artist) && sameName(record.title, unmatched.title));
+      if (isTaken) unmatched.title += ' (unmatched)';
       return { records: [unmatched] };
     };
 
@@ -369,7 +432,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
     };
 
     return [
-      ['GET', /^\/api\/collection$/, () => [...state.collection].sort((a, b) => b.dateAdded - a.dateAdded)],
+      ['GET', /^\/api\/collection$/, () => state.collection.map(withMatch).sort((a, b) => b.dateAdded - a.dateAdded)],
       ['POST', /^\/api\/collection$/, (_params, record) => {
         if (!add(record)) throw new Refused(409, 'Record already in collection');
         return { success: true };
@@ -385,6 +448,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       ['PUT', /^\/api\/collection\/albums\/([^/]+)$/, saveAlbum],
       ['POST', /^\/api\/collection\/unmatched$/, saveUnmatched],
       ['POST', /^\/api\/collection\/([^/]+)\/match$/, matchAlbum],
+      ['POST', /^\/api\/collection\/([^/]+)\/unmatch$/, unmatchAlbum],
       ['DELETE', /^\/api\/collection\/([^/]+)$/, ([id]) => {
         state.collection = state.collection.filter((record) => record.id !== id);
         return { success: true };

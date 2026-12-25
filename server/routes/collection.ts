@@ -35,6 +35,31 @@ interface CollectionRow {
   notes: string | null;
   phash: string | null;
   vinyl: string | null;
+  /** PastMatch[] as JSON, oldest first: the matches that ended up in this row, so they can be undone. */
+  match_history: string | null;
+}
+
+/** One match, with everything it overwrote or removed. */
+interface PastMatch {
+  /** When it was made, in milliseconds. */
+  at: number;
+  /** Whether the album it was matched to was already owned. */
+  joined: boolean;
+  /** The unmatched album's rows from before: those that were linked, and those folded into another row. */
+  linked: CollectionRow[];
+  folded: CollectionRow[];
+  /** Rows of the already owned album that took something over from a folded one. */
+  heirs: Array<{ before: CollectionRow; after: CollectionRow }>;
+}
+
+const pastMatches = (row: CollectionRow) => JSON.parse(row.match_history ?? '[]') as PastMatch[];
+const historyColumn = (matches: PastMatch[]) => (matches.length > 0 ? JSON.stringify(matches) : null);
+
+function matchedFrom(row: CollectionRow) {
+  const match = pastMatches(row).at(-1);
+  if (!match) return undefined;
+  const [{ artist, title }] = [...match.linked, ...match.folded];
+  return { artist, title, at: match.at, joined: match.joined };
 }
 
 function rowToRecord(row: CollectionRow) {
@@ -62,6 +87,7 @@ function rowToRecord(row: CollectionRow) {
     dateAdded: row.date_added,
     notes: row.notes ?? undefined,
     vinyl: row.vinyl ? (JSON.parse(row.vinyl) as VinylLook) : undefined,
+    matchedFrom: matchedFrom(row),
   };
 }
 
@@ -280,6 +306,7 @@ function foldInto(heirId: string, row: CollectionRow): void {
     notes: heir.notes ?? row.notes,
     phash: takesCover ? row.phash : (heir.phash ?? row.phash),
     ...(takesCover && { cover_url: row.cover_url, thumbnail_url: row.thumbnail_url, cover_source: 'user' }),
+    match_history: historyColumn([...pastMatches(heir), ...pastMatches(row)].sort((a, b) => a.at - b.at)),
   });
   db.prepare('DELETE FROM collection WHERE id = ?').run(row.id);
 }
@@ -482,7 +509,8 @@ collectionRouter.post('/:id/match', (req, res) => {
   };
 
   const savedIds = db.transaction(() => {
-    const owned = collection.filter((row) => row.release_group_id === releaseGroupId);
+    const alreadyOwned = collection.filter((row) => row.release_group_id === releaseGroupId);
+    const owned = [...alreadyOwned];
     const editions = rows.filter((row) => row.musicbrainz_id !== null);
     for (const row of editions) {
       const same = owned.find(({ musicbrainz_id }) => musicbrainz_id === row.musicbrainz_id);
@@ -509,11 +537,161 @@ collectionRouter.post('/:id/match', (req, res) => {
         owned.push(row);
       }
     }
+    const keeper = rowById(owned[0].id)!;
+    const isLinked = (row: CollectionRow) => owned.includes(row);
+    const match: PastMatch = {
+      at: Date.now(),
+      joined: alreadyOwned.length > 0,
+      linked: rows.filter(isLinked),
+      folded: rows.filter((row) => !isLinked(row)),
+      heirs: alreadyOwned
+        // The history is kept apart, or each match would hold a copy of all those before it.
+        .map((row) => ({ before: { ...row, match_history: null }, after: { ...rowById(row.id)!, match_history: null } }))
+        .filter(({ before, after }) => JSON.stringify(before) !== JSON.stringify(after)),
+    };
+    updateRow(keeper.id, { match_history: historyColumn([...pastMatches(keeper), match]) });
     return owned.map((row) => row.id);
   })();
   fillAlbumYears();
 
   res.json({ records: savedAlbum(savedIds) });
+});
+
+const rowById = (id: string) => db.prepare('SELECT * FROM collection WHERE id = ?').get(id) as CollectionRow | undefined;
+
+/** What a row says about the album and edition it was linked to, all empty. */
+const UNLINKED = {
+  year: null,
+  album_year: null,
+  release_date: null,
+  genre: null,
+  format: null,
+  country: null,
+  release_status: null,
+  edition: null,
+  musicbrainz_id: null,
+  release_group_id: null,
+  release_group_title: null,
+  release_group_url: null,
+  release_url: null,
+  discogs_url: null,
+} satisfies RowChanges;
+
+/** A row's cover when it's the user's own photo, and otherwise none: the official one is of the wrong album. */
+function ownCover(row: CollectionRow): Pick<CollectionRow, 'cover_url' | 'thumbnail_url' | 'cover_source' | 'phash'> {
+  const isOwn = (url: string | null) => url !== null && /\/covers\/(scans|captures|collection-covers)\//.test(url);
+  if (row.cover_source === 'user' || isOwn(row.cover_url)) {
+    const thumbnail = isOwn(row.thumbnail_url) ? row.thumbnail_url : null;
+    return { cover_url: row.cover_url, thumbnail_url: thumbnail, cover_source: 'user', phash: row.phash };
+  }
+  // "Add many" keeps its photo as the thumbnail.
+  if (isOwn(row.thumbnail_url)) return { cover_url: row.thumbnail_url, thumbnail_url: null, cover_source: 'user', phash: row.phash };
+  return { cover_url: null, thumbnail_url: null, cover_source: 'musicbrainz', phash: null };
+}
+
+/** Folds the wrong album's other rows into the one that stays, without their official covers. */
+function foldUnlinked(heirId: string, rows: CollectionRow[]): void {
+  for (const row of rows) foldInto(heirId, { ...row, ...ownCover(row), match_history: null });
+}
+
+/** Puts a linked row back to what it was, except for what the user has changed since. */
+function unlinkRow(current: CollectionRow, before: CollectionRow): void {
+  const hasNewCover = current.cover_source === 'user' && current.cover_url !== before.cover_url;
+  updateRow(current.id, {
+    ...before,
+    date_added: current.date_added,
+    notes: current.notes,
+    vinyl: current.vinyl,
+    ...(hasNewCover && ownCover(current)),
+  });
+}
+
+/** Takes the album that was matched back out of the one it joined. Returns its rows. */
+function separate(match: PastMatch): string[] {
+  for (const row of match.folded) insertRow(row as CollectionRow & { user_id: string });
+  for (const row of match.linked) {
+    const current = rowById(row.id);
+    if (current) unlinkRow(current, row);
+    else insertRow(row as CollectionRow & { user_id: string });
+  }
+  for (const { before, after } of match.heirs) {
+    const current = rowById(before.id);
+    if (!current) continue;
+    const isUntouched = (column: keyof CollectionRow) => current[column] === after[column];
+    updateRow(current.id, {
+      ...(isUntouched('date_added') && { date_added: before.date_added }),
+      ...(isUntouched('notes') && { notes: before.notes }),
+      ...(after.cover_url !== before.cover_url &&
+        isUntouched('cover_url') && {
+          cover_url: before.cover_url,
+          thumbnail_url: before.thumbnail_url,
+          cover_source: before.cover_source,
+          phash: before.phash,
+        }),
+    });
+  }
+  return [...match.linked, ...match.folded].map((row) => row.id);
+}
+
+/** Puts a whole album back to what it was before its match. Returns its rows. */
+function unlinkAlbum(rows: CollectionRow[], match: PastMatch): string[] {
+  const survivors = match.linked.filter(({ id }) => rows.some((row) => row.id === id));
+  // The matched row may have been folded into another edition's since.
+  const restored = survivors.length > 0 ? survivors : [{ ...match.linked[0], id: rows[0].id }];
+  for (const before of restored) unlinkRow(rows.find(({ id }) => id === before.id)!, before);
+  foldUnlinked(restored[0].id, rows.filter((row) => restored.every(({ id }) => id !== row.id)));
+  for (const row of match.folded) insertRow(row as CollectionRow & { user_id: string });
+  return [...restored, ...match.folded].map((row) => row.id);
+}
+
+// POST /api/collection/:id/unmatch – undo the latest match of the album this
+// record is in, so it can be matched again. Answers with the unmatched album.
+// An album that was saved with its match has no earlier name to go back to, so
+// it keeps the one it has.
+collectionRouter.post('/:id/unmatch', (req, res) => {
+  const uid = requireUid(req, res);
+  if (!uid) return;
+
+  const collection = db.prepare('SELECT * FROM collection WHERE user_id = ? ORDER BY date_added').all(uid) as CollectionRow[];
+  const record = collection.find((row) => row.id === req.params.id);
+  if (!record) {
+    res.status(404).json({ error: 'Record not found' });
+    return;
+  }
+  if (record.release_group_id === null) {
+    res.status(409).json({ error: 'Album is not matched' });
+    return;
+  }
+
+  const rows = collection.filter((row) => row.release_group_id === record.release_group_id);
+  const latest = rows
+    .flatMap((row) => pastMatches(row).map((match, index) => ({ match, row, index })))
+    .sort((a, b) => a.match.at - b.match.at)
+    .at(-1);
+
+  const unmatchedIds = db.transaction(() => {
+    let ids: string[];
+    if (latest?.match.joined) {
+      updateRow(latest.row.id, { match_history: historyColumn(pastMatches(latest.row).filter((_, index) => index !== latest.index)) });
+      ids = separate(latest.match);
+    } else if (latest) {
+      ids = unlinkAlbum(rows, latest.match);
+    } else {
+      const [first, ...others] = rows;
+      updateRow(first.id, { ...UNLINKED, ...ownCover(first), title: first.release_group_title ?? first.title });
+      foldUnlinked(first.id, others);
+      ids = [first.id];
+    }
+
+    // Unmatched albums show with any other of the same name, where this one couldn't be matched again.
+    const { artist, title } = rowById(ids[0])!;
+    const others = (db.prepare('SELECT * FROM collection WHERE user_id = ?').all(uid) as CollectionRow[]).filter(({ id }) => !ids.includes(id));
+    const isTaken = others.some((row) => normalize(row.artist) === normalize(artist) && normalize(row.title) === normalize(title));
+    if (isTaken) for (const id of ids) updateRow(id, { title: `${title} (unmatched)` });
+    return ids;
+  })();
+
+  res.json({ records: unmatchedIds.map((id) => rowToRecord(rowById(id)!)) });
 });
 
 // POST /api/collection  – add a record. Deduplicates by musicBrainzId when

@@ -14,11 +14,13 @@ import {
   useCollectionQuery,
   useRemoveAlbumMutation,
   useSaveAlbumMutation,
+  useUnmatchAlbumMutation,
 } from '../hooks/useCollection';
 import { useOpenArtist } from '../hooks/useOpenArtist';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { albumCoverUrls, albumDetails, albumReleaseGroupId, findAlbum, ownedEditionIds, toAlbums, type Album } from '../lib/albums';
 import { AlbumSelection, canSaveSelection, editionsToSave, tickedEditions, toggleEdition } from '../lib/albumSelection';
+import { undoMatchPrompt } from '../lib/undoMatch';
 import { toPressings } from '../lib/shelf/pressings';
 import { getReleaseGroupReleases } from '../services/vinylService';
 
@@ -51,7 +53,9 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
   const openArtist = useOpenArtist();
   const [isConfirmingRemoval, setIsConfirmingRemoval] = useState(false);
   const [isEditingDate, setIsEditingDate] = useState(false);
+  const [isConfirmingUnmatch, setIsConfirmingUnmatch] = useState(false);
   const removeAlbum = useRemoveAlbumMutation();
+  const unmatchAlbum = useUnmatchAlbumMutation();
   // The album was added when its first pressing was.
   const firstAdded = toPressings([album]).find(({ dateAdded }) => dateAdded === album.dateAdded);
 
@@ -68,6 +72,19 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
       onError: () => toast.error(`Failed to remove "${album.title}"`),
     });
   };
+
+  const unmatch = async () => {
+    setIsConfirmingUnmatch(false);
+    try {
+      const [unmatched] = await unmatchAlbum.mutateAsync(album.records[0].id);
+      toast.success(`"${unmatched.title}" isn't matched any more`);
+      void navigate({ to: '/albums/$albumId', params: { albumId: unmatched.id }, replace: true });
+    } catch {
+      toast.error('Failed to undo the match. Please try again.');
+    }
+  };
+
+  const unmatchPrompt = undoMatchPrompt(album);
 
   return (
     <>
@@ -103,6 +120,16 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
               Discogs <Icons.ExternalLink />
             </a>
           </div>
+          {releaseGroupId && (
+            <button
+              type="button"
+              onClick={() => setIsConfirmingUnmatch(true)}
+              disabled={unmatchAlbum.isPending}
+              className="-mb-2 inline-flex min-h-11 items-center text-xs text-gray-400 underline underline-offset-2 transition-colors hover:text-white"
+            >
+              Wrong album?
+            </button>
+          )}
         </div>
       </div>
 
@@ -127,6 +154,13 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
         <Icons.Trash /> Remove from collection
       </button>
 
+      <ConfirmDialog
+        {...unmatchPrompt}
+        open={isConfirmingUnmatch}
+        destructive={false}
+        onConfirm={() => void unmatch()}
+        onCancel={() => setIsConfirmingUnmatch(false)}
+      />
       <ConfirmDialog
         open={isConfirmingRemoval}
         title={`Remove "${album.title}"?`}

@@ -1063,7 +1063,7 @@ test('undoing a match keeps what the user changed since, and drops the wrong edi
 
 test('undoing a match that joined two albums separates them again', async () => {
   await withCollection(async ({ list, port }) => {
-    insertRow({ id: 'lp', release_group_id: GROUP, musicbrainz_id: 'lp', date_added: 50, cover_url: 'https://x.test/lp.jpg', phash: 'official' });
+    insertRow({ id: 'lp', release_group_id: GROUP, musicbrainz_id: 'lp', album_year: '1997', date_added: 50, cover_url: 'https://x.test/lp.jpg', phash: 'official' });
     insertRow({ id: 'un', title: 'Kid Eh', date_added: 5, notes: 'signed', vinyl: JSON.stringify(RED), ...MINE });
     const before = [rowOf('lp'), rowOf('un')];
     await matchTo(port, 'un');

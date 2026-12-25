@@ -84,6 +84,13 @@ export const matchAlbum = async ({ recordId, ...match }: MatchAlbumRequest): Pro
   if (!res.ok) throw new Error('Failed to match album.');
 };
 
+/** Undoes an album's latest match. Answers with the album that's unmatched now. */
+export const unmatchAlbum = async (recordId: string): Promise<VinylRecord[]> => {
+  const res = await apiFetch(`/api/collection/${encodeURIComponent(recordId)}/unmatch`, { method: 'POST' });
+  if (!res.ok) throw new Error('Failed to undo the match.');
+  return ((await res.json()) as { records: VinylRecord[] }).records;
+};
+
 export const removeRecord = async (id: string): Promise<void> => {
   const res = await apiFetch(`/api/collection/${encodeURIComponent(id)}`, { method: 'DELETE' });
   if (!res.ok) throw new Error('Failed to remove record.');
