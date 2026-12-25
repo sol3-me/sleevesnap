@@ -27,19 +27,25 @@ test('only the album on the player says that it is playing', () => {
 
 test('the sticker has words on it only where they are big enough to read', () => {
   assert.match(visibleWords(card('full', true)), /Now\s+playing/);
-  for (const density of ['compact', 'small'] as const) {
+  for (const density of ['compact', 'small', 'cover'] as const) {
     assert.match(card(density, true), /aria-label="Now playing"/, density);
     assert.doesNotMatch(visibleWords(card(density, true)), /playing/, density);
   }
 });
 
 test('pressing a card opens the album, with a separate button to show it on the shelf', () => {
-  for (const density of ['full', 'compact', 'small'] as const) {
+  for (const density of ['full', 'compact', 'small', 'cover'] as const) {
     const [link, afterLink] = card(density, false, () => {}).split('</a>');
     assert.match(link, /<a [^>]*href="\/albums\/[^"]+"/, density);
     assert.doesNotMatch(link, /<button/, 'a button inside a link would open both');
     assert.match(afterLink, /<button[^>]*aria-label="Show Disintegration on the shelf"/, density);
   }
+});
+
+test('a card that is only a cover has no words on it, but still says which album it is', () => {
+  const html = card('cover', false);
+  assert.doesNotMatch(visibleWords(html), /Disintegration|The Cure/);
+  assert.match(html, /<a [^>]*aria-label="Disintegration by The Cure"/);
 });
 
 test('there is no shelf button while the shelf is hidden', () => {

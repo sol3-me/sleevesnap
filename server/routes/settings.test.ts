@@ -124,6 +124,20 @@ test('PUT /api/settings sets cardSize and GET reflects it afterward', async () =
   }
 });
 
+test('PUT /api/settings accepts every card size the collection page offers', async () => {
+  const { server, port } = await startTestServer();
+  try {
+    for (const cardSize of ['XXS', 'XS', 'S', 'M', 'L']) {
+      const put = await requestJson(port, '/api/settings', 'PUT', 'token-a', { cardSize });
+      assert.equal(put.statusCode, 200, cardSize);
+      const get = await requestJson(port, '/api/settings', 'GET', 'token-a');
+      assert.equal(get.json.cardSize, cardSize);
+    }
+  } finally {
+    await closeServer(server);
+  }
+});
+
 test('PUT /api/settings rejects an invalid cardSize value', async () => {
   const { server, port } = await startTestServer();
   try {

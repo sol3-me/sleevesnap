@@ -7,6 +7,7 @@ import { Icons } from './Icons';
 import { NowPlayingSticker } from './NowPlayingSticker';
 
 const TEXT: Record<CardDensity, { box: string; title: string; artist: string }> = {
+  cover: { box: 'p-1.5', title: 'text-[11px] leading-tight line-clamp-2', artist: 'text-[10px]' },
   small: { box: 'p-1.5', title: 'text-[11px] leading-tight line-clamp-2', artist: 'text-[10px]' },
   compact: { box: 'p-2', title: 'text-xs leading-snug line-clamp-2', artist: 'text-[11px]' },
   full: { box: 'p-3.5', title: 'text-sm truncate', artist: 'text-xs' },
