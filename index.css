@@ -129,7 +129,8 @@ html {
 }
 
 /* The site's buttons. Use one shape with one look: white for the main thing to
-   do, an outline for everything else. Coral means "this one's on". */
+   do, an outline for everything else, red for removing things. Coral means
+   "this one's on". */
 @utility btn {
   @apply inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-40;
 }
@@ -143,7 +144,11 @@ html {
 }
 
 @utility btn-quiet {
-  @apply border border-white/15 text-white hover:bg-white/10;
+  @apply border border-white/40 bg-white/5 text-white hover:bg-white/15;
+}
+
+@utility btn-danger {
+  @apply border border-red-400/60 bg-red-500/10 text-red-400 hover:bg-red-500/20;
 }
 
 @utility btn-icon {
