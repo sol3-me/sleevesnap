@@ -754,10 +754,10 @@ test('POST /api/scan/quota/reset refuses non-admins and unverified admin emails'
 });
 
 /** Scans the way the app does, handing over each event as it arrives. */
-async function streamScan(port: number, onEvent: (event: any) => void = () => {}, base64Image = TINY_JPEG_BASE64) {
+async function streamScan(port: number, onEvent: (event: any) => void = () => {}, base64Image = TINY_JPEG_BASE64, token = 'token-a') {
   const res = await originalFetch(`http://127.0.0.1:${port}/api/scan`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'text/event-stream, application/json', authorization: 'Bearer token-a' },
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream, application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify({ base64Image }),
   });
   const events: any[] = [];
@@ -858,19 +858,23 @@ test('POST /api/scan says which guess led to an album with the cover in the phot
   }
 });
 
-test('POST /api/scan says when a second AI is being asked', async () => {
+test('POST /api/scan tells only admins that the first AI failed, and why', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
   process.env.OPENROUTER_API_KEY = 'test-key';
-  globalThis.fetch = (async () => jsonResponse({ error: 'boom' }, 500)) as typeof fetch;
+  globalThis.fetch = (async () => jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503)) as typeof fetch;
+  await makeOwnerAdmin();
 
   const { server, port } = await startTestServer();
   try {
-    const { events } = await streamScan(port);
-    assert.deepEqual(events, [
-      { progress: { step: 'ai' } },
-      { progress: { step: 'ai', retrying: true } },
-      { result: { matched: false, aiUnavailable: true } },
-    ]);
+    const ordinary = await streamScan(port);
+    assert.deepEqual(ordinary.events, [{ progress: { step: 'ai' } }, { result: { matched: false, aiUnavailable: true } }]);
+
+    const admin = await streamScan(port, undefined, undefined, 'token-admin');
+    assert.equal(admin.events.length, 3);
+    const { step, failed } = admin.events[1].progress;
+    assert.equal(step, 'ai');
+    assert.equal(failed?.provider, 'Gemini');
+    assert.equal(failed?.reason, 'HTTP 503 UNAVAILABLE');
   } finally {
     await closeServer(server);
   }

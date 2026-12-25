@@ -8,14 +8,16 @@ export interface ScanStep {
 
 const STEPS: Array<{ step: ScanProgress['step']; label: string }> = [
   { step: 'collection', label: 'Checking your collection' },
-  { step: 'ai', label: 'Asking the AI what it is' },
+  { step: 'ai', label: 'Asking our AI what it is' },
   { step: 'musicbrainz', label: 'Searching MusicBrainz' },
 ];
 
 function detailFor(step: ScanProgress['step'], progress: ScanProgress): string | undefined {
   if (step === 'ai') {
     if (progress.step === 'musicbrainz') return `Best guess: ${progress.bestGuess}`;
-    if (progress.step === 'ai' && progress.retrying) return 'No luck, trying another AI';
+    if (progress.step === 'ai' && progress.failed) {
+      return `${progress.failed.provider} failed (${progress.failed.reason}), trying another AI`;
+    }
   }
   if (step === 'musicbrainz' && progress.step === 'musicbrainz') {
     if (progress.loosening) return 'No exact match, looking for similar albums';

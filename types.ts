@@ -217,8 +217,8 @@ export type ScanResponse =
 /** How far a scan has got, sent by the server as each step starts. */
 export type ScanProgress =
   | { step: 'collection' }
-  /** `retrying` once the first AI has failed and another is being asked. */
-  | { step: 'ai'; retrying?: boolean }
+  /** `failed` is why the first AI wasn't enough and another is being asked. Only admins are sent it. */
+  | { step: 'ai'; failed?: AiFailure }
   /** `loosening` once no guess was found and similar albums are being looked for. */
   | { step: 'musicbrainz'; bestGuess: string; checked: number; total: number; compared?: number; loosening?: boolean };
 

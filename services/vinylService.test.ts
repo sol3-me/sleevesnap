@@ -275,13 +275,13 @@ test('a scan reports each step, then its result, even when events arrive in piec
   let accept: string | null = null;
   globalThis.fetch = (async (_url: string, init?: RequestInit) => {
     accept = new Headers(init?.headers).get('accept');
-    return streamed('data: {"progress":{"st', 'ep":"ai"}}\n', '\ndata: {"progress":{"step":"ai","retrying":true}}\n\ndata: {"result":{"matched":false}}\n\n');
+    return streamed('data: {"progress":{"st', 'ep":"ai"}}\n', '\ndata: {"progress":{"step":"musicbrainz","bestGuess":"Rated R","checked":0,"total":1}}\n\ndata: {"result":{"matched":false}}\n\n');
   }) as typeof fetch;
 
   const steps: unknown[] = [];
   const result = await scanImage('photo', (progress) => steps.push(progress)).catch((err: Error) => err.message);
   assert.deepEqual(result, { matched: false });
-  assert.deepEqual(steps, [{ step: 'ai' }, { step: 'ai', retrying: true }]);
+  assert.deepEqual(steps, [{ step: 'ai' }, { step: 'musicbrainz', bestGuess: 'Rated R', checked: 0, total: 1 }]);
   assert.match(String(accept), /text\/event-stream/);
 });
 

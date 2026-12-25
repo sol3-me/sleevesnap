@@ -59,7 +59,7 @@ interface VisionSuggestionsResult {
 
 /** Mirrors ScanProgress in the app's types.ts. */
 type ScanProgress =
-  | { step: 'ai'; retrying?: boolean }
+  | { step: 'ai'; failed?: ProviderFailure }
   | { step: 'musicbrainz'; bestGuess: string; checked: number; total: number; compared?: number; loosening?: boolean };
 
 /**
@@ -270,7 +270,7 @@ async function getVisionSuggestions(
 ): Promise<VisionSuggestionsResult> {
   const { uid } = user;
   const dateKey = visionDateKey();
-  const { limit } = accessFor(user);
+  const { limit, isAdmin } = accessFor(user);
   const used = getUserVisionCallCount(dateKey, uid);
 
   logEvent('scan', requestId, 'Vision daily cap check', { used, limit, dateKey });
@@ -285,7 +285,9 @@ async function getVisionSuggestions(
   try {
     const visionStartedAt = Date.now();
     onProgress({ step: 'ai' });
-    const identifyResult = await identifyVinyl(imageBuffer, requestId, () => onProgress({ step: 'ai', retrying: true }));
+    const identifyResult = await identifyVinyl(imageBuffer, requestId, (failed) => {
+      if (isAdmin) onProgress({ step: 'ai', failed });
+    });
     if (identifyResult.noProviderAnswered) {
       refundUserVisionCall(dateKey, uid);
       return { aiFailures: identifyResult.failures ?? [] };

@@ -14,7 +14,7 @@ test('one step is active at a time, with the earlier ones done', () => {
 
 test('the AI and MusicBrainz are named as separate steps', () => {
   const labels = scanSteps({ step: 'collection' }).map(({ label }) => label);
-  assert.match(labels[1] ?? '', /AI/);
+  assert.equal(labels[1], 'Asking our AI what it is');
   assert.match(labels[2] ?? '', /MusicBrainz/);
 });
 
@@ -33,7 +33,12 @@ test('searching shows how many covers have been compared with the photo', () => 
   assert.equal(detail(5, 1), '5 covers compared');
 });
 
+test('a failed AI is named with its reason when the server says so', () => {
+  const failed = { provider: 'Gemini', model: 'some-model', reason: 'HTTP 503 UNAVAILABLE' };
+  assert.equal(scanSteps({ step: 'ai', failed })[1]?.detail, 'Gemini failed (HTTP 503 UNAVAILABLE), trying another AI');
+  assert.equal(scanSteps({ step: 'ai' })[1]?.detail, undefined);
+});
+
 test('slower turns are explained', () => {
-  assert.match(scanSteps({ step: 'ai', retrying: true })[1]?.detail ?? '', /another AI/);
   assert.match(scanSteps({ ...search, checked: 3, loosening: true })[2]?.detail ?? '', /similar/);
 });

@@ -102,6 +102,20 @@ test('returns an ambiguous (isAlbumCover true, no guesses) result when both prov
   assert.equal(result.noProviderAnswered, true);
 });
 
+test('says why a second AI is being asked, whether the first failed or had no guesses', async () => {
+  const reasonFor = async (gemini: () => Response) => {
+    globalThis.fetch = (async (input: RequestInfo | URL) =>
+      urlOf(input).includes('generativelanguage')
+        ? gemini()
+        : openRouterTextResponse(JSON.stringify({ isAlbumCover: true, guesses: [{ artist: 'A', title: 'B', confidence: 1 }] }))) as typeof fetch;
+    const reasons: Array<string | undefined> = [];
+    await identifyVinyl(fixtureBuffer, 'test', (failure?: { reason: string }) => reasons.push(failure?.reason));
+    return reasons;
+  };
+  assert.deepEqual(await reasonFor(() => jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503)), ['HTTP 503 UNAVAILABLE']);
+  assert.deepEqual(await reasonFor(() => geminiTextResponse('{"isAlbumCover":true,"guesses":[]}')), ['No guesses']);
+});
+
 test('says which provider failed and why, without repeating anything secret', async () => {
   globalThis.fetch = (async (input: RequestInfo | URL) =>
     urlOf(input).includes('googleapis')
