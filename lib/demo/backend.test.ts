@@ -201,3 +201,14 @@ test('visitors get what an ordinary account gets, not an admin', async () => {
   assert.deepEqual((await demo().call('GET', '/api/features')).body, { liveLookup: false, sleeveStraightening: false });
   assert.deepEqual((await demo().call('GET', '/api/scan-history')).body, { entries: [] });
 });
+
+test('an album the demo does not know can be saved and matched later', async () => {
+  const { call, collection } = demo();
+  const { body } = await call<{ record: VinylRecord }>('POST', '/api/collection/unmatched', { artist: 'Pink Floid', title: 'The Wal', photo: 'abc' });
+  assert.equal(body.record.releaseGroupId, undefined);
+  assert.equal(body.record.coverSource, 'user');
+
+  await call('POST', `/api/collection/${body.record.id}/match`, { releaseGroupId: 'wall', artist: 'Pink Floyd', title: 'The Wall', releaseDate: '1979-11-30' });
+  const wall = (await collection()).find(({ releaseGroupId }) => releaseGroupId === 'wall');
+  assert.deepEqual([wall?.id, wall?.title, wall?.artist, wall?.coverUrl], [body.record.id, 'The Wall', 'Pink Floyd', body.record.coverUrl]);
+});
