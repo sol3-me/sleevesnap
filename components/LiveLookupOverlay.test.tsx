@@ -40,8 +40,8 @@ test('the frame corners turn green only for an owned album', () => {
 });
 
 test('an owned album can be given a new cover photo', () => {
-  assert.match(overlay({ view: { corners, albumId: 'a', isStranger: false }, album }), /New cover photo/);
-  assert.doesNotMatch(overlay({}), /New cover photo/);
+  assert.match(overlay({ view: { corners, albumId: 'a', isStranger: false }, album }), /Replace photo/);
+  assert.doesNotMatch(overlay({}), /Replace photo/);
 });
 
 test('the outline is drawn where the sleeve is on screen', () => {
