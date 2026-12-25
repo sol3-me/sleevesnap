@@ -66,7 +66,7 @@ export function LiveLookupOverlay({ view, square, album, wasRejected, missing, o
             </button>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" onClick={onNewCover} className="btn-small btn-quiet">
-                New cover photo
+                Replace photo
               </button>
               <button type="button" onClick={onReject} className="btn-small btn-quiet">
                 Not this

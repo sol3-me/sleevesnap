@@ -472,7 +472,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
 
       ['GET', /^\/api\/settings$/, () => state.settings],
       ['PUT', /^\/api\/settings$/, (_params, update) => Object.assign(state.settings, update)],
-      ['GET', /^\/api\/features$/, () => ({ liveLookup: false, sleeveStraightening: false })],
+      ['GET', /^\/api\/features$/, () => ({ liveLookup: false, sleeveStraightening: true })],
 
       ['POST', /^\/api\/search\/groups$/, (_params, { query, intent, mode, ...page }) => {
         const { items, ...rest } = pageOf(searchGroups(catalog, query, mode === 'indexed' ? intent : undefined), { query, ...page });

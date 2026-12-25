@@ -61,7 +61,7 @@ function fallbackConfig(): LiveConfig {
     geminiModel: FALLBACK_GEMINI_MODEL,
     openRouterModel: FALLBACK_OPENROUTER_MODEL,
     liveLookup: 'off',
-    sleeveStraightening: 'admins',
+    sleeveStraightening: 'everyone',
   };
 }
 
