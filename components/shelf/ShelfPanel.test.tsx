@@ -40,3 +40,17 @@ test('so does the one on the player, and one with its sleeve open', () => {
 test("there's no album page to go to while the player is empty", () => {
   assert.doesNotMatch(panel({}), /Album page/);
 });
+
+const editButton = /<button [^>]*>(?:(?!<\/button>).)*Edit<\/button>/;
+
+test('the record on the player can be edited without opening its sleeve', () => {
+  assert.match(panel({ playing: album }), editButton);
+});
+
+test('and still can with its sleeve open', () => {
+  assert.match(panel({ playing: album, held: album }), editButton);
+});
+
+test("there's nothing to edit while the player is empty", () => {
+  assert.doesNotMatch(panel({}), editButton);
+});
