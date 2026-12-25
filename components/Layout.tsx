@@ -1,5 +1,4 @@
 import { Link, Outlet, useLocation } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { CaptureUploadProvider } from '../contexts/CaptureUploadContext';
@@ -12,6 +11,7 @@ import { isDemo } from '../lib/demo/isDemo';
 import { getProviderLabel } from '../lib/authProviderLabel';
 import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detectRegionFromLocale';
 import { getRegionLabel } from '../lib/regionLabel';
+import { MobileCredits, MusicBrainzCredit, VersionBadge, creditLinkClassName } from './Credits';
 import { DemoBar } from './DemoBar';
 import { Icons } from './Icons';
 import { Logo } from './Logo';
@@ -90,58 +90,6 @@ function ReviewBadge({ className }: { className: string }) {
   );
 }
 
-interface LatestRelease {
-  tag_name?: string;
-  html_url?: string;
-}
-
-/** Live release tag from GitHub Releases, falling back to the build-time version until one exists. */
-function VersionBadge() {
-  const [release, setRelease] = useState<LatestRelease | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch('https://api.github.com/repos/sol3-me/sleevesnap/releases/latest', {
-      headers: { Accept: 'application/vnd.github+json' },
-    })
-      .then((res) => (res.ok ? (res.json() as Promise<LatestRelease>) : null))
-      .then((data) => {
-        if (!cancelled && data?.tag_name) setRelease(data);
-      })
-      .catch(() => {
-        // Keep the build-time fallback if the request fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (release?.tag_name) {
-    return (
-      <a
-        href={release.html_url ?? 'https://github.com/sol3-me/sleevesnap/releases/latest'}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="hover:text-gray-300 transition-colors"
-      >
-        {release.tag_name}
-      </a>
-    );
-  }
-
-  return <span>v{__APP_VERSION__}</span>;
-}
-
-const creditLinkClassName = 'transition-colors hover:text-gray-200';
-
-function MusicBrainzCredit({ className = '' }: { className?: string }) {
-  return (
-    <a href="https://musicbrainz.org" target="_blank" rel="noopener noreferrer" className={`${creditLinkClassName} ${className}`}>
-      powered by musicbrainz <span aria-label="heart">❤</span>
-    </a>
-  );
-}
-
 function HeaderNav() {
   return (
     <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
@@ -175,7 +123,7 @@ export function RootLayout() {
           <div className="page flex min-h-16 items-center gap-2 px-4 md:gap-4 md:px-8">
             <Logo />
             <HeaderNav />
-            <MusicBrainzCredit className="ml-auto text-[10px] text-gray-400 md:hidden" />
+            <MobileCredits />
             <div className="flex min-w-0 items-center md:ml-auto md:gap-1">
               <AccountBadge />
               <Link to="/settings" title="Settings" aria-label="Settings" className="btn-icon md:ml-2 aria-[current=page]:text-white">
