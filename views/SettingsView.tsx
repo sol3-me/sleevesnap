@@ -262,7 +262,7 @@ export function SettingsView() {
           type="button"
           disabled={collection.length === 0}
           onClick={() => setShowClearConfirm(true)}
-          className="btn border border-red-500/40 text-red-400 hover:bg-red-500/10"
+          className="btn btn-danger"
         >
           <Icons.Trash />
           Clear collection

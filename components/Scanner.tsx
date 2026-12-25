@@ -924,7 +924,7 @@ export const Scanner: React.FC<ScannerProps> = ({
 
           <button
             onClick={() => void openHistory()}
-            className="btn text-gray-300 hover:bg-white/10 hover:text-white"
+            className="btn btn-quiet"
           >
             <HistoryIcon />
             View past scans
