@@ -378,11 +378,127 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
   })();
   fillAlbumYears();
 
-  const saved = savedIds.map((id) => db.prepare('SELECT * FROM collection WHERE id = ?').get(id) as CollectionRow);
+  res.json({ records: savedAlbum(savedIds) });
+});
+
+/** An album's records as just saved. Also fingerprints its cover if nothing has yet. */
+function savedAlbum(ids: string[]) {
+  const saved = ids.map((id) => db.prepare('SELECT * FROM collection WHERE id = ?').get(id) as CollectionRow);
   // Lets later scans recognise the sleeve without the AI. Not awaited, so it never delays saving.
   if (saved.every((row) => !row.phash) && saved[0].cover_url) void computeAndStorePHash(saved[0].id, saved[0].cover_url);
+  return saved.map(rowToRecord);
+}
 
-  res.json({ records: saved.map(rowToRecord) });
+// POST /api/collection/unmatched – save an album that couldn't be found on
+// MusicBrainz, under the title and artist the user approved. It has no
+// release group until POST /:id/match gives it one.
+collectionRouter.post('/unmatched', async (req, res) => {
+  const uid = requireUid(req, res);
+  if (!uid) return;
+
+  const { artist, title, photo } = (req.body ?? {}) as Record<string, unknown>;
+  if (!isText(artist) || !isText(title)) {
+    res.status(400).json({ error: 'artist and title are required' });
+    return;
+  }
+
+  const refuseIfOwned = () => {
+    const owned = (db.prepare('SELECT * FROM collection WHERE user_id = ?').all(uid) as CollectionRow[]).find(
+      (row) =>
+        normalize(row.artist) === normalize(artist) &&
+        [row.title, row.release_group_title ?? ''].some((name) => normalize(name) === normalize(title)),
+    );
+    if (owned) res.status(409).json({ error: 'Album already in collection', record: rowToRecord(owned) });
+    return owned !== undefined;
+  };
+
+  if (refuseIfOwned()) return;
+  const photoCover = isText(photo) ? await keepPhoto(photo) : null;
+  // It may have been added by another request while the photo was being stored.
+  if (refuseIfOwned()) return;
+
+  const id = randomUUID();
+  insertRow({
+    id,
+    user_id: uid,
+    artist: artist.trim(),
+    title: title.trim(),
+    date_added: Date.now(),
+    cover_source: 'musicbrainz',
+    ...photoCover,
+  });
+  res.status(201).json({ record: rowToRecord(db.prepare('SELECT * FROM collection WHERE id = ?').get(id) as CollectionRow) });
+});
+
+// POST /api/collection/:id/match – link an album saved without a match to its
+// MusicBrainz release group. The date added, notes and photo stay.
+collectionRouter.post('/:id/match', (req, res) => {
+  const uid = requireUid(req, res);
+  if (!uid) return;
+
+  const { releaseGroupId, artist, title, releaseDate } = (req.body ?? {}) as Record<string, unknown>;
+  if (!isText(releaseGroupId) || !isText(artist) || !isText(title)) {
+    res.status(400).json({ error: 'releaseGroupId, artist and title are required' });
+    return;
+  }
+  const collection = db.prepare('SELECT * FROM collection WHERE user_id = ? ORDER BY date_added').all(uid) as CollectionRow[];
+  const unmatched = collection.find((row) => row.id === req.params.id);
+  if (!unmatched) {
+    res.status(404).json({ error: 'Record not found' });
+    return;
+  }
+  if (unmatched.release_group_id !== null) {
+    res.status(409).json({ error: 'Album is already matched' });
+    return;
+  }
+
+  // Records with the same name show as one album, so they're matched as one.
+  const rows = collection.filter(
+    (row) =>
+      row.release_group_id === null &&
+      normalize(row.artist) === normalize(unmatched.artist) &&
+      normalize(row.title) === normalize(unmatched.title),
+  );
+  const album: RowChanges = {
+    artist,
+    release_group_id: releaseGroupId,
+    release_group_title: title,
+    release_group_url: `https://musicbrainz.org/release-group/${releaseGroupId}`,
+  };
+
+  const savedIds = db.transaction(() => {
+    const owned = collection.filter((row) => row.release_group_id === releaseGroupId);
+    const editions = rows.filter((row) => row.musicbrainz_id !== null);
+    for (const row of editions) {
+      const same = owned.find(({ musicbrainz_id }) => musicbrainz_id === row.musicbrainz_id);
+      if (same) {
+        foldInto(same.id, row);
+      } else {
+        updateRow(row.id, album);
+        owned.push(row);
+      }
+    }
+    for (const row of rows.filter(({ musicbrainz_id }) => musicbrainz_id === null)) {
+      if (owned.length > 0) {
+        foldInto(owned[0].id, row);
+      } else {
+        updateRow(row.id, {
+          ...album,
+          title,
+          year: textOrNull(releaseDate)?.slice(0, 4) ?? null,
+          release_date: textOrNull(releaseDate),
+          ...(row.cover_source !== 'user' && {
+            cover_url: `https://coverartarchive.org/release-group/${releaseGroupId}/front-500`,
+          }),
+        });
+        owned.push(row);
+      }
+    }
+    return owned.map((row) => row.id);
+  })();
+  fillAlbumYears();
+
+  res.json({ records: savedAlbum(savedIds) });
 });
 
 // POST /api/collection  – add a record. Deduplicates by musicBrainzId when
