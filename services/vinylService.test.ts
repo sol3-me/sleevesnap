@@ -246,3 +246,15 @@ test('uses different cache keys for indexed primary-type include and exclude fil
 
   assert.equal(calls, 2);
 });
+
+test('a search that may loosen never shares a cached answer with one that may not', async () => {
+  const sent: Array<{ loosen?: boolean }> = [];
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return jsonResponse(oneResult);
+  }) as typeof fetch;
+  const request = { mode: 'indexed' as const, intent: { title: 'Loosened' } };
+  await searchVinylReleaseGroups(request);
+  await searchVinylReleaseGroups({ ...request, loosen: true });
+  assert.deepEqual(sent.map(({ loosen }) => loosen), [undefined, true]);
+});

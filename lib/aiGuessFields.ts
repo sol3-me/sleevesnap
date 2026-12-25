@@ -35,6 +35,21 @@ export function confidenceTierLabel(tier: ConfidenceTier): string {
   return TIER_LABELS[tier];
 }
 
+/** How sure to look about a guess, and what to say. */
+export function guessBadge(guess: ScanVisionSuggestion): { tier: ConfidenceTier; label: string } {
+  const tier = confidenceTier(guess.confidence);
+  return { tier, label: confidenceTierLabel(tier) };
+}
+
+/** The form after an edit. */
+export function applyFieldEdit(
+  _previous: GuessFieldsValue,
+  next: GuessFieldsValue,
+  _guesses: ScanVisionSuggestion[],
+): GuessFieldsValue {
+  return next;
+}
+
 /**
  * Orders guesses by usefulness: MusicBrainz-validated guesses first, then by
  * confidence descending. A validated low-confidence guess beats an

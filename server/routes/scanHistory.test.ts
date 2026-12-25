@@ -200,6 +200,21 @@ test('POST /api/scan-history/:id/searches appends a search and GET reflects it',
   }
 });
 
+test('a saved search remembers that its results were only similar', async () => {
+  const { server, port } = await startTestServer(createFakeStorage());
+  try {
+    const created = await requestJson(port, '/api/scan-history', 'POST', { capturedImage: TINY_BASE64_JPEG });
+    const res = await requestJson(port, `/api/scan-history/${created.json.id}/searches`, 'POST', {
+      intent: { title: 'Grand Theft Auto V' },
+      resultGroups: [{ releaseGroupId: 'gta-vi' }],
+      isLoose: true,
+    });
+    assert.equal(res.json.searches[0].isLoose, true);
+  } finally {
+    await closeServer(server);
+  }
+});
+
 test('POST /api/scan-history/:id/searches returns 404 for an unknown id', async () => {
   const storage = createFakeStorage();
   const { server, port } = await startTestServer(storage);

@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ScanVisionSuggestion } from '../types.js';
 import {
+  applyFieldEdit,
   bestGuess,
   confidenceTier,
   confidenceTierLabel,
   fieldAlternates,
+  guessBadge,
   guessToFields,
   rankGuesses,
 } from './aiGuessFields.js';
@@ -157,4 +159,38 @@ test('fieldAlternates orders by guess rank (validated first, then confidence)', 
   const alternates = fieldAlternates(guesses, 'title', 'Current');
 
   assert.deepEqual(alternates.map((a) => a.value), ['Validated Low', 'Unvalidated High']);
+});
+
+// ── guessBadge ────────────────────────────────────────────────────────────────
+
+test('only a guess found on MusicBrainz is ever called High', () => {
+  assert.deepEqual(guessBadge(guess({ confidence: 0.95, validated: true })), { tier: 'high', label: 'High ✓' });
+  assert.deepEqual(guessBadge(guess({ confidence: 0.95, validated: false })), { tier: 'guess', label: 'No exact match' });
+  assert.deepEqual(guessBadge(guess({ confidence: 0.95 })), { tier: 'medium', label: 'Medium' }, 'not looked up yet');
+});
+
+test('a guess found on MusicBrainz keeps its own confidence', () => {
+  assert.deepEqual(guessBadge(guess({ confidence: 0.4, validated: true })), { tier: 'low', label: 'Low ✓' });
+});
+
+// ── applyFieldEdit ────────────────────────────────────────────────────────────
+
+const gtaV = guess({ title: 'Grand Theft Auto V: The Album', artist: 'Various Artists', year: '2013' });
+const gtaFields = guessToFields(gtaV);
+
+test("correcting the AI's title drops the year it guessed for the wrong album", () => {
+  const next = { ...gtaFields, title: 'Grand Theft Auto VI: The Album' };
+  assert.deepEqual(applyFieldEdit(gtaFields, next, [gtaV]), { ...next, year: '' });
+});
+
+test('a year the user typed survives a title edit', () => {
+  const typed = { ...gtaFields, year: '2026' };
+  assert.equal(applyFieldEdit(typed, { ...typed, title: 'Grand Theft Auto VI' }, [gtaV]).year, '2026');
+  const retyped = { ...gtaFields, title: 'Already corrected' };
+  assert.equal(applyFieldEdit(retyped, { ...retyped, title: 'Already corrected again' }, [gtaV]).year, '2013');
+});
+
+test('editing anything else changes only that', () => {
+  const next = { ...gtaFields, artist: 'Someone' };
+  assert.deepEqual(applyFieldEdit(gtaFields, next, [gtaV]), next);
 });

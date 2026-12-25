@@ -22,6 +22,8 @@ export interface ReleaseGroupSearchRequest {
   query?: string;
   mode?: SearchMode;
   intent?: SearchIntent;
+  /** Look for similar albums when nothing matches. Only for structured searches, and only page 1. */
+  loosen?: boolean;
   page?: number;
   pageSize?: number;
 }
