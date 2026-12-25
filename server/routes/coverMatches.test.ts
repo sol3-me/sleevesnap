@@ -27,7 +27,9 @@ const own = (id: string, userId: string, coverUrl: string | null, source = 'user
     .prepare('INSERT INTO collection (id, user_id, artist, title, date_added, cover_url, cover_source) VALUES (?, ?, ?, ?, 1, ?, ?)')
     .run(id, userId, 'Queen', id, coverUrl, source);
 
-async function compare(body: object) {
+const album = (releaseGroupId: string) => ({ releaseGroupId, title: releaseGroupId, artist: 'Queen', releaseGroupUrl: '' });
+
+async function compare(body: object, path = '') {
   const asked: string[] = [];
   const app = express().use(express.json({ limit: '5mb' }));
   app.use((req, _res, next) => {
@@ -42,16 +44,18 @@ async function compare(body: object) {
         if (id === LOST) throw new Error('timed out');
         return id === NO_COVER ? null : art(id);
       },
+      widerSearches: () => [async () => [album(PABLO_HONEY)], async () => [album(THE_GAME)]],
     }),
   );
   const server = app.listen(0);
   try {
-    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    return { status: res.status, matches: ((await res.json().catch(() => ({}))) as { matches?: string[] }).matches, asked };
+    const { matches, groups } = (await res.json().catch(() => ({}))) as { matches?: string[]; groups?: unknown[] };
+    return { status: res.status, matches, ...(path && { groups }), asked };
   } finally {
     server.close();
   }
@@ -85,11 +89,20 @@ test("nobody can compare with someone else's photo", async () => {
 
 test('only a few real album ids are looked up', async () => {
   const photo = art(THE_GAME).toString('base64');
-  for (const releaseGroupIds of [undefined, 'x', ['../../secrets'], Array(11).fill(THE_GAME)]) {
+  for (const releaseGroupIds of [undefined, 'x', ['../../secrets'], Array(26).fill(THE_GAME)]) {
     const { status, asked } = await compare({ photo, releaseGroupIds });
     assert.equal(status, 400);
     assert.deepEqual(asked, []);
   }
   assert.equal((await compare({ releaseGroupIds: [THE_GAME] })).status, 400);
   assert.equal((await compare({ photo: 'bm90IGEgcGhvdG8=', releaseGroupIds: [THE_GAME] })).status, 400);
+});
+
+test('when no cover found so far matches, a wider search finds the album that does', async () => {
+  const photo = art(THE_GAME).toString('base64');
+  const { status, groups, asked } = await compare({ photo, intent: { title: 'Jazz', artist: 'Queen' }, seen: [PABLO_HONEY] }, 'wider');
+  assert.equal(status, 200);
+  assert.deepEqual(groups, [album(THE_GAME)]);
+  assert.deepEqual(asked, [THE_GAME], 'covers compared before are not fetched again');
+  assert.equal((await compare({ photo, seen: [] }, 'wider')).status, 400);
 });

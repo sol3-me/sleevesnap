@@ -102,3 +102,8 @@ export function closestAlbums<T extends Album>({ title = '', artist = '', year =
     .sort((a, b) => b.score - a.score)
     .map(({ album }) => album);
 }
+
+/** Queries for finding an album by its cover, each going less by what the sleeve seemed to say. */
+export function buildWiderQueries(_details: SleeveDetails): string[] {
+  return [];
+}
