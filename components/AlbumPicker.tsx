@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useCoverMatches } from '../hooks/useCoverMatches';
 import { applyFieldEdit, bestGuess, guessToFields } from '../lib/aiGuessFields';
-import { searchVinylReleaseGroups } from '../services/vinylService';
+import { searchVinylReleaseGroups, type SleevePhoto } from '../services/vinylService';
 import { ScanVisionSuggestion, SearchResultGroup } from '../types';
 import { AdvancedSearchFields, AdvancedSearchFieldsValue } from './AdvancedSearchFields';
 import { AlbumCover } from './AlbumCover';
+import { CoverMatchBadge } from './CoverMatchBadge';
+import { CoverSearchStatus } from './CoverSearchStatus';
 
 interface AlbumPickerProps {
   /** Albums already found for this photo. */
@@ -13,11 +16,13 @@ interface AlbumPickerProps {
   /** Opens with the search form showing. */
   startWithSearch: boolean;
   disabled: boolean;
+  /** A photo to compare the covers with. */
+  sleeve?: SleevePhoto;
   onChoose: (group: SearchResultGroup) => void;
 }
 
 /** Pick the right album from what was found, or search MusicBrainz for it. */
-export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoose }: AlbumPickerProps) {
+export function AlbumPicker({ groups, guesses, startWithSearch, disabled, sleeve, onChoose }: AlbumPickerProps) {
   const [isSearching, setIsSearching] = useState(startWithSearch);
   const [fields, setFields] = useState<AdvancedSearchFieldsValue>(() => {
     const guess = bestGuess(guesses);
@@ -48,13 +53,22 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
     }
   };
 
-  const shown = results ?? groups;
+  const getPhoto = useCallback(async () => sleeve, [sleeve]);
+  const covers = useCoverMatches({
+    groups: results ?? groups,
+    isActive: sleeve !== undefined,
+    intent: { title: fields.title.trim(), artist: fields.artist.trim(), year: fields.year.trim() },
+    widensAlone: true,
+    getPhoto,
+  });
+  const shown = covers.groups;
 
   return (
     <div className="mt-3 space-y-2">
       {results !== null && results.length > 0 && isLoose && (
         <p className="text-xs text-amber-200">No exact match. These are the closest we found.</p>
       )}
+      {covers.state && <CoverSearchStatus state={covers.state} />}
       {shown.length > 0 && (
         <ul className="space-y-1.5">
           {shown.map((group) => (
@@ -67,7 +81,10 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
               >
                 <AlbumCover src={group.thumbnailUrl} className="w-12 h-12" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-white">{group.title}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium text-white">{group.title}</span>
+                    {covers.matches.includes(group.releaseGroupId) && <CoverMatchBadge />}
+                  </span>
                   <span className="block truncate text-xs text-gray-400">
                     {[group.artist, group.firstReleaseDate?.slice(0, 4), group.primaryType, ...(group.secondaryTypes ?? [])]
                       .filter(Boolean)
@@ -79,7 +96,7 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
           ))}
         </ul>
       )}
-      {results?.length === 0 && <p className="text-xs text-gray-400">Nothing on MusicBrainz looks like this. Check the title against the sleeve.</p>}
+      {results?.length === 0 && shown.length === 0 && <p className="text-xs text-gray-400">Nothing on MusicBrainz looks like this. Check the title against the sleeve.</p>}
 
       {isSearching ? (
         <div className="space-y-2">

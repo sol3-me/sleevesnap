@@ -23,7 +23,8 @@ SleeveSnap is a field guide for records: "do I own this album?", answered in the
    - The current match threshold (15 of 64 bits) was set for a suggestion you confirm. Measure false matches on real sleeves before showing a green tick.
 6. **Tick off an artist's albums**: shipped. One tap per album, any edition counts, studio albums first. "Add all" may come later, on the artist page only, behind an "Are you sure?" that states how many albums will be added.
 7. **Similar artists**: shipped on the artist page, from ListenBrainz (`server/routes/artists.ts`). Its labs server gives no promises about staying up, so the page works without it. Possible next step: suggestions on Discover, based on the whole collection.
-8. **Imports from other services**, then an **admin dashboard** once user numbers justify it.
+8. **Matching by cover art**: the scan and "Find a match" compare the user's photo with official covers on the server (`server/services/coverMatch.ts`), and search wider until one matches. A cover that doesn't match is never called wrong. Missing: the "Add many" tray, and accuracy figures from real photos of real sleeves.
+9. **Imports from other services**, then an **admin dashboard** once user numbers justify it.
 
 Ideas for later:
 

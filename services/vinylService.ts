@@ -151,6 +151,27 @@ async function readScanEvents(
   }
 }
 
+/** A photo of a sleeve: bare base64, or the user's own photo of a record they own. */
+export type SleevePhoto = { photo: string } | { recordId: string };
+
+async function postCoverMatches<T>(path: string, body: object): Promise<T> {
+  const res = await apiFetch(`/api/cover-matches${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Comparing covers failed (${res.status})`);
+  return res.json();
+}
+
+/** The ids of the albums whose cover looks like the photo. */
+export const compareCovers = async (sleeve: SleevePhoto, releaseGroupIds: string[]): Promise<string[]> =>
+  (await postCoverMatches<{ matches: string[] }>('', { ...sleeve, releaseGroupIds })).matches;
+
+/** Searches less and less specifically for albums whose cover looks like the photo. `seen` were compared already. */
+export const findAlbumsByCover = async (sleeve: SleevePhoto, intent: SearchIntent, seen: string[]): Promise<SearchResultGroup[]> =>
+  (await postCoverMatches<{ groups: SearchResultGroup[] }>('/wider', { ...sleeve, intent, seen })).groups;
+
 /** Reads the user's remaining daily AI-scan allowance — never triggers a scan itself. */
 export const getScanQuota = async (): Promise<ScanQuota> => {
   const res = await apiFetch('/api/scan/quota');

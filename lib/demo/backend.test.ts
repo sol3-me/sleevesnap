@@ -213,6 +213,12 @@ test('an album the demo does not know can be saved and matched later', async () 
   assert.deepEqual([wall?.id, wall?.title, wall?.artist, wall?.coverUrl], [body.record.id, 'The Wall', 'Pink Floyd', body.record.coverUrl]);
 });
 
+test('the demo compares no covers, as its albums already share their pictures with the collection', async () => {
+  const { call } = demo();
+  assert.deepEqual((await call('POST', '/api/cover-matches', { photo: 'abc', releaseGroupIds: ['wall'] })).body, { matches: [] });
+  assert.deepEqual((await call('POST', '/api/cover-matches/wider', { photo: 'abc', intent: { title: 'x' }, seen: [] })).body, { groups: [] });
+});
+
 test('saving an album the visitor already has leads to the one they have', async () => {
   const { call } = demo();
   const names = { artist: 'Pink Floid', title: 'The Wal' };
