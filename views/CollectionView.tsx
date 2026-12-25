@@ -1,6 +1,7 @@
 import { getRouteApi, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlbumCard } from '../components/AlbumCard';
+import { CoverSizeButtons } from '../components/CoverSizeButtons';
 import { Icons } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
 import { RecordShelf, type ShelfInView } from '../components/shelf/RecordShelf';
@@ -21,16 +22,11 @@ import {
   type AlbumSort,
   type SortDirection,
 } from '../lib/albums';
-import { collectionGridFor, type CardDensity, type CardSize } from '../lib/collectionGrid';
+import { collectionGridFor, type CardDensity } from '../lib/collectionGrid';
 import { groupingOf, groupingSettings } from '../lib/shelf/arrange';
 import { DEFAULT_SHELF_SETTINGS } from '../lib/shelf/settings';
 
 const routeApi = getRouteApi('/');
-
-// Pixels aren't a mental model users reach for, so size is a discrete XXS to L
-// choice (ux-improvement-plan.md §3.7). The label is what's persisted
-// server-side; lib/collectionGrid.ts decides what it means per layout.
-const CARD_SIZES = { XXS: 'XXS', XS: 'XS', S: 'S', M: 'M', L: 'L' } as const;
 
 const GRID_GAP: Record<CardDensity, string> = {
   cover: 'gap-1 md:gap-2',
@@ -65,7 +61,6 @@ export function CollectionView() {
   const { data: settings } = useSettingsQuery();
   const updateSettingsMutation = useUpdateSettingsMutation();
   const grid = collectionGridFor(settings.cardSize, isMobileLayout);
-  const resize = (cardSize: CardSize) => updateSettingsMutation.mutate({ cardSize });
   const [sort, setSort] = useRememberedChoice<AlbumSort>('collection-sort', ALBUM_SORTS, 'artist');
   const [direction, setDirection] = useRememberedChoice<SortDirection>('collection-direction', DIRECTIONS, NATURAL_DIRECTION[sort]);
   const order = useMemo<AlbumOrder>(() => ({ sort, direction }), [sort, direction]);
@@ -168,12 +163,7 @@ export function CollectionView() {
             <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={sortBy} />
             <DirectionButton direction={direction} onChange={setDirection} />
             <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={(next) => shelfSettings.change(groupingSettings(next))} />
-            {isMobileLayout ? (
-              // Five buttons don't fit beside the other choices on a phone.
-              <ChoiceMenu label="Size" options={CARD_SIZES} value={settings.cardSize} onChange={resize} />
-            ) : (
-              <Segmented label="Cover size" options={CARD_SIZES} value={settings.cardSize} onChange={resize} />
-            )}
+            <CoverSizeButtons size={settings.cardSize} onChange={(cardSize) => updateSettingsMutation.mutate({ cardSize })} />
           </div>
         </div>
         {isAll ? (
