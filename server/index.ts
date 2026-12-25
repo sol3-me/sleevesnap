@@ -9,7 +9,7 @@ import { createFirebaseVerifier } from './firebaseVerifier.js';
 import { collectionRouter } from './routes/collection.js';
 import { settingsRouter } from './routes/settings.js';
 import { scanRouter } from './routes/scan.js';
-import { searchGroupsByIntent, searchRouter } from './routes/search.js';
+import { searchGroupsByIntent, searchRouter, searchSimilarGroups } from './routes/search.js';
 import { createCoversRouter } from './routes/covers.js';
 import { createScanHistoryRouter } from './routes/scanHistory.js';
 import { createLandingRouter } from './routes/landing.js';
@@ -91,7 +91,7 @@ const captureWorker = createCaptureWorker({
   storage,
   identify: identifyVinyl,
   searchGroups: async (intent) => (await searchGroupsByIntent(intent, CAPTURE_SEARCH_LIMIT)).groups,
-  searchSimilar: async () => [],
+  searchSimilar: searchSimilarGroups,
 });
 // Resumes unfinished photos once everyone's real limits are known.
 void liveConfigLoaded.finally(() => captureWorker.start());

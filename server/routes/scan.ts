@@ -12,7 +12,7 @@ import { logEvent, logWarn, newRequestId } from '../logger.js';
 import { closestOwnedPhoto, PHOTO_MATCH_THRESHOLD } from '../photoMatch.js';
 import { identifyVinyl, ProviderFailure, VisionScanResult } from '../services/visionProvider/index.js';
 import { visionDateKey } from '../visionQuota.js';
-import { searchGroupsByIntent } from './search.js';
+import { searchGroupsByIntent, searchSimilarGroups } from './search.js';
 
 export const scanRouter = Router();
 
@@ -43,10 +43,12 @@ interface CollectionRow {
 type ValidatedGroup = Awaited<ReturnType<typeof searchGroupsByIntent>>['groups'][number];
 
 interface ValidatedGuess extends VisionScanResult {
-  /** True when a structured MusicBrainz release-group search found at least one match for this guess. */
-  validated: boolean;
+  /** Whether MusicBrainz has this album. Left out when it wasn't looked up, or couldn't be. */
+  validated?: boolean;
   /** The release groups that search found (empty when not validated). */
   matchedGroups: ValidatedGroup[];
+  /** Albums merely like this guess. Set, even if empty, once a looser search has run. */
+  similarGroups?: ValidatedGroup[];
 }
 
 interface VisionSuggestionsResult {
@@ -287,16 +289,16 @@ async function getVisionSuggestions(
     // search the user's own advanced search runs — a flat "artist title"
     // string match here previously produced both false negatives (word-order
     // noise) and false positives (title words matching the artist index).
-    // Searches run in parallel; a failure degrades that one guess to
-    // unvalidated rather than sinking the whole scan.
+    // Searches run in parallel; a failure leaves that one guess unchecked
+    // rather than sinking the whole scan.
     const validatedGuesses: ValidatedGuess[] = await Promise.all(
       guesses.map(async (guess, index): Promise<ValidatedGuess> => {
         if (index >= validationGuessLimit) {
-          return { ...guess, validated: false, matchedGroups: [] };
+          return { ...guess, matchedGroups: [] };
         }
         try {
           const result = await searchGroupsByIntent(
-            { artist: guess.artist, title: guess.title },
+            { artist: guess.artist, title: guess.title, year: guess.year },
             VALIDATION_GROUP_LIMIT,
           );
           const validated = result.groups.length > 0;
@@ -310,14 +312,25 @@ async function getVisionSuggestions(
           });
           return { ...guess, validated, matchedGroups: result.groups };
         } catch (err) {
-          logWarn('scan', requestId, 'Vision guess validation search failed — treating as unvalidated', {
+          logWarn('scan', requestId, 'Vision guess validation search failed — leaving it unchecked', {
             guess: `${guess.artist} - ${guess.title}`,
             error: String(err),
           });
-          return { ...guess, validated: false, matchedGroups: [] };
+          return { ...guess, matchedGroups: [] };
         }
       }),
     );
+
+    // Nothing matched, so look once for albums like the best guess.
+    const [best] = validatedGuesses;
+    if (best?.validated === false && !validatedGuesses.some((guess) => guess.validated)) {
+      try {
+        best.similarGroups = await searchSimilarGroups({ artist: best.artist, title: best.title, year: best.year });
+        logEvent('scan', requestId, 'Looser search for the best guess', { matchCount: best.similarGroups.length });
+      } catch (err) {
+        logWarn('scan', requestId, 'Looser search failed', { error: String(err) });
+      }
+    }
 
     return {
       vision: {

@@ -3,6 +3,7 @@ import { logEvent, logWarn, newRequestId } from '../logger.js';
 import {
     createMusicBrainzCatalogGateway,
     SearchGroupsRequest,
+    SearchIntent,
     SearchReleaseResult,
 } from '../services/search/musicbrainzCatalogGateway.js';
 
@@ -57,7 +58,7 @@ searchRouter.post('/', async (req, res) => {
 searchRouter.post('/groups', async (req, res) => {
     const requestId = newRequestId();
     const startedAt = Date.now();
-    const body = req.body as SearchGroupsRequest;
+    const body = req.body as SearchGroupsRequest & { loosen?: boolean };
 
     const safePage = Math.max(1, Number(body.page ?? 1));
     const safePageSize = Math.max(
@@ -82,13 +83,15 @@ searchRouter.post('/groups', async (req, res) => {
             pageSize: safePageSize,
         });
 
-        const result = await gateway.searchGroups({
-            query: body.query,
-            intent: body.intent,
-            mode: body.mode,
-            page: safePage,
-            pageSize: safePageSize,
-        });
+        const result = body.loosen === true && body.mode === 'indexed' && body.intent
+            ? await searchLoosening(body.intent, safePageSize)
+            : await gateway.searchGroups({
+                query: body.query,
+                intent: body.intent,
+                mode: body.mode,
+                page: safePage,
+                pageSize: safePageSize,
+            });
 
         logEvent('search', requestId, 'Discover search results', {
             resultCount: result.groups.length,
@@ -239,16 +242,22 @@ export async function searchReleasesByText(
     return gateway.searchReleasesByText(query, limit);
 }
 
-/**
- * Structured (indexed) release-group search, shared with the scanner's
- * vision-guess validation so a guess is validated with exactly the same
- * query the user's own advanced search would run.
- */
-export async function searchGroupsByIntent(
-    intent: SearchGroupsRequest['intent'],
-    pageSize: number,
-) {
-    return gateway.searchGroups({ mode: 'indexed', intent, page: 1, pageSize });
+/** Finds the album on a sleeve. The scan, bulk capture and the scanner's own search all use it, so they agree. */
+export async function searchGroupsByIntent(intent: SearchIntent, limit: number) {
+    return gateway.findSleeve(intent, limit);
+}
+
+/** Albums merely like the one on a sleeve, for when searchGroupsByIntent finds none. */
+export async function searchSimilarGroups(intent: SearchIntent) {
+    return gateway.findSimilarToSleeve(intent);
+}
+
+/** Searches once exactly and, only if that finds nothing, once more loosely. */
+async function searchLoosening(intent: SearchIntent, limit: number) {
+    const exact = await searchGroupsByIntent(intent, limit);
+    if (exact.groups.length > 0) return { ...exact, isLoose: false };
+    const groups = await searchSimilarGroups(intent);
+    return { ...exact, groups, total: groups.length, hasMore: false, isLoose: true };
 }
 
 function isVinylFormat(format: string | undefined): boolean {
