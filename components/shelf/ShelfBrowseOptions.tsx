@@ -142,7 +142,7 @@ function HandleControl(props: ControlProps) {
     <div className={`${BAR} px-4 pb-2 pt-3`}>
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="font-semibold text-white">Slide through your records</span>
-        <span className="shrink-0 tabular-nums text-gray-400">{album ? `${at + 1} of ${albums.length}` : albums.length}</span>
+        <span className="shrink-0 tabular-nums text-gray-400">{album ? `${at + 1} of ${albums.length}` : `${albums.length} records`}</span>
       </div>
       <div className="px-3.5">
         <div {...track} className="group relative flex h-16 cursor-grab touch-pan-y select-none items-center active:cursor-grabbing">
