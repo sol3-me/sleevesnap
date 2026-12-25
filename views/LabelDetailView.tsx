@@ -5,6 +5,7 @@ import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { Segmented } from '../components/Segmented';
 import { useAddToCollectionMutation, useCollectionQuery } from '../hooks/useCollection';
 import { resolveArtistEntityByName, resolveLabelEntityByName } from '../lib/entityResolvers';
+import { ownedAlbumId } from '../lib/ownedAlbum';
 import { getReleaseGroupReleases, searchVinylReleaseGroups } from '../services/vinylService';
 import { SearchGroupReleases, SearchResultGroup, SearchResultPage, VinylRecord } from '../types';
 
@@ -360,11 +361,6 @@ export function LabelDetailView() {
     [collectionMbids, collectionArtistTitleKeys],
   );
 
-  const collectionReleaseGroupIds = useMemo(
-    () => new Set(collection.map((r) => r.releaseGroupId).filter((id): id is string => Boolean(id))),
-    [collection],
-  );
-
   const totalLabel = activeSearchPage.isTotalExact
     ? `${activeSearchPage.total.toLocaleString()} matching release groups`
     : `${activeSearchPage.total.toLocaleString()}+ matching release groups`;
@@ -417,7 +413,7 @@ export function LabelDetailView() {
             onToggleGroup={(group) => {
               void toggleGroupExpanded(group.releaseGroupId);
             }}
-            isGroupOwned={(releaseGroupId) => collectionReleaseGroupIds.has(releaseGroupId)}
+            ownedAlbumId={(group) => ownedAlbumId(collection, group)}
             isReleaseActionDisabled={isReleaseOwned}
             getReleaseActionLabel={(_, disabled) => (disabled ? 'In Collection' : 'Add to Collection')}
             getReleaseActionClassName={(_, disabled) =>

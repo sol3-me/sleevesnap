@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VinylRecord } from '../types';
-import { findOwnedAlbum } from './ownedAlbum.js';
+import { findOwnedAlbum, ownedAlbumId } from './ownedAlbum.js';
 
 const record = (fields: Partial<VinylRecord>): VinylRecord => ({
   id: 'r1',
@@ -26,4 +26,10 @@ test('older records saved without an album id match on artist and title, ignorin
   const old = record({ artist: ' radiohead', title: 'Ok Computer ' });
   assert.equal(findOwnedAlbum([old], album), old);
   assert.equal(findOwnedAlbum([record({ title: 'Kid A' })], album), undefined);
+});
+
+test('an owned album is linked to by its album id, or by the record when it has none', () => {
+  assert.equal(ownedAlbumId([record({ id: 'mine', releaseGroupId: 'group-1' })], album), 'group-1');
+  assert.equal(ownedAlbumId([record({ id: 'mine' })], album), 'mine');
+  assert.equal(ownedAlbumId([], album), undefined);
 });
