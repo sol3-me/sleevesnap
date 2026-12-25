@@ -9,7 +9,6 @@ export interface RawLiveConfig {
   gemini_model?: string;
   openrouter_model?: string;
   live_lookup?: string;
-  sleeve_straightening?: string;
 }
 
 export interface LiveConfigSource {
@@ -29,13 +28,12 @@ export interface LiveConfig extends ScanLimits {
   geminiModel: string;
   openRouterModel: string;
   liveLookup: FeatureRollout;
-  sleeveStraightening: FeatureRollout;
 }
 
 export interface UserAccess {
   limit: number;
   isAdmin: boolean;
-  features: { liveLookup: boolean; sleeveStraightening: boolean };
+  features: { liveLookup: boolean };
 }
 
 const SCOPE = 'live-config';
@@ -61,7 +59,6 @@ function fallbackConfig(): LiveConfig {
     geminiModel: FALLBACK_GEMINI_MODEL,
     openRouterModel: FALLBACK_OPENROUTER_MODEL,
     liveLookup: 'off',
-    sleeveStraightening: 'everyone',
   };
 }
 
@@ -157,12 +154,6 @@ export async function refreshLiveConfig(source: LiveConfigSource): Promise<void>
       fallback.openRouterModel,
     ),
     liveLookup: resolve('live_lookup', parseRollout, current.liveLookup, fallback.liveLookup),
-    sleeveStraightening: resolve(
-      'sleeve_straightening',
-      parseRollout,
-      current.sleeveStraightening,
-      fallback.sleeveStraightening,
-    ),
   };
 }
 
@@ -193,6 +184,6 @@ export function accessFor(user: AuthenticatedUser): UserAccess {
   return {
     limit: personal ?? (isAdmin ? config.adminLimit : config.defaultLimit),
     isAdmin,
-    features: { liveLookup: canSee(config.liveLookup), sleeveStraightening: canSee(config.sleeveStraightening) },
+    features: { liveLookup: canSee(config.liveLookup) },
   };
 }

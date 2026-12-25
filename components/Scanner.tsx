@@ -18,6 +18,7 @@ import { DemoSleeves } from './DemoSleeves';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
 import { CoverSwap } from '../components/CoverSwap';
 import { LiveLookup } from '../components/LiveLookup';
+import { StraightenToggle } from '../components/StraightenToggle';
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
 import { useSaveAlbumMutation, useSaveUnmatchedMutation } from '../hooks/useCollection';
@@ -25,6 +26,7 @@ import { useCoverMatches } from '../hooks/useCoverMatches';
 import { useFeatures } from '../hooks/useFeatures';
 import { useLiveCovers } from '../hooks/useLiveCovers';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
+import { useStraightening } from '../hooks/useStraightening';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { applyFieldEdit, bestGuess, guessToFields } from '../lib/aiGuessFields';
 import {
@@ -163,7 +165,8 @@ export const Scanner: React.FC<ScannerProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const isMounted = useRef(true);
   const { ring, onPointerDown } = useTapToFocus(videoRef);
-  const { liveLookup, sleeveStraightening } = useFeatures();
+  const { liveLookup } = useFeatures();
+  const [isStraightening, setIsStraightening] = useStraightening();
   const liveCovers = useLiveCovers(liveLookup);
   const isLiveMatchDoubted = useRef(false);
   const skipOwnedCheck = useRef(false);
@@ -332,13 +335,13 @@ export const Scanner: React.FC<ScannerProps> = ({
 
     // Take the frame before anything else: any delay here is time for the phone
     // to move and blur the photo. The stamp then plays over the finished photo.
-    const photo = takeSleevePhoto(video, container.getBoundingClientRect(), sleeveStraightening);
+    const photo = takeSleevePhoto(video, container.getBoundingClientRect(), isStraightening);
     setIsStamping(true);
     window.setTimeout(() => setIsStamping(false), STAMP_MS);
     const isDoubted = isLiveMatchDoubted.current;
     stopCamera();
     processImage(photo, 'camera', isDoubted);
-  }, [isVideoReady, stopCamera, sleeveStraightening]);
+  }, [isVideoReady, stopCamera, isStraightening]);
 
   /** Shared by file-input selection and drag-and-drop. */
   const handleFile = useCallback((file: File, method: CaptureMethod) => {
@@ -1001,12 +1004,14 @@ export const Scanner: React.FC<ScannerProps> = ({
                 covers={liveCovers}
                 collection={collection}
                 isDoubted={isLiveMatchDoubted}
+                isStraightening={isStraightening}
                 onOpen={(album) => onAlreadyInCollection(album.cover)}
               />
             ) : (
               <ViewfinderFrame square={frameRect} isCapturing={false} />
             ))}
             <FocusRing at={ring} />
+            <StraightenToggle isOn={isStraightening} onChange={setIsStraightening} />
           </div>
 
           {/* Controls — in normal document flow so they can never be clipped by an

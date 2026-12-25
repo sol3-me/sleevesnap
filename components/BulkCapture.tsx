@@ -3,7 +3,7 @@ import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useCaptureUploads } from '../contexts/CaptureUploadContext';
 import { useCapturesQuery } from '../hooks/useCaptures';
-import { useFeatures } from '../hooks/useFeatures';
+import { useStraightening } from '../hooks/useStraightening';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { openRearCamera } from '../lib/camera';
 import { reviewCount } from '../lib/captureTray';
@@ -12,6 +12,7 @@ import { takeSleevePhoto } from '../lib/sleevePhoto';
 import { Square, viewfinderSquare } from '../lib/viewfinder';
 import { FocusRing } from './FocusRing';
 import { Icons } from './Icons';
+import { StraightenToggle } from './StraightenToggle';
 import { ViewfinderFrame } from './ViewfinderFrame';
 
 const FLASH_MS = 150;
@@ -31,7 +32,7 @@ export function BulkCapture() {
   const [error, setError] = useState<string | null>(null);
   const isMounted = useRef(true);
   const { ring, onPointerDown } = useTapToFocus(videoRef);
-  const { sleeveStraightening } = useFeatures();
+  const [isStraightening, setIsStraightening] = useStraightening();
 
   const openCamera = async () => {
     setError(null);
@@ -72,10 +73,10 @@ export function BulkCapture() {
     const video = videoRef.current;
     const container = containerRef.current;
     if (!video || !container || video.videoWidth === 0) return;
-    uploads.add(takeSleevePhoto(video, container.getBoundingClientRect(), sleeveStraightening));
+    uploads.add(takeSleevePhoto(video, container.getBoundingClientRect(), isStraightening));
     setIsFlashing(true);
     window.setTimeout(() => setIsFlashing(false), FLASH_MS);
-  }, [uploads, sleeveStraightening]);
+  }, [uploads, isStraightening]);
 
   const choosePhotos = async (event: ChangeEvent<HTMLInputElement>) => {
     const files: File[] = Array.from(event.target.files ?? []);
@@ -107,6 +108,7 @@ export function BulkCapture() {
           />
           {square && <ViewfinderFrame square={square} isCapturing={isFlashing} />}
           <FocusRing at={ring} />
+          <StraightenToggle isOn={isStraightening} onChange={setIsStraightening} position="bottom-3 left-1/2 -translate-x-1/2" />
           <div
             className={`absolute inset-0 bg-white pointer-events-none transition-opacity ${isFlashing ? 'opacity-80 duration-75' : 'opacity-0 duration-150'}`}
           />
