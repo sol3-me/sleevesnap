@@ -30,6 +30,22 @@ export function takeSleevePhoto(video: HTMLVideoElement, container: DOMRect, sho
   );
 }
 
+const STRAIGHT_PHOTO_TRIES = 8;
+/** Cut from a cover's edges, as corners can be a pixel or two out and would let the background show. */
+const COVER_TRIM = 0.03;
+
+/** Photographs a sleeve squared up to its corners, trying a few frames as some miss them. Falls back to the plain frame. */
+export async function takeStraightPhoto(video: HTMLVideoElement, container: DOMRect): Promise<string> {
+  const plain = takeSleevePhoto(video, container, false);
+  const { left, top, size } = withMargin(videoSquare(container, { width: video.videoWidth, height: video.videoHeight }));
+  for (let i = 0; i < STRAIGHT_PHOTO_TRIES && video.videoWidth > 0; i++) {
+    const photo = straightened(drawSquare(video, left, top, size, size), COVER_TRIM);
+    if (photo) return photo;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+  return plain;
+}
+
 /** The viewfinder frame and the margin around it, small enough to look for a sleeve in while the camera runs. */
 export function viewToSearch(video: HTMLVideoElement, container: DOMRect): ImageData {
   const { left, top, size } = withMargin(videoSquare(container, { width: video.videoWidth, height: video.videoHeight }));
@@ -55,7 +71,8 @@ export async function sleevePhotoFromFile(file: File): Promise<string> {
   }
 }
 
-function straightened(area: CanvasRenderingContext2D): string | null {
+/** `trim` is how far to pull each corner in, as a share of the way to the middle. */
+function straightened(area: CanvasRenderingContext2D, trim = 0): string | null {
   const size = area.canvas.width;
   try {
     const small = drawSquare(area.canvas, 0, 0, size, SEARCH_SIZE);
@@ -64,7 +81,11 @@ function straightened(area: CanvasRenderingContext2D): string | null {
 
     const scale = size / SEARCH_SIZE;
     // The search reports pixel centres, hence the halves.
-    const [a, b, c, d] = found.map(({ x, y }) => ({ x: (x + 0.5) * scale - 0.5, y: (y + 0.5) * scale - 0.5 }));
+    const middle = { x: mean(found.map(({ x }) => x)), y: mean(found.map(({ y }) => y)) };
+    const [a, b, c, d] = found.map(({ x, y }) => ({
+      x: (x + (middle.x - x) * trim + 0.5) * scale - 0.5,
+      y: (y + (middle.y - y) * trim + 0.5) * scale - 0.5,
+    }));
     const longest = Math.max(...[[a, b], [b, c], [c, d], [d, a]].map(([p, q]) => Math.hypot(p!.x - q!.x, p!.y - q!.y)));
     const side = Math.min(Math.round(longest), MAX_STRAIGHTENED_SIZE);
     const flat = straighten(area.getImageData(0, 0, size, size), [a!, b!, c!, d!], side);
@@ -79,6 +100,8 @@ function straightened(area: CanvasRenderingContext2D): string | null {
     return null;
   }
 }
+
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 function squareCanvas(size: number): CanvasRenderingContext2D {
   const canvas = document.createElement('canvas');

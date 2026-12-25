@@ -16,6 +16,7 @@ import { UnmatchedForm } from '../components/UnmatchedForm';
 import { isDemo } from '../lib/demo/isDemo';
 import { DemoSleeves } from './DemoSleeves';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
+import { CoverSwap } from '../components/CoverSwap';
 import { LiveLookup } from '../components/LiveLookup';
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
@@ -189,6 +190,8 @@ export const Scanner: React.FC<ScannerProps> = ({
 
   // match_found state
   const [matchedRecord, setMatchedRecord] = useState<VinylRecord | null>(null);
+  const matchedAlbum = matchedRecord && collection ? findAlbum(toAlbums(collection), matchedRecord.id) : undefined;
+  const [isSwappingCover, setIsSwappingCover] = useState(false);
 
   // search state
   const [searchFields, setSearchFields] = useState<AdvancedSearchFieldsValue>(emptySearchFields);
@@ -968,12 +971,13 @@ export const Scanner: React.FC<ScannerProps> = ({
 
       {/* ── Live camera feed (camera stage, streaming) ── */}
       {stage === 'capture' && isStreaming && (
-        <div className="flex-1 flex flex-col min-h-0 gap-0">
+        // Fills a phone's screen, like its own camera app.
+        <div className="fixed inset-0 z-40 flex flex-col bg-vinyl-950 md:static md:min-h-0 md:flex-1">
           {/* Video + viewfinder — the square frame is what actually gets captured. */}
           <div
             ref={videoContainerRef}
             onPointerDown={onPointerDown}
-            className="flex-1 min-h-0 relative overflow-hidden rounded-3xl bg-vinyl-900 border border-white/10"
+            className="flex-1 min-h-0 relative overflow-hidden bg-vinyl-900 md:rounded-3xl md:border md:border-white/10"
           >
             <video
               ref={videoRef}
@@ -989,9 +993,7 @@ export const Scanner: React.FC<ScannerProps> = ({
               className="absolute inset-0 w-full h-full object-cover"
             />
 
-            {frameRect.size > 0 && <ViewfinderFrame square={frameRect} isCapturing={false} />}
-            <FocusRing at={ring} />
-            {liveCovers && collection && frameRect.size > 0 && (
+            {frameRect.size > 0 && (liveCovers && collection ? (
               <LiveLookup
                 videoRef={videoRef}
                 containerRef={videoContainerRef}
@@ -1000,14 +1002,16 @@ export const Scanner: React.FC<ScannerProps> = ({
                 collection={collection}
                 isDoubted={isLiveMatchDoubted}
                 onOpen={(album) => onAlreadyInCollection(album.cover)}
-                onSearch={searchByName}
               />
-            )}
+            ) : (
+              <ViewfinderFrame square={frameRect} isCapturing={false} />
+            ))}
+            <FocusRing at={ring} />
           </div>
 
           {/* Controls — in normal document flow so they can never be clipped by an
               overflowing ancestor, with safe-area clearance for notched phones. */}
-          <div className="shrink-0 flex items-center justify-center gap-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="shrink-0 flex items-center justify-center gap-10 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <button
               onClick={stopCamera}
               className="rounded-full bg-white/10 p-4 transition-colors hover:bg-white/20"
@@ -1025,7 +1029,13 @@ export const Scanner: React.FC<ScannerProps> = ({
               <div className="w-16 h-16 bg-white rounded-full" />
             </button>
 
-            <div className="w-12" />
+            <button
+              onClick={searchByName}
+              className="flex h-14 w-14 items-center justify-center rounded-full bg-white/10 transition-colors hover:bg-white/20"
+              aria-label="Search by name"
+            >
+              <Icons.Search />
+            </button>
           </div>
         </div>
       )}
@@ -1087,6 +1097,15 @@ export const Scanner: React.FC<ScannerProps> = ({
                 <DownloadIcon />
               </button>
             </div>
+          )}
+
+          {capturedImage && matchedAlbum && (
+            <button type="button" onClick={() => setIsSwappingCover(true)} className="btn-small btn-quiet self-center">
+              Use as the cover
+            </button>
+          )}
+          {isSwappingCover && capturedImage && matchedAlbum && (
+            <CoverSwap album={matchedAlbum} photo={capturedImage} onClose={() => setIsSwappingCover(false)} />
           )}
 
           {error && (

@@ -7,8 +7,17 @@ const CORNERS = [
   'bottom-[-2px] right-[-2px] border-b-4 border-r-4 rounded-br-2xl',
 ];
 
+interface ViewfinderFrameProps {
+  square: Square;
+  isCapturing: boolean;
+  /** Turns the corners green, for a sleeve the user owns. */
+  isOwned?: boolean;
+  /** One short instruction above the frame. */
+  hint?: string;
+}
+
 /** The square the user frames a sleeve in, with everything outside it dimmed. */
-export function ViewfinderFrame({ square, isCapturing }: { square: Square; isCapturing: boolean }) {
+export function ViewfinderFrame({ square, isCapturing, isOwned = false, hint = 'Frame the sleeve in the square' }: ViewfinderFrameProps) {
   const position = {
     left: square.left,
     top: square.top,
@@ -16,6 +25,7 @@ export function ViewfinderFrame({ square, isCapturing }: { square: Square; isCap
     height: square.size,
     transform: isCapturing ? 'scale(0.92)' : 'scale(1)',
   };
+  const border = isOwned ? 'border-green-400' : isCapturing ? 'border-vinyl-accent' : 'border-white/60';
   return (
     <>
       {/* Dim everything outside the square using a giant box-shadow "cutout". */}
@@ -25,15 +35,15 @@ export function ViewfinderFrame({ square, isCapturing }: { square: Square; isCap
       />
       {/* Frame border + corner brackets, like a scan/viewfinder reticle. */}
       <div
-        className={`absolute rounded-2xl pointer-events-none border-2 transition-all duration-200 ease-out ${isCapturing ? 'border-vinyl-accent' : 'border-white/60'}`}
+        className={`absolute rounded-2xl pointer-events-none border-2 transition-all duration-200 ease-out ${border}`}
         style={position}
       >
         {CORNERS.map((corner) => (
-          <div key={corner} className={`absolute w-7 h-7 border-vinyl-accent ${corner}`} />
+          <div key={corner} className={`absolute w-7 h-7 ${isOwned ? 'border-green-400' : 'border-vinyl-accent'} transition-colors ${corner}`} />
         ))}
       </div>
-      <p className="absolute left-0 right-0 text-center text-xs text-white/70" style={{ top: square.top - 28 }}>
-        Frame the sleeve in the square
+      <p role="status" className="absolute inset-x-0 text-center text-sm text-white/80" style={{ top: square.top - 36 }}>
+        {hint}
       </p>
     </>
   );
