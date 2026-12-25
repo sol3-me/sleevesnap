@@ -124,7 +124,7 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
         type="button"
         onClick={() => setIsConfirmingRemoval(true)}
         disabled={removeAlbum.isPending}
-        className="mt-10 inline-flex items-center gap-2 py-2 text-sm text-gray-500 transition-colors hover:text-red-400"
+        className="btn btn-danger mt-10"
       >
         <Icons.Trash /> Remove from collection
       </button>

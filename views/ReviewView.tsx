@@ -93,7 +93,7 @@ export function ReviewView() {
     />
   );
   const discardButton = (item: CaptureItem) => (
-    <button type="button" className={smallButton} disabled={isBusy(item)} onClick={() => remove(item)}>Discard</button>
+    <button type="button" className="btn-small btn-danger" disabled={isBusy(item)} onClick={() => remove(item)}>Discard</button>
   );
   const searchButton = (item: CaptureItem) => (
     <button
