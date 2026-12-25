@@ -6,6 +6,7 @@ import { ORNAMENTS } from '../../lib/shelf/artwork';
 import { toPressings } from '../../lib/shelf/pressings';
 import { createShelfScene, type ShelfScene, type ShelfSelection, type ShelfSpot } from '../../lib/shelf/scene';
 import { shownSettings, type ShelfSettings } from '../../lib/shelf/settings';
+import { followBack, STEP_BACK_AFTER_SECONDS, whenIdle } from '../../lib/shelf/stepBack';
 import { Icons } from '../Icons';
 import { Gatefold, type SleevePhase } from './Gatefold';
 import { RecordEditor } from './RecordEditor';
@@ -13,8 +14,9 @@ import { ShelfCustomise } from './ShelfCustomise';
 import { DividerTabs, SpineStrip } from './ShelfNavigation';
 import { ShelfPanel } from './ShelfPanel';
 
-const STAGE_BUTTON =
-  'flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-vinyl-950/80 text-white shadow-lg shadow-black/40 backdrop-blur-sm transition-colors hover:bg-vinyl-950';
+const STAGE_CONTROL =
+  'flex h-11 items-center justify-center rounded-full border border-white/25 bg-vinyl-950/80 text-white shadow-lg shadow-black/40 backdrop-blur-sm transition-colors hover:bg-vinyl-950';
+const STAGE_BUTTON = `${STAGE_CONTROL} w-11`;
 
 /** With fewer records than this they're all in easy reach, so ways to narrow them down only get in the way. */
 const A_FEW = 8;
@@ -46,6 +48,10 @@ interface RecordShelfProps {
   /** Customising takes over the whole page. */
   isCustomising: boolean;
   onCustomise: (isCustomising: boolean) => void;
+  /** The address says a record is out of the shelf. */
+  isBrowsing: boolean;
+  /** A record came out of the shelf, or went back. */
+  onBrowse: (isBrowsing: boolean) => void;
   /** A record to pull out, such as one that was just added. */
   highlight?: string;
   /** The covers. They get nothing to follow while the shelf is hidden. */
@@ -53,7 +59,7 @@ interface RecordShelfProps {
 }
 
 /** The collection as a bookcase to flick through, with the covers of whichever shelf you're at below. */
-export function RecordShelf({ settings, albums, order, heading, isCustomising, onCustomise, highlight, children }: RecordShelfProps) {
+export function RecordShelf({ settings, albums, order, heading, isCustomising, onCustomise, isBrowsing, onBrowse, highlight, children }: RecordShelfProps) {
   const { shelf, isLoading, change } = settings;
   const isEmpty = albums.length === 0;
 
@@ -104,7 +110,17 @@ export function RecordShelf({ settings, albums, order, heading, isCustomising, o
       ) : (
         header
       )}
-      <Shelf albums={albums} order={order} shelf={shelf} change={change} isCustomising={isCustomising} onCustomise={onCustomise} highlight={highlight}>
+      <Shelf
+        albums={albums}
+        order={order}
+        shelf={shelf}
+        change={change}
+        isCustomising={isCustomising}
+        onCustomise={onCustomise}
+        isBrowsing={isBrowsing}
+        onBrowse={onBrowse}
+        highlight={highlight}
+      >
         {children}
       </Shelf>
       {isCustomising && (
@@ -121,12 +137,13 @@ export function RecordShelf({ settings, albums, order, heading, isCustomising, o
   );
 }
 
-interface ShelfProps extends Pick<RecordShelfProps, 'albums' | 'order' | 'isCustomising' | 'onCustomise' | 'highlight' | 'children'> {
+interface ShelfProps
+  extends Pick<RecordShelfProps, 'albums' | 'order' | 'isCustomising' | 'onCustomise' | 'isBrowsing' | 'onBrowse' | 'highlight' | 'children'> {
   shelf: ShelfSettings;
   change: (update: Partial<ShelfSettings>) => void;
 }
 
-function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highlight, children }: ShelfProps) {
+function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBrowsing, onBrowse, highlight, children }: ShelfProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -134,7 +151,9 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
   const trackRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<ShelfScene | null>(null);
   const [selection, setSelection] = useState<ShelfSelection | null>(null);
-  const [spot, setSpot] = useState<ShelfSpot>('player');
+  const [spot, setSpot] = useState<ShelfSpot>(isBrowsing ? 'shelf' : 'player');
+  /** Where the scene is right now, which can be ahead of what's rendered. */
+  const spotNow = useRef(spot);
   const [inHand, setInHand] = useState<{ id: string; phase: SleevePhase }>();
   const afterClosing = useRef<(() => void) | undefined>(undefined);
   const [editingId, setEditingId] = useState<string>();
@@ -182,7 +201,10 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
           setSelection(next);
           if (next) lastRecordId = next.album.id;
         },
-        onMove: setSpot,
+        onMove(next) {
+          spotNow.current = next;
+          setSpot(next);
+        },
         onPickUp: ({ id }) => setInHand({ id, phase: 'open' }),
         onPlay: ({ id }) => latest.current.change({ playing: id }),
         onEdit: ({ id }) => setEditingId(id),
@@ -208,6 +230,11 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
     sceneRef.current?.update({ ...arranged, settings: shown, isEditing: isCustomising, heldId, isInside, startAt: lastRecordId });
   }, [arranged, shown, isCustomising, heldId, isInside]);
 
+  // Coming back to a record that was out, such as from its album's page.
+  useEffect(() => {
+    if (isBrowsing) sceneRef.current?.show('shelf');
+  }, []);
+
   useEffect(() => {
     if (isCustomising) sceneRef.current?.show('bookcase');
   }, [isCustomising]);
@@ -229,6 +256,39 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
   const closeSleeve = () => move(() => {});
   /** Goes to the top of the page. The frame's scroll margin takes in the heading above it. */
   const showStage = () => frameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  /** Puts the record back and shows the whole bookcase. */
+  const stepBack = () => {
+    setEditingId(undefined);
+    // The button that has the focus is about to go.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLButtonElement && frameRef.current?.contains(focused)) scrollerRef.current?.focus({ preventScroll: true });
+    move(() => sceneRef.current?.show('bookcase'));
+  };
+
+  const wasBrowsing = useRef(isBrowsing);
+  const hasAsked = useRef(false);
+  useEffect(() => {
+    const hasUrlChanged = wasBrowsing.current !== isBrowsing;
+    wasBrowsing.current = isBrowsing;
+    if (hasUrlChanged) hasAsked.current = false;
+    // Customising has a page of its own.
+    if (isCustomising) return;
+    const isOut = spotNow.current === 'shelf';
+    const step = followBack({ isOut, isInUrl: isBrowsing, hasUrlChanged, hasAsked: hasAsked.current });
+    if (step === 'pullOut') sceneRef.current?.show('shelf');
+    else if (step === 'stepBack') stepBack();
+    else if (step) {
+      hasAsked.current = true;
+      onBrowse(isOut);
+    }
+  }, [spot, isBrowsing, isCustomising]);
+
+  // Reading a sleeve or editing takes as long as it takes.
+  const canIdle = spot === 'shelf' && !inHand && !editingId && !isCustomising;
+  useEffect(() => {
+    if (canIdle) return whenIdle(window, STEP_BACK_AFTER_SECONDS, stepBack);
+  }, [canIdle]);
+
   const goToPlace = (place: number) => move(() => sceneRef.current?.scrub(place));
 
   const navigation = { tabs, place: picked ? selection?.place : undefined, onGo: goToPlace };
@@ -254,6 +314,17 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
           >
             <div ref={trackRef} className="relative h-full" />
           </div>
+          {!held && spot === 'shelf' && (
+            <button
+              type="button"
+              aria-label="Back to the whole shelf"
+              title="Back to the whole shelf"
+              className={`absolute left-2 top-2 gap-1.5 pl-3 pr-4 text-sm font-semibold md:left-3 md:top-3 ${STAGE_CONTROL}`}
+              onClick={stepBack}
+            >
+              <Icons.ArrowLeft /> Back
+            </button>
+          )}
           {!held && (
             // Out of the way of the player, or whichever sleeve is showing, on a phone.
             <div
@@ -271,11 +342,14 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, highl
                 </div>
               )}
               <div className={`flex gap-2 md:flex-row ${spot === 'shelf' ? 'flex-col' : ''}`}>
-                <StageButton
-                  label={spot === 'bookcase' ? 'Go to a shelf' : 'See the whole bookcase'}
-                  icon={spot === 'bookcase' ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
-                  onClick={() => sceneRef.current?.show(spot === 'bookcase' ? 'shelf' : 'bookcase')}
-                />
+                {/* With a record out, Back does this. */}
+                {spot !== 'shelf' && (
+                  <StageButton
+                    label={spot === 'bookcase' ? 'Go to a shelf' : 'See the whole bookcase'}
+                    icon={spot === 'bookcase' ? <Icons.ZoomIn /> : <Icons.ZoomOut />}
+                    onClick={() => sceneRef.current?.show(spot === 'bookcase' ? 'shelf' : 'bookcase')}
+                  />
+                )}
                 {!isCustomising && (
                   <>
                     <StageButton label="Customise your shelf" icon={<Icons.Pencil />} onClick={() => onCustomise(true)} />
