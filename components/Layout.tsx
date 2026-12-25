@@ -11,7 +11,7 @@ import { isDemo } from '../lib/demo/isDemo';
 import { getProviderLabel } from '../lib/authProviderLabel';
 import { getBrowserLocales, resolveEffectivePreferredRegion } from '../lib/detectRegionFromLocale';
 import { getRegionLabel } from '../lib/regionLabel';
-import { MobileCredits, MusicBrainzCredit, VersionBadge, creditLinkClassName } from './Credits';
+import { Footer, MobileCredits } from './Credits';
 import { DemoBar } from './DemoBar';
 import { Icons } from './Icons';
 import { Logo } from './Logo';
@@ -141,17 +141,7 @@ export function RootLayout() {
             <div className={isScanRoute ? 'h-full' : 'md:min-h-[calc(100%-4rem)]'}>
               <Outlet />
             </div>
-            {!isScanRoute && (
-              <footer className="page hidden h-16 items-center gap-6 px-8 text-xs text-gray-400 md:flex">
-                <MusicBrainzCredit />
-                <a href="https://github.com/sol3uk" target="_blank" rel="noopener noreferrer" className={creditLinkClassName}>
-                  made by sol3uk
-                </a>
-                <span className="ml-auto">
-                  <VersionBadge />
-                </span>
-              </footer>
-            )}
+            {!isScanRoute && <Footer />}
           </div>
 
           {/* Mobile Navigation Bar (Bottom Sticky) */}

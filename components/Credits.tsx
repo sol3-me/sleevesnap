@@ -58,3 +58,18 @@ export function MobileCredits() {
     </div>
   );
 }
+
+/** The credits and version at the end of every page. */
+export function Footer() {
+  return (
+    <footer className="page hidden h-16 items-center gap-6 px-8 text-xs text-gray-400 md:flex">
+      <MusicBrainzCredit />
+      <a href="https://github.com/sol3uk" target="_blank" rel="noopener noreferrer" className={creditLinkClassName}>
+        made by sol3uk
+      </a>
+      <span className="ml-auto">
+        <VersionBadge />
+      </span>
+    </footer>
+  );
+}
