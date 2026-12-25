@@ -22,6 +22,8 @@ export interface VisionIdentifyResult {
   isAlbumCover: boolean;
   /** Candidate identifications, sorted by confidence descending. Empty when isAlbumCover is false. */
   guesses: VisionScanResult[];
+  /** What the AI could read on the sleeve, largest print first. Left out when it read nothing. */
+  sleeveText?: string[];
   /** True when no AI provider replied at all, so the scan shouldn't cost the user anything. */
   noProviderAnswered?: true;
   /** Set alongside noProviderAnswered. */
