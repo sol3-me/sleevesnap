@@ -1,4 +1,11 @@
-export type CardSize = 'XXS' | 'XS' | 'S' | 'M' | 'L';
+/** Smallest first. */
+const CARD_SIZES = ['XXS', 'XS', 'S', 'M', 'L'] as const;
+export type CardSize = (typeof CARD_SIZES)[number];
+
+/** The next size down (-1) or up (1), or undefined at the end. */
+export function nextCardSize(size: CardSize, _step: -1 | 1): CardSize | undefined {
+  return size;
+}
 
 /** How much a card shows. 'cover' is only the artwork, the next two add the title and artist, and 'full' the year and format. */
 export type CardDensity = 'cover' | 'small' | 'compact' | 'full';

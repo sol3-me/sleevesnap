@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { collectionGridFor } from './collectionGrid.js';
+import { collectionGridFor, nextCardSize } from './collectionGrid.js';
 
 test('the two smallest sizes fit many more covers per row, on phones and on wide screens', () => {
   assert.equal(collectionGridFor('XXS', true).gridTemplateColumns, 'repeat(7, minmax(0, 1fr))');
@@ -35,4 +35,14 @@ test('desktop keeps fixed-width columns and full detail from S up', () => {
   for (const size of ['S', 'M', 'L'] as const) {
     assert.equal(collectionGridFor(size, false).density, 'full');
   }
+});
+
+test('covers go up and down one size at a time, and stop at the ends', () => {
+  assert.equal(nextCardSize('M', -1), 'S');
+  assert.equal(nextCardSize('S', -1), 'XS');
+  assert.equal(nextCardSize('XS', -1), 'XXS');
+  assert.equal(nextCardSize('XXS', -1), undefined);
+  assert.equal(nextCardSize('XXS', 1), 'XS');
+  assert.equal(nextCardSize('M', 1), 'L');
+  assert.equal(nextCardSize('L', 1), undefined);
 });

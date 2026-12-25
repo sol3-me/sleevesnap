@@ -34,7 +34,7 @@ test('the sticker has words on it only where they are big enough to read', () =>
 });
 
 test('pressing a card opens the album, with a separate button to show it on the shelf', () => {
-  for (const density of ['full', 'compact', 'small', 'cover'] as const) {
+  for (const density of ['full', 'compact', 'small'] as const) {
     const [link, afterLink] = card(density, false, () => {}).split('</a>');
     assert.match(link, /<a [^>]*href="\/albums\/[^"]+"/, density);
     assert.doesNotMatch(link, /<button/, 'a button inside a link would open both');
@@ -46,6 +46,13 @@ test('a card that is only a cover has no words on it, but still says which album
   const html = card('cover', false);
   assert.doesNotMatch(visibleWords(html), /Disintegration|The Cure/);
   assert.match(html, /<a [^>]*aria-label="Disintegration by The Cure"/);
+});
+
+test('pressing a card that is only a cover pulls the record out on the shelf', () => {
+  const html = card('cover', false, () => {});
+  assert.doesNotMatch(html, /<a /);
+  assert.equal(html.match(/<button/g)?.length, 1);
+  assert.match(html, /<button[^>]*aria-label="Show Disintegration by The Cure on the shelf"/);
 });
 
 test('there is no shelf button while the shelf is hidden', () => {
