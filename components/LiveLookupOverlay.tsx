@@ -18,6 +18,7 @@ export interface LiveLookupOverlayProps {
 }
 
 const CARD = 'pointer-events-auto rounded-2xl p-3 text-sm shadow-lg';
+const PILL = 'rounded-full bg-black/75 px-3 py-1 text-center text-xs text-white';
 
 /** Drawn over the camera: an outline around the sleeve, and whether it's one the user owns. */
 export function LiveLookupOverlay({ view, square, album, wasRejected, missing, onOpen, onReject, onSearch }: LiveLookupOverlayProps) {
@@ -47,16 +48,19 @@ export function LiveLookupOverlay({ view, square, album, wasRejected, missing, o
         className="absolute inset-x-3 bottom-3 mx-auto flex max-w-md flex-col gap-2"
       >
         {album ? (
-          <div className={`${CARD} flex items-center gap-3 bg-green-700 text-white`}>
-            <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
-              <span className="block font-bold">✓ You've got this</span>
-              <span className="block truncate">{album.title}</span>
-              <span className="block truncate text-green-100">{[album.artist, album.year].filter(Boolean).join(' · ')}</span>
-            </button>
-            <button type="button" onClick={onReject} className="min-h-11 shrink-0 rounded-full bg-black/25 px-4 font-semibold hover:bg-black/40">
-              Not this one
-            </button>
-          </div>
+          <>
+            <div className={`${CARD} flex items-center gap-3 bg-green-700 text-white`}>
+              <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+                <span className="block font-bold">✓ You've got this</span>
+                <span className="block truncate">{album.title}</span>
+                <span className="block truncate text-green-100">{[album.artist, album.year].filter(Boolean).join(' · ')}</span>
+              </button>
+              <button type="button" onClick={onReject} className="min-h-11 shrink-0 rounded-full bg-black/25 px-4 font-semibold hover:bg-black/40">
+                Not this one
+              </button>
+            </div>
+            <p className={PILL}>Wrong album? Take a photo to search as normal</p>
+          </>
         ) : wasRejected || view.isStranger ? (
           <div className={`${CARD} flex items-center gap-3 bg-black/75 text-white`}>
             <p className="flex-1">{wasRejected ? 'Take a photo to look it up.' : 'Not sure about this one. Take a photo to look it up.'}</p>
@@ -64,9 +68,13 @@ export function LiveLookupOverlay({ view, square, album, wasRejected, missing, o
               Search by name
             </button>
           </div>
-        ) : null}
+        ) : (
+          <p className={`${CARD} bg-black/75 text-center text-white`}>
+            Hold a sleeve in the square. If it's yours, it turns green. If not, take a photo to look it up.
+          </p>
+        )}
         {missing > 0 && !album && (
-          <p className="rounded-full bg-black/60 px-3 py-1 text-center text-xs text-white/80">
+          <p className={PILL}>
             Still fetching the covers of {missing} {missing === 1 ? 'album' : 'albums'}
           </p>
         )}

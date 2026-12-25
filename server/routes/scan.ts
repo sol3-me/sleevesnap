@@ -121,6 +121,9 @@ function rowToRecord(row: CollectionRow) {
  *   { matched: false }                        – no match; caller should prompt
  *                                               the user to search manually
  *
+ * `skipOwnedCheck: true` leaves the collection out, for when the user has said
+ * that the album it was matched to is wrong.
+ *
  * With `Accept: text/event-stream` the same response arrives as a last
  * `{ result }` event, after a `{ progress }` event for each step.
  */
@@ -133,7 +136,7 @@ scanRouter.post('/', async (req, res) => {
     return;
   }
   const { uid } = user;
-  const { base64Image } = req.body;
+  const { base64Image, skipOwnedCheck } = req.body;
 
   if (!base64Image || typeof base64Image !== 'string') {
     logEvent('scan', requestId, 'Rejected: base64Image missing or not a string');
@@ -166,7 +169,7 @@ scanRouter.post('/', async (req, res) => {
 
   const { row: bestMatch, distance: bestDistance, compared } = closestOwnedPhoto<CollectionRow>(uid, scanHash);
 
-  if (bestMatch && bestDistance <= PHOTO_MATCH_THRESHOLD) {
+  if (skipOwnedCheck !== true && bestMatch && bestDistance <= PHOTO_MATCH_THRESHOLD) {
     logEvent('scan', requestId, 'Matched existing collection item', {
       recordId: bestMatch.id,
       artist: bestMatch.artist,

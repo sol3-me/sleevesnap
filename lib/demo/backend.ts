@@ -491,9 +491,9 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       }],
       ['GET', /^\/api\/artists\/([^/]+)\/similar$/, ([id]) => ({ artists: catalog.similar[id] ?? [] })],
 
-      ['POST', /^\/api\/scan$/, async (_params, { base64Image }) => {
+      ['POST', /^\/api\/scan$/, async (_params, { base64Image, skipOwnedCheck }) => {
         const record = await ownedSleeve(base64Image, state.collection);
-        return record ? { matched: true, record } : { matched: false, limitReached: true };
+        return record && !skipOwnedCheck ? { matched: true, record } : { matched: false, limitReached: true };
       }],
       ['POST', /^\/api\/cover-matches$/, () => ({ matches: [] })],
       ['POST', /^\/api\/cover-matches\/wider$/, () => ({ groups: [] })],

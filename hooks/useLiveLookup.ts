@@ -8,6 +8,8 @@ import { logEvent, logWarn } from '../services/telemetry';
 
 /** Often enough to feel instant, without draining the battery. */
 const LOOK_EVERY_MS = 200;
+/** Frames without a sleeve, about 3 seconds, before "Not this one" is taken to be about an earlier sleeve. */
+const REJECTION_LASTS = 15;
 
 interface LiveLookupOptions {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -30,6 +32,7 @@ export function useLiveLookup({ videoRef, containerRef, covers, albums }: LiveLo
     workerRef.current = worker;
     let timer = 0;
     let startedAt = 0;
+    let framesWithoutSleeve = 0;
 
     const lookAgain = () => {
       timer = window.setTimeout(look, Math.max(0, LOOK_EVERY_MS - (performance.now() - startedAt)));
@@ -44,6 +47,8 @@ export function useLiveLookup({ videoRef, containerRef, covers, albums }: LiveLo
     worker.onmessage = ({ data: { corners, recordId } }: MessageEvent<Sighting>) => {
       const id = recordId && findAlbum(albumsRef.current, recordId)?.id;
       const albumId = id && !rejected.current.has(id) ? id : null;
+      framesWithoutSleeve = corners ? 0 : framesWithoutSleeve + 1;
+      if (framesWithoutSleeve >= REJECTION_LASTS) setWasRejected(false);
       setView((current) => follow(current, { corners, albumId }));
       lookAgain();
     };
@@ -60,7 +65,9 @@ export function useLiveLookup({ videoRef, containerRef, covers, albums }: LiveLo
 
   const album = view.albumId ? findAlbum(albums, view.albumId) : undefined;
   useEffect(() => {
-    if (view.albumId) logEvent('live-lookup', 'Recognised an owned album', { albumId: view.albumId });
+    if (!view.albumId) return;
+    logEvent('live-lookup', 'Recognised an owned album', { albumId: view.albumId });
+    setWasRejected(false);
   }, [view.albumId]);
 
   /** Stops the album shown from being suggested again until the camera is next opened. */

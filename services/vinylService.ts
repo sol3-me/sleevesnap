@@ -111,11 +111,13 @@ function setCached<T>(key: string, value: T, ttl = CACHE_TTL_MS): void {
 export const scanImage = async (
   base64Image: string,
   onProgress: (progress: ScanProgress) => void = () => {},
+  /** Set when the user has said the owned album it was matched to is wrong. */
+  skipOwnedCheck = false,
 ): Promise<ScanResponse> => {
   const res = await apiFetch('/api/scan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
-    body: JSON.stringify({ base64Image }),
+    body: JSON.stringify({ base64Image, skipOwnedCheck }),
   });
 
   if (!res.ok) {

@@ -164,6 +164,8 @@ export const Scanner: React.FC<ScannerProps> = ({
   const { ring, onPointerDown } = useTapToFocus(videoRef);
   const { liveLookup, sleeveStraightening } = useFeatures();
   const liveCovers = useLiveCovers(liveLookup);
+  const isLiveMatchDoubted = useRef(false);
+  const skipOwnedCheck = useRef(false);
 
   const [stage, setStage] = useState<Stage>('capture');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -330,8 +332,9 @@ export const Scanner: React.FC<ScannerProps> = ({
     const photo = takeSleevePhoto(video, container.getBoundingClientRect(), sleeveStraightening);
     setIsStamping(true);
     window.setTimeout(() => setIsStamping(false), STAMP_MS);
+    const isDoubted = isLiveMatchDoubted.current;
     stopCamera();
-    processImage(photo, 'camera');
+    processImage(photo, 'camera', isDoubted);
   }, [isVideoReady, stopCamera, sleeveStraightening]);
 
   /** Shared by file-input selection and drag-and-drop. */
@@ -383,12 +386,20 @@ export const Scanner: React.FC<ScannerProps> = ({
   }, [initialImage]);
 
   /** Extract bare base64 from a data-URL and kick off the scan */
-  const processImage = (dataUrl: string, method: CaptureMethod) => {
+  const processImage = (dataUrl: string, method: CaptureMethod, isMatchDoubted = false) => {
     const base64 = dataUrl.split(',')[1] ?? dataUrl;
     const approxBytes = Math.round((base64.length * 3) / 4);
     logEvent('scanner', 'Image captured', { method, approxKB: Math.round(approxBytes / 1024) });
     setCapturedImage(base64);
+    skipOwnedCheck.current = isMatchDoubted;
     void analyzeImage(base64);
+  };
+
+  /** Looks the photo up as if its album weren't owned, after the user says the match is wrong. */
+  const rejectOwnedMatch = () => {
+    if (!capturedImage) return;
+    skipOwnedCheck.current = true;
+    void analyzeImage(capturedImage);
   };
 
   const retryKeptPhoto = () => {
@@ -434,7 +445,7 @@ export const Scanner: React.FC<ScannerProps> = ({
     const kept = keptPhoto.keep(base64);
     const startedAt = performance.now();
     try {
-      const result = await scanImage(base64, setScanProgress);
+      const result = await scanImage(base64, setScanProgress, skipOwnedCheck.current);
       const ms = Math.round(performance.now() - startedAt);
       refreshQuota();
       if (wasIdentified(result)) {
@@ -987,6 +998,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                 square={frameRect}
                 covers={liveCovers}
                 collection={collection}
+                isDoubted={isLiveMatchDoubted}
                 onOpen={(album) => onAlreadyInCollection(album.cover)}
                 onSearch={searchByName}
               />
@@ -1083,13 +1095,10 @@ export const Scanner: React.FC<ScannerProps> = ({
 
           <div className="flex gap-3 mt-auto">
             <button
-              onClick={() => {
-                setIsSearchFormExpanded(true);
-                setStage('no_match');
-              }}
+              onClick={rejectOwnedMatch}
               className="btn btn-quiet flex-1"
             >
-              Not quite — search
+              Not this one
             </button>
             <button
               onClick={() => onAlreadyInCollection(matchedRecord)}
