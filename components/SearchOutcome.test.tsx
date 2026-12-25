@@ -37,7 +37,7 @@ test('a confident guess with no match is not shown as High anywhere', () => {
     <AiGuessSearchFields guesses={[wrong]} value={guessToFields(wrong)} onChange={nothing} onSubmit={nothing} />,
   );
   assert.doesNotMatch(chips, /High/);
-  assert.match(chips, /No exact match/);
+  assert.match(chips, /Not found/);
   assert.doesNotMatch(fields, /High/);
 });
 

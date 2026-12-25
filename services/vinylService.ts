@@ -197,6 +197,7 @@ export const searchVinylReleaseGroups = async (
         .map((value) => value.trim().toLowerCase())
         .filter((value) => value.length > 0),
     },
+    ...(request.loosen && { loosen: true }),
     page: request.page,
     pageSize: request.pageSize,
   };
@@ -364,11 +365,12 @@ export const appendScanHistorySearch = async (
   id: string,
   intent: SearchIntent,
   resultGroups: SearchResultGroup[],
+  isLoose: boolean,
 ): Promise<ScanHistoryEntry> => {
   const res = await apiFetch(`/api/scan-history/${encodeURIComponent(id)}/searches`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ intent, resultGroups }),
+    body: JSON.stringify({ intent, resultGroups, isLoose }),
   });
 
   if (!res.ok) {

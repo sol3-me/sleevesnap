@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { bestGuess, guessToFields } from '../lib/aiGuessFields';
+import { applyFieldEdit, bestGuess, guessToFields } from '../lib/aiGuessFields';
 import { searchVinylReleaseGroups } from '../services/vinylService';
 import { ScanVisionSuggestion, SearchResultGroup } from '../types';
 import { AdvancedSearchFields, AdvancedSearchFieldsValue } from './AdvancedSearchFields';
@@ -24,6 +24,7 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
     return guess ? guessToFields(guess) : { title: '', artist: '', year: '', label: '' };
   });
   const [results, setResults] = useState<SearchResultGroup[] | null>(null);
+  const [isLoose, setIsLoose] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
 
   const hasFields = [fields.title, fields.artist, fields.year, fields.label].some((value) => value.trim());
@@ -38,8 +39,9 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
         year: fields.year.trim() || undefined,
         label: fields.label.trim() || undefined,
       };
-      const page = await searchVinylReleaseGroups({ mode: 'indexed', intent, page: 1, pageSize: 10 });
+      const page = await searchVinylReleaseGroups({ mode: 'indexed', intent, loosen: true, page: 1, pageSize: 10 });
       setResults(page.groups);
+      setIsLoose(page.isLoose ?? false);
       setStatus('idle');
     } catch {
       setStatus('error');
@@ -50,6 +52,9 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
 
   return (
     <div className="mt-3 space-y-2">
+      {results !== null && results.length > 0 && isLoose && (
+        <p className="text-xs text-amber-200">No exact match. These are the closest we found.</p>
+      )}
       {shown.length > 0 && (
         <ul className="space-y-1.5">
           {shown.map((group) => (
@@ -74,11 +79,11 @@ export function AlbumPicker({ groups, guesses, startWithSearch, disabled, onChoo
           ))}
         </ul>
       )}
-      {results?.length === 0 && <p className="text-xs text-gray-400">No albums found. Try fewer words.</p>}
+      {results?.length === 0 && <p className="text-xs text-gray-400">Nothing on MusicBrainz looks like this. Check the title against the sleeve.</p>}
 
       {isSearching ? (
         <div className="space-y-2">
-          <AdvancedSearchFields value={fields} onChange={setFields} onSubmit={() => void search()} />
+          <AdvancedSearchFields value={fields} onChange={(next) => setFields(applyFieldEdit(fields, next, guesses))} onSubmit={() => void search()} />
           {status === 'error' && <p role="alert" className="text-xs text-red-300">Search failed. Try again in a moment.</p>}
           <button
             type="button"

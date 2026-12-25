@@ -165,7 +165,7 @@ test('fieldAlternates orders by guess rank (validated first, then confidence)', 
 
 test('only a guess found on MusicBrainz is ever called High', () => {
   assert.deepEqual(guessBadge(guess({ confidence: 0.95, validated: true })), { tier: 'high', label: 'High ✓' });
-  assert.deepEqual(guessBadge(guess({ confidence: 0.95, validated: false })), { tier: 'guess', label: 'No exact match' });
+  assert.deepEqual(guessBadge(guess({ confidence: 0.95, validated: false })), { tier: 'guess', label: 'Not found' });
   assert.deepEqual(guessBadge(guess({ confidence: 0.95 })), { tier: 'medium', label: 'Medium' }, 'not looked up yet');
 });
 

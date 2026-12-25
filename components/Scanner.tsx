@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { AdvancedSearchFields, AdvancedSearchFieldsValue } from '../components/AdvancedSearchFields';
 import { AiGuessChips } from '../components/AiGuessChips';
@@ -7,6 +8,7 @@ import { AiGuessSearchFields } from '../components/AiGuessSearchFields';
 import { Icons } from '../components/Icons';
 import { ReleaseGroupResultsList } from '../components/ReleaseGroupResultsList';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
+import { SearchOutcome } from '../components/SearchOutcome';
 import { isDemo } from '../lib/demo/isDemo';
 import { DemoSleeves } from './DemoSleeves';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
@@ -16,7 +18,7 @@ import { useSaveAlbumMutation } from '../hooks/useCollection';
 import { useFeatures } from '../hooks/useFeatures';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { useTapToFocus } from '../hooks/useTapToFocus';
-import { bestGuess, confidenceTier, confidenceTierLabel, guessToFields } from '../lib/aiGuessFields';
+import { applyFieldEdit, bestGuess, guessBadge, guessToFields } from '../lib/aiGuessFields';
 import {
   AlbumSelection,
   canSaveSelection,
@@ -175,6 +177,9 @@ export const Scanner: React.FC<ScannerProps> = ({
   // search state
   const [searchFields, setSearchFields] = useState<AdvancedSearchFieldsValue>(emptySearchFields);
   const [searchGroups, setSearchGroups] = useState<SearchResultGroup[]>([]);
+  /** True when nothing matched, so the results are only similar. */
+  const [isLoose, setIsLoose] = useState(false);
+  const searchFormRef = useRef<HTMLDivElement>(null);
   // What the user has ticked but not saved. New results start again.
   const [selection, setSelection] = useState<AlbumSelection | null>(null);
   useEffect(() => setSelection(null), [searchGroups]);
@@ -467,32 +472,40 @@ export const Scanner: React.FC<ScannerProps> = ({
 
   // ── Manual search ───────────────────────────────────────────────────────────
 
+  const showResults = (intent: SearchIntent, groups: SearchResultGroup[], loose: boolean) => {
+    setError(null);
+    setGroupReleases({});
+    setExpandedGroups({});
+    setLoadingGroupIds({});
+    setSearchGroups(groups);
+    setIsLoose(loose);
+    setStage('search_results');
+    // Collapsed even with no results, so what to do next isn't pushed off a phone's screen.
+    setIsSearchFormExpanded(false);
+
+    // Best-effort — a failure here shouldn't block showing the results.
+    if (scanHistoryIdRef.current) {
+      appendScanHistorySearch(scanHistoryIdRef.current, intent, groups, loose).catch((err) => {
+        logWarn('scanner', 'Failed to append search to scan history', { error: err instanceof Error ? err.message : String(err) });
+      });
+    }
+  };
+
   const runGroupedSearch = async (intent: SearchIntent) => {
     setError(null);
     setStage('searching');
     const startedAt = performance.now();
     try {
-      const page = await searchVinylReleaseGroups({ mode: 'indexed', intent, page: 1, pageSize: 5 });
+      const page = await searchVinylReleaseGroups({ mode: 'indexed', intent, loosen: true, page: 1, pageSize: 5 });
       logEvent('scanner', 'Grouped search results', {
         intent,
         resultCount: page.groups.length,
         total: page.total,
+        isLoose: page.isLoose,
         top: page.groups.slice(0, 3).map((g) => `${g.artist} - ${g.title}`),
         ms: Math.round(performance.now() - startedAt),
       });
-      setGroupReleases({});
-      setExpandedGroups({});
-      setLoadingGroupIds({});
-      setSearchGroups(page.groups);
-      setStage('search_results');
-      if (page.groups.length > 0) setIsSearchFormExpanded(false);
-
-      // Best-effort — a failure here shouldn't block showing the results just fetched.
-      if (scanHistoryIdRef.current) {
-        appendScanHistorySearch(scanHistoryIdRef.current, intent, page.groups).catch((err) => {
-          logWarn('scanner', 'Failed to append search to scan history', { error: err instanceof Error ? err.message : String(err) });
-        });
-      }
+      showResults(intent, page.groups, page.isLoose ?? false);
     } catch (err) {
       logWarn('scanner', 'Grouped search failed', {
         intent,
@@ -510,31 +523,24 @@ export const Scanner: React.FC<ScannerProps> = ({
   };
 
   /**
-   * Fills all fields from a guess. When the server already validated the
-   * guess (matchedGroups came back with the scan), show those results
-   * immediately instead of re-running the identical search.
+   * Fills all fields from a guess. When the scan already looked this guess up,
+   * show what it found, even if that's nothing, instead of searching again.
    */
   const applyGuess = (guess: ScanVisionSuggestion) => {
     const fields = guessToFields(guess);
     setSearchFields(fields);
 
-    if (guess.matchedGroups?.length) {
-      setError(null);
-      setGroupReleases({});
-      setExpandedGroups({});
-      setLoadingGroupIds({});
-      setSearchGroups(guess.matchedGroups);
-      setStage('search_results');
-      setIsSearchFormExpanded(false);
-      if (scanHistoryIdRef.current) {
-        appendScanHistorySearch(scanHistoryIdRef.current, intentFromFields(fields), guess.matchedGroups).catch((err) => {
-          logWarn('scanner', 'Failed to append search to scan history', { error: err instanceof Error ? err.message : String(err) });
-        });
-      }
-      return;
-    }
+    const intent = intentFromFields(fields);
+    if (guess.matchedGroups?.length) showResults(intent, guess.matchedGroups, false);
+    else if (guess.similarGroups) showResults(intent, guess.similarGroups, true);
+    else void runGroupedSearch(intent);
+  };
 
-    void runGroupedSearch(intentFromFields(fields));
+  /** Opens the form on the title, which is usually the part that's wrong. */
+  const editTitle = () => {
+    // Phones only open the keyboard for a field focused during the tap itself.
+    flushSync(() => setIsSearchFormExpanded(true));
+    searchFormRef.current?.querySelector('input')?.focus();
   };
 
   const downloadCapturedImage = () => {
@@ -657,8 +663,9 @@ export const Scanner: React.FC<ScannerProps> = ({
         label: lastSearch.intent.label ?? '',
       });
       setSearchGroups(lastSearch.resultGroups);
+      setIsLoose(lastSearch.isLoose ?? false);
       setStage('search_results');
-      setIsSearchFormExpanded(lastSearch.resultGroups.length === 0);
+      setIsSearchFormExpanded(false);
     } else {
       const topGuess = bestGuess(entry.visionGuesses);
       setSearchFields(topGuess ? guessToFields(topGuess) : emptySearchFields);
@@ -1038,7 +1045,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                 {searchGroups.length > 0 ? (
                   <>
                     <p className="text-[11px] text-gray-500 uppercase tracking-wide">
-                      Top match{searchGroups.length > 1 ? ` · ${searchGroups.length} results` : ''}
+                      {isLoose ? 'Closest' : 'Top match'}{searchGroups.length > 1 ? ` · ${searchGroups.length} results` : ''}
                     </p>
                     <p className="text-sm font-semibold text-white truncate">{searchGroups[0]!.title}</p>
                     <p className="text-xs text-gray-400 truncate">
@@ -1054,7 +1061,7 @@ export const Scanner: React.FC<ScannerProps> = ({
                 ) : aiGuesses.length > 0 && bestGuess(aiGuesses) ? (
                   <>
                     <p className="text-[11px] text-gray-500 uppercase tracking-wide">
-                      Best guess · {confidenceTierLabel(confidenceTier(bestGuess(aiGuesses)!.confidence))}
+                      Best guess · {guessBadge(bestGuess(aiGuesses)!).label}
                     </p>
                     <p className="text-sm font-semibold text-white truncate">{bestGuess(aiGuesses)!.title}</p>
                     <p className="text-xs text-gray-400 truncate">{bestGuess(aiGuesses)!.artist}</p>
@@ -1070,6 +1077,11 @@ export const Scanner: React.FC<ScannerProps> = ({
                   </p>
                 )}
               </div>
+              {(searchGroups.length > 0 || aiGuesses.length > 0) && (
+                <button type="button" onClick={editTitle} disabled={stage === 'searching'} className="btn-small btn-quiet shrink-0">
+                  Not this one?
+                </button>
+              )}
             </div>
           )}
 
@@ -1137,12 +1149,12 @@ export const Scanner: React.FC<ScannerProps> = ({
 
             {isSearchFormExpanded && (
               <>
-                <div className="bg-vinyl-900/70 border border-white/10 rounded-xl p-3">
+                <div ref={searchFormRef} className="bg-vinyl-900/70 border border-white/10 rounded-xl p-3">
                   {aiGuesses.length > 0 ? (
                     <AiGuessSearchFields
                       guesses={aiGuesses}
                       value={searchFields}
-                      onChange={setSearchFields}
+                      onChange={(next) => setSearchFields(applyFieldEdit(searchFields, next, aiGuesses))}
                       onSubmit={handleSearch}
                     />
                   ) : (
@@ -1164,6 +1176,9 @@ export const Scanner: React.FC<ScannerProps> = ({
               is the single scroll region, so results are never starved of
               height by AI-suggestion chips or the (4-field) search form above them. */}
           <div className="space-y-2">
+            {stage === 'search_results' && (
+              <SearchOutcome resultCount={searchGroups.length} isLoose={isLoose} onEditTitle={editTitle} onRetake={reset} />
+            )}
             <ReleaseGroupResultsList
               groups={searchGroups}
               groupReleases={groupReleases}
@@ -1185,12 +1200,6 @@ export const Scanner: React.FC<ScannerProps> = ({
               groupContainerClassName="bg-vinyl-900/70 rounded-xl border border-white/5"
               compact
             />
-
-            {stage === 'search_results' && searchGroups.length === 0 && (
-              <p className="text-center text-gray-500 py-6">
-                No Discover results found for this query. Try artist + album, or pick one of the AI suggestions above.
-              </p>
-            )}
           </div>
 
           <button onClick={reset} className="mt-2 text-sm text-gray-500 hover:text-gray-300 text-center">
