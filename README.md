@@ -70,7 +70,6 @@ Scan limits, admins, the AI models and feature rollouts can be changed in the Fi
 | `gemini_model` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` |
 | `openrouter_model` | `anthropic/claude-haiku-5.5` | `openai/gpt-6-luna` |
 | `live_lookup` | `off`, `admins` or `everyone` | `off` |
-| `sleeve_straightening` | `off`, `admins` or `everyone` | `admins` |
 
 Admin and per-person rules only apply to accounts with a verified email. An invalid value is ignored and the last good one stays in use.
 

@@ -16,12 +16,17 @@ import { UnmatchedForm } from '../components/UnmatchedForm';
 import { isDemo } from '../lib/demo/isDemo';
 import { DemoSleeves } from './DemoSleeves';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
+import { CoverSwap } from '../components/CoverSwap';
+import { LiveLookup } from '../components/LiveLookup';
+import { StraightenToggle } from '../components/StraightenToggle';
 import { ViewfinderFrame } from '../components/ViewfinderFrame';
 import { FocusRing } from '../components/FocusRing';
 import { useSaveAlbumMutation, useSaveUnmatchedMutation } from '../hooks/useCollection';
 import { useCoverMatches } from '../hooks/useCoverMatches';
 import { useFeatures } from '../hooks/useFeatures';
+import { useLiveCovers } from '../hooks/useLiveCovers';
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
+import { useStraightening } from '../hooks/useStraightening';
 import { useTapToFocus } from '../hooks/useTapToFocus';
 import { applyFieldEdit, bestGuess, guessToFields } from '../lib/aiGuessFields';
 import {
@@ -160,7 +165,11 @@ export const Scanner: React.FC<ScannerProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const isMounted = useRef(true);
   const { ring, onPointerDown } = useTapToFocus(videoRef);
-  const { sleeveStraightening } = useFeatures();
+  const { liveLookup } = useFeatures();
+  const [isStraightening, setIsStraightening] = useStraightening();
+  const liveCovers = useLiveCovers(liveLookup);
+  const isLiveMatchDoubted = useRef(false);
+  const skipOwnedCheck = useRef(false);
 
   const [stage, setStage] = useState<Stage>('capture');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -184,6 +193,8 @@ export const Scanner: React.FC<ScannerProps> = ({
 
   // match_found state
   const [matchedRecord, setMatchedRecord] = useState<VinylRecord | null>(null);
+  const matchedAlbum = matchedRecord && collection ? findAlbum(toAlbums(collection), matchedRecord.id) : undefined;
+  const [isSwappingCover, setIsSwappingCover] = useState(false);
 
   // search state
   const [searchFields, setSearchFields] = useState<AdvancedSearchFieldsValue>(emptySearchFields);
@@ -324,12 +335,13 @@ export const Scanner: React.FC<ScannerProps> = ({
 
     // Take the frame before anything else: any delay here is time for the phone
     // to move and blur the photo. The stamp then plays over the finished photo.
-    const photo = takeSleevePhoto(video, container.getBoundingClientRect(), sleeveStraightening);
+    const photo = takeSleevePhoto(video, container.getBoundingClientRect(), isStraightening);
     setIsStamping(true);
     window.setTimeout(() => setIsStamping(false), STAMP_MS);
+    const isDoubted = isLiveMatchDoubted.current;
     stopCamera();
-    processImage(photo, 'camera');
-  }, [isVideoReady, stopCamera, sleeveStraightening]);
+    processImage(photo, 'camera', isDoubted);
+  }, [isVideoReady, stopCamera, isStraightening]);
 
   /** Shared by file-input selection and drag-and-drop. */
   const handleFile = useCallback((file: File, method: CaptureMethod) => {
@@ -380,12 +392,20 @@ export const Scanner: React.FC<ScannerProps> = ({
   }, [initialImage]);
 
   /** Extract bare base64 from a data-URL and kick off the scan */
-  const processImage = (dataUrl: string, method: CaptureMethod) => {
+  const processImage = (dataUrl: string, method: CaptureMethod, isMatchDoubted = false) => {
     const base64 = dataUrl.split(',')[1] ?? dataUrl;
     const approxBytes = Math.round((base64.length * 3) / 4);
     logEvent('scanner', 'Image captured', { method, approxKB: Math.round(approxBytes / 1024) });
     setCapturedImage(base64);
+    skipOwnedCheck.current = isMatchDoubted;
     void analyzeImage(base64);
+  };
+
+  /** Looks the photo up as if its album weren't owned, after the user says the match is wrong. */
+  const rejectOwnedMatch = () => {
+    if (!capturedImage) return;
+    skipOwnedCheck.current = true;
+    void analyzeImage(capturedImage);
   };
 
   const retryKeptPhoto = () => {
@@ -431,7 +451,7 @@ export const Scanner: React.FC<ScannerProps> = ({
     const kept = keptPhoto.keep(base64);
     const startedAt = performance.now();
     try {
-      const result = await scanImage(base64, setScanProgress);
+      const result = await scanImage(base64, setScanProgress, skipOwnedCheck.current);
       const ms = Math.round(performance.now() - startedAt);
       refreshQuota();
       if (wasIdentified(result)) {
@@ -552,6 +572,13 @@ export const Scanner: React.FC<ScannerProps> = ({
     if (guess.matchedGroups?.length) showResults(intent, guess.matchedGroups, false);
     else if (guess.similarGroups) showResults(intent, guess.similarGroups, true);
     else void runGroupedSearch(intent);
+  };
+
+  /** From the live camera to the search form, without a photo. */
+  const searchByName = () => {
+    stopCamera();
+    flushSync(() => setStage('no_match'));
+    editTitle();
   };
 
   /** Opens the form on the title, which is usually the part that's wrong. */
@@ -947,12 +974,13 @@ export const Scanner: React.FC<ScannerProps> = ({
 
       {/* ── Live camera feed (camera stage, streaming) ── */}
       {stage === 'capture' && isStreaming && (
-        <div className="flex-1 flex flex-col min-h-0 gap-0">
+        // Fills a phone's screen, like its own camera app.
+        <div className="fixed inset-0 z-40 flex flex-col bg-vinyl-950 md:static md:min-h-0 md:flex-1">
           {/* Video + viewfinder — the square frame is what actually gets captured. */}
           <div
             ref={videoContainerRef}
             onPointerDown={onPointerDown}
-            className="flex-1 min-h-0 relative overflow-hidden rounded-3xl bg-vinyl-900 border border-white/10"
+            className="flex-1 min-h-0 relative overflow-hidden bg-vinyl-900 md:rounded-3xl md:border md:border-white/10"
           >
             <video
               ref={videoRef}
@@ -968,13 +996,27 @@ export const Scanner: React.FC<ScannerProps> = ({
               className="absolute inset-0 w-full h-full object-cover"
             />
 
-            {frameRect.size > 0 && <ViewfinderFrame square={frameRect} isCapturing={false} />}
+            {frameRect.size > 0 && (liveCovers && collection ? (
+              <LiveLookup
+                videoRef={videoRef}
+                containerRef={videoContainerRef}
+                square={frameRect}
+                covers={liveCovers}
+                collection={collection}
+                isDoubted={isLiveMatchDoubted}
+                isStraightening={isStraightening}
+                onOpen={(album) => onAlreadyInCollection(album.cover)}
+              />
+            ) : (
+              <ViewfinderFrame square={frameRect} isCapturing={false} />
+            ))}
             <FocusRing at={ring} />
+            <StraightenToggle isOn={isStraightening} onChange={setIsStraightening} />
           </div>
 
           {/* Controls — in normal document flow so they can never be clipped by an
               overflowing ancestor, with safe-area clearance for notched phones. */}
-          <div className="shrink-0 flex items-center justify-center gap-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="shrink-0 flex items-center justify-center gap-10 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <button
               onClick={stopCamera}
               className="rounded-full bg-white/10 p-4 transition-colors hover:bg-white/20"
@@ -992,7 +1034,13 @@ export const Scanner: React.FC<ScannerProps> = ({
               <div className="w-16 h-16 bg-white rounded-full" />
             </button>
 
-            <div className="w-12" />
+            <button
+              onClick={searchByName}
+              className="flex h-14 w-14 items-center justify-center rounded-full bg-white/10 transition-colors hover:bg-white/20"
+              aria-label="Search by name"
+            >
+              <Icons.Search />
+            </button>
           </div>
         </div>
       )}
@@ -1056,19 +1104,25 @@ export const Scanner: React.FC<ScannerProps> = ({
             </div>
           )}
 
+          {capturedImage && matchedAlbum && (
+            <button type="button" onClick={() => setIsSwappingCover(true)} className="btn-small btn-quiet self-center">
+              Use as the cover
+            </button>
+          )}
+          {isSwappingCover && capturedImage && matchedAlbum && (
+            <CoverSwap album={matchedAlbum} photo={capturedImage} onClose={() => setIsSwappingCover(false)} />
+          )}
+
           {error && (
             <div className="bg-red-900/80 text-white p-3 rounded text-sm">{error}</div>
           )}
 
           <div className="flex gap-3 mt-auto">
             <button
-              onClick={() => {
-                setIsSearchFormExpanded(true);
-                setStage('no_match');
-              }}
+              onClick={rejectOwnedMatch}
               className="btn btn-quiet flex-1"
             >
-              Not quite — search
+              Not this one
             </button>
             <button
               onClick={() => onAlreadyInCollection(matchedRecord)}

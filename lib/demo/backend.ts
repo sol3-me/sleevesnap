@@ -472,7 +472,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
 
       ['GET', /^\/api\/settings$/, () => state.settings],
       ['PUT', /^\/api\/settings$/, (_params, update) => Object.assign(state.settings, update)],
-      ['GET', /^\/api\/features$/, () => ({ liveLookup: false, sleeveStraightening: false })],
+      ['GET', /^\/api\/features$/, () => ({ liveLookup: false })],
 
       ['POST', /^\/api\/search\/groups$/, (_params, { query, intent, mode, ...page }) => {
         const { items, ...rest } = pageOf(searchGroups(catalog, query, mode === 'indexed' ? intent : undefined), { query, ...page });
@@ -491,9 +491,9 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       }],
       ['GET', /^\/api\/artists\/([^/]+)\/similar$/, ([id]) => ({ artists: catalog.similar[id] ?? [] })],
 
-      ['POST', /^\/api\/scan$/, async (_params, { base64Image }) => {
+      ['POST', /^\/api\/scan$/, async (_params, { base64Image, skipOwnedCheck }) => {
         const record = await ownedSleeve(base64Image, state.collection);
-        return record ? { matched: true, record } : { matched: false, limitReached: true };
+        return record && !skipOwnedCheck ? { matched: true, record } : { matched: false, limitReached: true };
       }],
       ['POST', /^\/api\/cover-matches$/, () => ({ matches: [] })],
       ['POST', /^\/api\/cover-matches\/wider$/, () => ({ groups: [] })],

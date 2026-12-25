@@ -211,7 +211,7 @@ test('Add many keeps photos to review, and adds the album chosen for each', asyn
 });
 
 test('visitors get what an ordinary account gets, not an admin', async () => {
-  assert.deepEqual((await demo().call('GET', '/api/features')).body, { liveLookup: false, sleeveStraightening: false });
+  assert.deepEqual((await demo().call('GET', '/api/features')).body, { liveLookup: false });
   assert.deepEqual((await demo().call('GET', '/api/scan-history')).body, { entries: [] });
 });
 

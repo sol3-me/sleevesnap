@@ -43,24 +43,8 @@ test('while live lookup is admin-only, only a verified admin sees it', async () 
   assert.equal(await seenBy('impostor'), false);
 });
 
-test('sleeve straightening is for verified admins only until it is switched to everyone', async () => {
-  const seenBy = async (user: string) => (await getFeatures(user)).body.sleeveStraightening;
-  const load = (sleeve_straightening?: string) =>
-    refreshLiveConfig({
-      load: async () => ({ scan_limits: JSON.stringify({ admins: ['owner@example.com'] }), sleeve_straightening }),
-    });
-  for (const setting of [undefined, 'admins']) {
-    await load(setting);
-    assert.deepEqual([await seenBy('admin'), await seenBy('ordinary'), await seenBy('impostor')], [true, false, false]);
-  }
-  await load('off');
-  assert.equal(await seenBy('admin'), false);
-  await load('everyone');
-  assert.equal(await seenBy('ordinary'), true);
-});
-
 test('nobody sees unfinished features while no settings are loaded', async () => {
-  assert.deepEqual((await getFeatures('admin')).body, { liveLookup: false, sleeveStraightening: false });
+  assert.deepEqual((await getFeatures('admin')).body, { liveLookup: false });
 });
 
 test('features need a signed-in user', async () => {

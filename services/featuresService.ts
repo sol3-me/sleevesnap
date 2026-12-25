@@ -2,7 +2,6 @@ import { apiFetch } from '../lib/apiFetch';
 
 export interface Features {
   liveLookup: boolean;
-  sleeveStraightening: boolean;
 }
 
 export const getFeatures = async (): Promise<Features> => {

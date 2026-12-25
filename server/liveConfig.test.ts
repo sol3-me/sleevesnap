@@ -20,7 +20,7 @@ afterEach(() => {
 test('before anything loads, everyone gets the env limit and nobody is an admin', () => {
   process.env.VISION_DAILY_LIMIT = '7';
   const access = accessFor(user('owner@example.com'));
-  assert.deepEqual(access, { limit: 7, isAdmin: false, features: { liveLookup: false, sleeveStraightening: false } });
+  assert.deepEqual(access, { limit: 7, isAdmin: false, features: { liveLookup: false } });
 });
 
 test('falls back to 5 scans and the built-in model when nothing is configured', () => {
@@ -42,7 +42,7 @@ test('an unverified email gets no admin rights and no personal limit', async () 
   assert.deepEqual(accessFor(user('owner@example.com', false)), {
     limit: 5,
     isAdmin: false,
-    features: { liveLookup: false, sleeveStraightening: false },
+    features: { liveLookup: false },
   });
   assert.equal(accessFor(user('tester@example.com', false)).limit, 5);
 });

@@ -12,15 +12,13 @@ SleeveSnap is a field guide for records: "do I own this album?", answered in the
 2. **"Do I own this?" answer when checking one sleeve**: the scanner only recognises an owned album if the photo matches a stored one. Results should also say "Owned" when the album is in the collection.
 3. **Bulk capture and review tray**: `docs/superpowers/specs/2026-12-22-bulk-capture-design.md`
 4. **Real-world test**: Ben and testers capture real crates; try shelf and floor photos through the same tray. Use the phone test page to measure live outline detection on the same records.
-5. **Live lookup**: point the camera at a sleeve and get an instant answer, no AI.
-   - Outline the sleeve live, straighten it to its corners, fingerprint it on the phone and compare with the fingerprints of your collection.
-   - Owned: green outline, tick, "You've got this". Tap for details or "Not this one", which leads to manual search or an AI snap.
-   - Not recognised: neutral outline and a capture button. Never say "you don't own this" from a failed match alone.
-   - Exists on `feature/auto-capture-poc` (merges cleanly into main as of 2026-12-22): live outline, squareness/size/steadiness checks, auto-fire, phone test page.
-   - Ships beside the existing scanner, hidden behind the `live_lookup` rollout setting: Ben only (`admins`) first, then `everyone` when he decides. Needs tests proving other users never see it, and it must not download OpenCV for them.
-   - Photos are now straightened to the sleeve's corners after the shot (`lib/sleeveCorners.ts`, no OpenCV), behind its own `sleeve_straightening` setting, `admins` by default. Next: draggable corners for the ones it misses.
-   - Missing: on-phone fingerprint and comparison, the owned/unknown display, "Not this one", accuracy figures from real sleeves, and a smaller OpenCV download (9 MB today).
-   - The current match threshold (15 of 64 bits) was set for a suggestion you confirm. Measure false matches on real sleeves before showing a green tick.
+5. **Live lookup**: point the camera at a sleeve and see whether you own it, with no photo and no AI. Built, behind the `live_lookup` rollout setting (`off` until changed): Ben only (`admins`) first, then `everyone` when he decides.
+   - The phone finds the sleeve, straightens it and compares it with a tiny copy of each owned cover (`lib/liveLookup.ts`). OpenCV isn't needed, so `feature/auto-capture-poc` is only of interest for its auto-fire and phone test page.
+   - Owned: green outline and "You've got this". Not recognised: "Not sure about this one". Never say "you don't own this" from a failed match alone.
+   - Measured on imitation photos only, half of them of albums not owned. Outlined in 61 to 81% of frames, then recognised in 75 to 93%. The only wrong ticks shared the owned cover's artwork, such as a single and its album.
+   - Missing: the same figures from real sleeves in a real shop, and recognising sleeves whose edges blend into what's behind them.
+   - Photos are straightened to the sleeve's corners after the shot (`lib/sleeveCorners.ts`), for everyone. A toggle on the camera switches it off. Next: draggable corners for the ones it misses.
+   - The scan's own first check still uses the older 64-bit fingerprint. Live lookup's comparison could replace it.
 6. **Tick off an artist's albums**: shipped. One tap per album, any edition counts, studio albums first. "Add all" may come later, on the artist page only, behind an "Are you sure?" that states how many albums will be added.
 7. **Similar artists**: shipped on the artist page, from ListenBrainz (`server/routes/artists.ts`). Its labs server gives no promises about staying up, so the page works without it. Possible next step: suggestions on Discover, based on the whole collection.
 8. **Matching by cover art**: the scan and "Find a match" compare the user's photo with official covers on the server (`server/services/coverMatch.ts`), and search wider until one matches. A cover that doesn't match is never called wrong. Missing: the "Add many" tray, and accuracy figures from real photos of real sleeves.

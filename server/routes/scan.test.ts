@@ -890,3 +890,29 @@ test('POST /api/scan never claims to ask the AI once the daily limit is reached'
     await closeServer(server);
   }
 });
+
+test('POST /api/scan goes straight to the AI when the user says the owned album is wrong', async () => {
+  const hash = await computeHash(Buffer.from(TINY_JPEG_BASE64, 'base64'));
+  db.prepare('INSERT INTO collection (id, artist, title, date_added, phash, user_id) VALUES (?, ?, ?, ?, ?, ?)')
+    .run('wrong-match', 'Wrong', 'Wrong', 1, hash, 'user-a');
+  process.env.GEMINI_API_KEY = 'test-key';
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+    (urlOf(input).startsWith('http://127.0.0.1') ? originalFetch : successfulVisionMock())(input, init)) as typeof fetch;
+  const { server, port } = await startTestServer();
+  try {
+    const scan = async (body: object) => {
+      const res = await fetch(`http://127.0.0.1:${port}/api/scan`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer token-a' },
+        body: JSON.stringify({ base64Image: TINY_JPEG_BASE64, ...body }),
+      });
+      return res.json();
+    };
+    assert.equal((await scan({})).matched, true);
+    const second = await scan({ skipOwnedCheck: true });
+    assert.equal(second.matched, false);
+    assert.equal(second.vision?.guesses[0].title, 'Rated R');
+  } finally {
+    await closeServer(server);
+  }
+});
