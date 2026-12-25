@@ -1,30 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 interface LatestRelease {
   tag_name?: string;
   html_url?: string;
 }
 
+async function getLatestRelease(): Promise<LatestRelease> {
+  const res = await fetch('https://api.github.com/repos/sol3-me/sleevesnap/releases/latest', {
+    headers: { Accept: 'application/vnd.github+json' },
+  });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  return res.json();
+}
+
 /** Live release tag from GitHub Releases, falling back to the build-time version until one exists. */
 export function VersionBadge() {
-  const [release, setRelease] = useState<LatestRelease | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch('https://api.github.com/repos/sol3-me/sleevesnap/releases/latest', {
-      headers: { Accept: 'application/vnd.github+json' },
-    })
-      .then((res) => (res.ok ? (res.json() as Promise<LatestRelease>) : null))
-      .then((data) => {
-        if (!cancelled && data?.tag_name) setRelease(data);
-      })
-      .catch(() => {
-        // Keep the build-time fallback if the request fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Cached, as the header and the footer both show this and GitHub limits how often we can ask.
+  const { data: release } = useQuery({
+    queryKey: ['latestRelease'],
+    queryFn: getLatestRelease,
+    staleTime: Infinity,
+    retry: false,
+  });
 
   if (release?.tag_name) {
     return (
@@ -54,5 +51,10 @@ export function MusicBrainzCredit({ className = '' }: { className?: string }) {
 
 /** The header's credits on phones, which have no footer. */
 export function MobileCredits() {
-  return <MusicBrainzCredit className="ml-auto text-[10px] text-gray-400 md:hidden" />;
+  return (
+    <div className="ml-auto flex flex-col items-end text-right text-[10px] leading-tight text-balance text-gray-400 md:hidden">
+      <MusicBrainzCredit />
+      <VersionBadge />
+    </div>
+  );
 }
