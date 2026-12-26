@@ -103,6 +103,12 @@ export function initDb(): void {
       fetched_at  INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS artist_best_albums (
+      artist_id   TEXT PRIMARY KEY,
+      albums      TEXT NOT NULL,
+      fetched_at  INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS cover_swatches (
       picture    TEXT PRIMARY KEY, -- where it came from: a photo's storage key or a Cover Art Archive path
       swatch     BLOB,             -- NULL when there is no such picture

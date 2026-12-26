@@ -86,6 +86,13 @@ export interface SearchResultGroup {
   primaryType?: string;
 }
 
+/** An artist like one in the collection, with a few of their best-known albums, best first. */
+export interface SimilarArtistAlbums {
+  id: string;
+  name: string;
+  albums: SearchResultGroup[];
+}
+
 /** An artist with albums in the collection, and everything they've made. */
 export interface OwnedArtist {
   /** MusicBrainz artist id. */

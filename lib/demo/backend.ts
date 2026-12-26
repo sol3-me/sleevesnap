@@ -32,6 +32,8 @@ export interface DemoCatalog {
   groups: DemoGroup[];
   labels: Array<LabelSearchEntity & { groupIds: string[] }>;
   similar: Record<string, Array<{ id: string; name: string }>>;
+  /** The ids of a few of each artist's albums, the ones with the most editions first. */
+  bestKnown: Record<string, string[]>;
   collection: Array<{ releaseId: string; groupId: string; albumYear?: string; genres: string[]; vinyl?: VinylLook; dateAdded: number }>;
 }
 

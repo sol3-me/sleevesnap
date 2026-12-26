@@ -52,3 +52,7 @@ export function gapsThatFit(owned: number, missing: number, perRow: number): num
   const room = Math.ceil((owned + 2) / perRow) * perRow - owned;
   return missing <= room ? missing : room - 1;
 }
+
+export const isStarted = (_row: GapsRow): boolean => false;
+
+export const closestToDone = (_a: GapsRow, _b: GapsRow): number => 0;

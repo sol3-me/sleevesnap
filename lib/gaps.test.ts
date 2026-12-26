@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OwnedArtist, SearchResultGroup, VinylRecord } from '../types';
 import { toAlbums } from './albums.js';
-import { addGapsRows, gapsThatFit } from './gaps.js';
+import { addGapsRows, closestToDone, gapsThatFit, isStarted } from './gaps.js';
 
 const group = (id: string, artist: string): SearchResultGroup => ({ releaseGroupId: id, title: id, artist, releaseGroupUrl: '' });
 const record = (id: string, artist: string, year: string): VinylRecord => ({ id: `record-${id}`, releaseGroupId: id, title: id, artist, year, dateAdded: 1 });
@@ -42,4 +42,11 @@ test("gaps fill the artist's last row, leaving a place to open the rest", () => 
   assert.equal(gapsThatFit(1, 3, 4), 3, 'all of them when they fit');
   assert.equal(gapsThatFit(3, 10, 4), 4, 'a row more when there is only room for the button');
   assert.equal(gapsThatFit(4, 10, 4), 3);
+});
+
+test("artists you've started come closest to done first, without those you've finished or only have a compilation by", () => {
+  const queen = artist('Queen', ['a', 'b'], ['a', 'b', 'c']);
+  const collection = [...COLLECTION, record('a', 'Queen', '1'), record('b', 'Queen', '2'), record('hits', 'ABBA', '3')];
+  const rows = addGapsRows([], [FLOYD, BEATLES, queen, artist('ABBA', ['hits'], ['arrival'])], toAlbums(collection), collection, closestToDone);
+  assert.deepEqual(rows.filter(isStarted).map(({ name }) => name), ['Queen', 'Pink Floyd']);
 });
