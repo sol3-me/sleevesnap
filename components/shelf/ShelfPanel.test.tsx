@@ -1,19 +1,26 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { toAlbums } from '../../lib/albums';
 import { ShelfPanel } from './ShelfPanel';
 
-const [album] = toAlbums([{ id: '1', artist: 'The Cure', title: 'Disintegration', dateAdded: 1 }]);
+const [album] = toAlbums([{ id: '1', artist: 'The Cure', title: 'Disintegration', dateAdded: 1, coverUrl: '/cover.jpg' }]);
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
 const nothing = () => {};
 
 const panel = (isOpen: boolean) =>
   renderToStaticMarkup(
     <RouterContextProvider router={router}>
-      <ShelfPanel album={album} isOpen={isOpen} onPlay={nothing} onLookInside={nothing} onCloseSleeve={nothing} onEdit={nothing} />
+      <ShelfPanel
+        album={album}
+        isOpen={isOpen}
+        coverOnShelf={() => undefined}
+        onPlay={nothing}
+        onLookInside={nothing}
+        onCloseSleeve={nothing}
+        onEdit={nothing}
+      />
     </RouterContextProvider>,
   );
 
@@ -34,15 +41,14 @@ test('its sleeve opens and closes', () => {
   assert.match(panel(true), /Close the sleeve/);
 });
 
-test('it lights up when a record comes out, unless motion is turned off', () => {
-  assert.match(panel(false), /<span aria-hidden="true" class="[^"]*\bmotion-safe:animate-panel-glow\b/);
+test('an empty sleeve keeps the place of its cover until that drops in', () => {
+  const [emptySleeve, cover] = [panel(false).indexOf('data-empty-sleeve'), panel(false).indexOf('<img')];
+  assert.ok(emptySleeve >= 0, 'has an empty sleeve');
+  assert.ok(cover > emptySleeve, 'with the cover on top of it');
 });
 
-test('it lights up once, after the slider has stopped at a record', () => {
-  const css = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
-  const glow = css.match(/--animate-panel-glow: ([^;]+);/)?.[1] ?? '';
-  const [, delay] = [...glow.matchAll(/(\d+)ms/g)].map(([, ms]) => Number(ms));
-  // Each record restarts it, so without a wait, sliding past a few would strobe.
-  assert.ok(delay >= 200, `waits ${delay}ms`);
-  assert.doesNotMatch(glow, /infinite/);
+test('the cover is hidden until it drops, unless motion is turned off', () => {
+  const [, classes] = panel(false).match(/<span data-cover="true" class="([^"]*)"/) ?? [];
+  assert.match(classes ?? '', /(^| )motion-safe:opacity-0( |$)/);
+  assert.doesNotMatch(classes ?? '', /(^| )opacity-0( |$)/);
 });
