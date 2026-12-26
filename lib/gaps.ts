@@ -58,3 +58,9 @@ export const isStarted = ({ missing, total }: GapsRow): boolean => missing.lengt
 
 /** Fewest missing first, then by name. */
 export const closestToDone = (a: GapsRow, b: GapsRow): number => a.missing.length - b.missing.length || asFiled(a, b);
+
+export const isFinished = (_row: GapsRow): boolean => false;
+
+export function artistFinishedBy(_albumId: string, _artists: OwnedArtist[], _collection: VinylRecord[]): OwnedArtist | undefined {
+  return undefined;
+}

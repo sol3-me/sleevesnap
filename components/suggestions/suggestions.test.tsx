@@ -4,6 +4,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { SearchResultGroup, VinylRecord } from '../../types';
 import { FinishRow } from './FinishRow';
+import { FinishedArtists } from './FinishedArtists';
 import { TickCovers } from './TickCovers';
 
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
@@ -46,4 +47,11 @@ test('suggested albums say who they are by, and can be ticked', () => {
   assert.equal(words(html), 'Animals Pink Floyd Meddle Added');
   assert.match(html, /aria-checked="false" aria-label="I have Animals"/);
   assert.match(html, /aria-checked="true" aria-label="I have Meddle"/);
+});
+
+test('artists you have finished keep a place, linked to their pages', () => {
+  const html = render(<FinishedArtists artists={[{ id: 'floyd', name: 'Pink Floyd' }, { id: 'queen', name: 'Queen' }]} />);
+  assert.equal(words(html), 'Finished Pink Floyd Queen');
+  assert.match(html, /href="\/artists\/queen\?/);
+  assert.equal(render(<FinishedArtists artists={[]} />), '');
 });
