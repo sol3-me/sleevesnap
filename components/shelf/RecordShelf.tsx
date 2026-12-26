@@ -420,6 +420,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
               <ShelfPanel
                 album={out}
                 isOpen={out === held}
+                coverOnShelf={(id) => sceneRef.current?.sleeveOnScreen(id)}
                 onPlay={({ id }) => {
                   // The bar that says so is at the top.
                   showStage();
