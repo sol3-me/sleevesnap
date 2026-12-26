@@ -74,6 +74,11 @@ export async function selectAlbum(
   update((current) => (current === finding || current === unknown ? { albumId, editionIds: [editionId] } : current));
 }
 
+/** Where the official artwork of an album about to be added may be, best first. */
+export function officialArtwork(_album: { releaseGroupId: string; thumbnailUrl?: string }, _edition?: VinylRecord): string[] {
+  return [];
+}
+
 /**
  * The pressing that saving would add, to preview before it exists. Undefined
  * unless there's exactly one, as each pressing has its own vinyl.

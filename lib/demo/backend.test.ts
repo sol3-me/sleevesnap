@@ -134,6 +134,16 @@ test('an album can be saved before its edition is chosen', async () => {
   assert.equal(body.records[0].coverUrl, '/demo-data/art/wall.jpg');
 });
 
+test('a scanned album gets the cover that was chosen for it', async () => {
+  const coverAfter = async (extra: object) => {
+    const album = { artist: 'Pink Floyd', title: 'The Wall', editions: [], photo: 'abc', ...extra };
+    const { body } = await demo().call<{ records: VinylRecord[] }>('PUT', '/api/collection/albums/wall', album);
+    return [body.records[0].coverSource, body.records[0].coverUrl];
+  };
+  assert.deepEqual(await coverAfter({ coverSource: 'user' }), ['user', 'data:image/jpeg;base64,abc']);
+  assert.deepEqual(await coverAfter({ coverSource: 'musicbrainz' }), ['musicbrainz', '/demo-data/art/wall.jpg']);
+});
+
 test('your own cover photo can be set and undone', async () => {
   const { call, collection } = demo();
   const [{ id }] = await collection();

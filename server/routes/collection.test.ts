@@ -686,6 +686,21 @@ test('the scanned photo becomes the cover of a new album, but never replaces one
   });
 });
 
+test('choosing the official artwork keeps the scanned photo only as a fallback', async () => {
+  await withCollection(async ({ save, list }) => {
+    for (const editions of [[edition('lp', { coverUrl: 'https://coverartarchive.org/release/lp/front-500' })], []]) {
+      db.exec('DELETE FROM collection');
+      await save(editions, { photo: await photo(), coverSource: 'musicbrainz' });
+      const [album] = await list();
+      assert.equal(album.coverSource, 'musicbrainz');
+      assert.match(album.coverUrl, /coverartarchive\.org/);
+      assert.match(album.thumbnailUrl ?? '', /\/covers\/scans\//);
+      // So scanning the same sleeve again finds it.
+      assert.ok((db.prepare('SELECT phash FROM collection').get() as { phash: string | null }).phash);
+    }
+  });
+});
+
 test('an older record with no album id is taken over, not duplicated', async () => {
   await withCollection(async ({ save, list }) => {
     insertRow({ id: 'old', title: 'ok computer' });
