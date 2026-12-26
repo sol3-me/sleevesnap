@@ -167,12 +167,14 @@ const getCovers = Promise.all(
 const collection: Array<Record<string, unknown> & { dateAdded: number }> = [];
 const labels = new Map<string, LabelSearchEntity & { groupIds: string[] }>();
 const missing = new Set<string>();
+const editionsOf = new Map<string, number>();
 for (const [index, group] of groups.entries()) {
   const { releases, discogsMasterUrl, availableFormats } = await patiently(() => gateway.getReleaseGroupReleases(group.releaseGroupId));
   if (releases.length === 0) {
     missing.add(group.releaseGroupId);
     continue;
   }
+  editionsOf.set(group.releaseGroupId, releases.length);
   const details: Record<string, unknown> = {};
   const album = demoAlbumFor(group);
   if (album) {
@@ -238,11 +240,24 @@ for (const { releaseGroupId, hasArt } of groups) {
   if (!hasArt) await rm(path.join(OUT, 'albums', `${releaseGroupId}.json`), { force: true });
 }
 
+const editions = ({ releaseGroupId }: { releaseGroupId: string }) => editionsOf.get(releaseGroupId) ?? 0;
+const bestKnown = Object.fromEntries(
+  artists.map(({ id }) => [
+    id,
+    shown
+      .filter((group) => group.artistId === id && group.primaryType === 'Album' && !group.secondaryTypes?.length)
+      .sort((a, b) => editions(b) - editions(a))
+      .slice(0, 3)
+      .map(({ releaseGroupId }) => releaseGroupId),
+  ]),
+);
+
 const catalog = {
   artists: artists.map(({ score: _score, ...artist }) => artist),
   groups: shown.map(({ releaseGroupUrl: _url, hasArt: _hasArt, ...group }) => ({ ...group, secondaryTypes: group.secondaryTypes?.length ? group.secondaryTypes : undefined })),
   labels: [...labels.values()],
   similar,
+  bestKnown,
   collection,
 };
 await writeFile(path.join(OUT, 'catalog.json'), JSON.stringify(catalog));

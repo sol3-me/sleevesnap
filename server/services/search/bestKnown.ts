@@ -5,6 +5,10 @@ export interface CreditedAlbum {
   'artist-credit'?: Array<{ artist?: { id?: string } }>;
 }
 
-export function bestKnownByArtist<T extends CreditedAlbum>(_albums: T[], _artistIds: string[], _perArtist: number): Map<string, T[]> {
-  return new Map();
+/** A few albums by each artist, best known first. MusicBrainz has no sales or plays, but a classic keeps being released again. */
+export function bestKnownByArtist<T extends CreditedAlbum>(albums: T[], artistIds: string[], perArtist: number): Map<string, T[]> {
+  const mostEditionsFirst = [...albums].sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
+  return new Map(
+    artistIds.map((id) => [id, mostEditionsFirst.filter((album) => album['artist-credit']?.[0]?.artist?.id === id).slice(0, perArtist)]),
+  );
 }

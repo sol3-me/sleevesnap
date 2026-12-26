@@ -506,6 +506,16 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
         const group = catalog.groups.find(({ releaseGroupId }) => releaseGroupId === albumId);
         return { artist: group ? { id: group.artistId, name: group.artist } : null };
       }],
+      ['GET', /^\/api\/similar-albums\/([^/]+)$/, ([albumId]) => {
+        const groupOf = (id: string) => catalog.groups.find(({ releaseGroupId }) => releaseGroupId === id);
+        const similar = catalog.similar[groupOf(albumId)?.artistId ?? ''] ?? [];
+        const artists = similar.map(({ id, name }) => ({
+          id,
+          name,
+          albums: (catalog.bestKnown[id] ?? []).flatMap((best) => groupOf(best) ?? []).map(toGroup),
+        }));
+        return { artists: artists.filter(({ albums }) => albums.length > 0) };
+      }],
       ['GET', /^\/api\/artists\/([^/]+)\/similar$/, ([id]) => ({ artists: catalog.similar[id] ?? [] })],
 
       ['POST', /^\/api\/scan$/, async (_params, { base64Image, skipOwnedCheck }) => {

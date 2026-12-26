@@ -1,6 +1,7 @@
 import type { DetailsSource, RecordDetails } from '../../routes/recordDetails.js';
 import { toRecordDetails, type MusicBrainzReleaseDetails } from './recordDetails.js';
 import { db } from '../../db.js';
+import { bestKnownByArtist } from './bestKnown.js';
 import { buildQuickQuery, mostLikelyFirst } from './quickSearch.js';
 import { createResponseCache } from './responseCache.js';
 import { createRateLimiter } from './requestRateLimiter.js';
@@ -54,7 +55,7 @@ const responseCache = createResponseCache();
 
 interface MusicBrainzArtistCredit {
     name?: string;
-    artist?: { name?: string };
+    artist?: { id?: string; name?: string };
 }
 
 interface MusicBrainzSearchResponse {
@@ -1004,6 +1005,20 @@ export async function fetchArtistsOfAlbums(albumIds: string[], appName: string):
             return artist ? [[id, { id: artist.id, name: artist.name }] as const] : [];
         }),
     );
+}
+
+/** A few of each artist's best-known studio albums, all in one request. At most 100 albums are looked at, so ask about a few artists at a time. */
+export async function fetchBestKnownAlbums(artistIds: string[], perArtist: number, appName: string): Promise<Map<string, ReleaseGroupListItem[]>> {
+    const url = new URL('https://musicbrainz.org/ws/2/release-group');
+    url.searchParams.set('query', `arid:(${artistIds.join(' OR ')}) AND primarytype:album AND NOT secondarytype:* AND status:official`);
+    url.searchParams.set('fmt', 'json');
+    url.searchParams.set('limit', '100');
+
+    const res = await fetchMusicBrainz(url.toString(), appName);
+    if (!res.ok) throw new Error(`MusicBrainz answered ${res.status}`);
+    const { 'release-groups': groups = [] } = (await res.json()) as MusicBrainzReleaseGroupSearchResponse;
+    const best = bestKnownByArtist(groups, artistIds, perArtist);
+    return new Map([...best].map(([id, albums]) => [id, albums.map(mapReleaseGroupCandidate).map(toListItem)]));
 }
 
 /** An artist's studio albums, as their page lists them. */

@@ -20,7 +20,7 @@ SleeveSnap is a field guide for records: "do I own this album?", answered in the
    - Photos are straightened to the sleeve's corners after the shot (`lib/sleeveCorners.ts`), for everyone. A toggle on the camera switches it off. Next: draggable corners for the ones it misses.
    - The scan's own first check still uses the older 64-bit fingerprint. Live lookup's comparison could replace it.
 6. **Tick off an artist's albums**: shipped. One tap per album, any edition counts, studio albums first. "Add all" may come later, on the artist page only, behind an "Are you sure?" that states how many albums will be added.
-7. **Similar artists**: shipped on the artist page, from ListenBrainz (`server/routes/artists.ts`). Its labs server gives no promises about staying up, so the page works without it. Possible next step: suggestions on Discover, based on the whole collection.
+7. **Similar artists**: shipped on the artist page, from ListenBrainz (`server/routes/artists.ts`). Its labs server gives no promises about staying up, so the page works without it. Albums by similar artists are also on the album page ("If you like X") and on Discover, next to the artists you're closest to finishing. Possible next step: a "Not interested" option for suggestions.
 8. **Matching by cover art**: the scan and "Find a match" compare the user's photo with official covers on the server (`server/services/coverMatch.ts`), and search wider until one matches. A cover that doesn't match is never called wrong. Missing: the "Add many" tray, and accuracy figures from real photos of real sleeves.
 9. **Imports from other services**, then an **admin dashboard** once user numbers justify it.
 
@@ -54,7 +54,6 @@ _(none currently outstanding — see Recently shipped below)_
 ## Medium
 
 - [ ] **[Account & user management]** Delete account request flow
-- [ ] **[Collection & UI polish]** Discover page needs content when empty (inspiration/history section) instead of a blank landing state
 - [ ] **[Legal/trust]** T&Cs and privacy policy
 - [ ] **[Branding]** Standardise and improve the looks of the validation emails the user gets, as well as the landing page after validation, they're currently all very generic
 

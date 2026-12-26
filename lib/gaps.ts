@@ -53,6 +53,8 @@ export function gapsThatFit(owned: number, missing: number, perRow: number): num
   return missing <= room ? missing : room - 1;
 }
 
-export const isStarted = (_row: GapsRow): boolean => false;
+/** Whether some studio albums are owned and some aren't. */
+export const isStarted = ({ missing, total }: GapsRow): boolean => missing.length > 0 && missing.length < total;
 
-export const closestToDone = (_a: GapsRow, _b: GapsRow): number => 0;
+/** Fewest missing first, then by name. */
+export const closestToDone = (a: GapsRow, b: GapsRow): number => a.missing.length - b.missing.length || asFiled(a, b);
