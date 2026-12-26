@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 // db.ts reads CACHE_DB_PATH at module load time, so it must be set before
 // the module (and anything that transitively imports it) is loaded.
@@ -1682,6 +1683,32 @@ test('what one person looked up is ready for everyone else, without asking Music
             assert.deepEqual((await requestJson(port, path, 'POST', body)).json, first.json);
             assert.equal(asked, 1, `${path} isn't looked up again`);
         }
+    } finally {
+        await closeServer(server);
+    }
+});
+
+test("only what's used of a search is kept, as artists' aliases and editions make it twenty times bigger", async () => {
+    globalThis.fetch = (async () =>
+        jsonResponse({
+            count: 1,
+            'release-groups': [
+                {
+                    id: 'animals',
+                    title: 'Animals',
+                    'artist-credit': [{ name: 'Pink Floyd', artist: { name: 'Pink Floyd', aliases: [{ name: 'The Floyd' }] } }],
+                    releases: [{ id: 'first-pressing' }],
+                },
+            ],
+        })) as typeof fetch;
+    const { server, port } = await startTestServer();
+    try {
+        const { json } = await requestJson(port, '/api/search/groups', 'POST', { query: 'animals', mode: 'quick' });
+        assert.equal((json as { groups: Array<{ artist: string }> }).groups[0]?.artist, 'Pink Floyd');
+        const { body } = db.prepare('SELECT body FROM musicbrainz_responses').get() as { body: Buffer };
+        const kept = gunzipSync(body).toString();
+        assert.match(kept, /Pink Floyd/);
+        assert.doesNotMatch(kept, /The Floyd|first-pressing/);
     } finally {
         await closeServer(server);
     }
