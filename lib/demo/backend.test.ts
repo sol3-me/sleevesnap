@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { CaptureTray, SearchGroupReleases, SearchResultPage, VinylRecord } from '../../types';
+import type { CaptureTray, OwnedArtists, SearchGroupReleases, SearchResultPage, VinylRecord } from '../../types';
 import { createDemoBackend, type DemoAlbumFile, type DemoCatalog, type DemoState } from './backend';
 
 const group = (releaseGroupId: string, artistId: string, artist: string, title: string, firstReleaseDate: string, primaryType = 'Album') =>
@@ -183,6 +183,14 @@ test('artists, labels, similar artists and songs all come from the demo', async 
   assert.deepEqual((await call('GET', '/api/artists/of-album/unknown')).body, { artist: null });
   const moon = (await collection())[1];
   assert.equal((await call<{ label: string }>('GET', `/api/records/${moon.id}/details`)).body.label, 'Harvest');
+});
+
+test("the demo knows what else its artists made", async () => {
+  const { artists, waiting } = (await demo().call<OwnedArtists>('GET', '/api/owned-artists')).body;
+  assert.equal(waiting, 0);
+  const floyd = artists.find(({ id }) => id === 'floyd')!;
+  assert.deepEqual([floyd.name, floyd.ownedIds], ['Pink Floyd', ['moon']]);
+  assert.ok(floyd.studioAlbums.some(({ releaseGroupId }) => releaseGroupId === 'wall'));
 });
 
 test('a photo of an owned sleeve is recognised, and anything else never reaches an AI', async () => {

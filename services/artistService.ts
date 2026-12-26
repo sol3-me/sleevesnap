@@ -1,4 +1,5 @@
 import { apiFetch } from '../lib/apiFetch';
+import type { OwnedArtists } from '../types';
 
 export interface Artist {
   /** MusicBrainz artist id. */
@@ -17,4 +18,11 @@ export const getArtistOfAlbum = async (albumId: string): Promise<Artist | null> 
   const res = await apiFetch(`/api/artists/of-album/${encodeURIComponent(albumId)}`);
   if (!res.ok) throw new Error(`Failed to load the album's artist (${res.status})`);
   return ((await res.json()) as { artist: Artist | null }).artist;
+};
+
+/** The artists in the collection, as far as the server has looked them up. */
+export const getOwnedArtists = async (): Promise<OwnedArtists> => {
+  const res = await apiFetch('/api/owned-artists');
+  if (!res.ok) throw new Error(`Failed to load the collection's artists (${res.status})`);
+  return (await res.json()) as OwnedArtists;
 };

@@ -86,6 +86,23 @@ export interface SearchResultGroup {
   primaryType?: string;
 }
 
+/** An artist with albums in the collection, and everything they've made. */
+export interface OwnedArtist {
+  /** MusicBrainz artist id. */
+  id: string;
+  name: string;
+  /** The albums of theirs in the collection, of any type, by MusicBrainz id. */
+  ownedIds: string[];
+  /** Every studio album, owned or not, oldest first. */
+  studioAlbums: SearchResultGroup[];
+}
+
+export interface OwnedArtists {
+  artists: OwnedArtist[];
+  /** How many albums and artists are still to be looked up. Ask again for the rest while there are any. */
+  waiting: number;
+}
+
 export interface SearchResultPage {
   query: string;
   page: number;

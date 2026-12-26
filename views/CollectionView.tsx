@@ -5,6 +5,7 @@ import { AddTile } from '../components/add/AddTile';
 import { CollectionHeading } from '../components/add/CollectionHeading';
 import { MoreByStrip } from '../components/add/MoreByStrip';
 import { AlbumCard } from '../components/AlbumCard';
+import { GapsView } from '../components/gaps/GapsView';
 import { CoverSizeButtons } from '../components/CoverSizeButtons';
 import { Icons } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
@@ -55,7 +56,7 @@ function useRememberedChoice<Choice extends string>(key: string, options: Record
 }
 
 export function CollectionView() {
-  const { highlight, customise: isCustomising = false, browsing: isBrowsing = false } = routeApi.useSearch();
+  const { highlight, customise: isCustomising = false, browsing: isBrowsing = false, gaps: isShowingGaps = false } = routeApi.useSearch();
   const router = useRouter();
   const navigate = routeApi.useNavigate();
   const { data: collection } = useCollectionQuery();
@@ -110,6 +111,14 @@ export function CollectionView() {
     void navigate({ search: { browsing: true } });
   };
 
+  const coversRef = useRef<HTMLDivElement>(null);
+  const showGaps = (gaps: boolean) => {
+    void navigate({ search: gaps ? { gaps } : {}, replace: true, resetScroll: false });
+    // The page changes length, so go back to where the covers start if that's out of sight.
+    const top = coversRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) coversRef.current?.scrollIntoView();
+  };
+
   const cards = (contents: any) => (
     <div className={`grid ${GRID_GAP[grid.density]}`} style={{ gridTemplateColumns: grid.gridTemplateColumns }}>
       {contents}
@@ -121,6 +130,8 @@ export function CollectionView() {
     if (albums.length === 0) return <EmptyCollection />;
     const isLit = (album: Album) =>
       album === highlightedAlbum || (shelf?.selectedId !== undefined && album.records.some(({ id }) => id === shelf.selectedId));
+    const allAndGaps = { all: `${COVERS_SHOWN.all} ${albums.length}`, gaps: 'Gaps' };
+    const canPickShelf = shelf !== null && !shelf.isAFew;
     const isAll = !shelf || (coversShown === 'all' && !shelf.isAFew);
     const addTile = <AddTile density={grid.density} onAdd={() => setIsAdding(true)} />;
     const card = (album: Album) => {
@@ -147,30 +158,43 @@ export function CollectionView() {
     };
     return (
       <>
-        <div className="mb-4 mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
-          {shelf && (
-            <>
-              <h3 className="mr-auto text-lg font-semibold text-white">
-                {isAll ? 'All your records' : shelf.label ? `On this shelf: ${shelf.label}` : 'On this shelf'}
-              </h3>
-              {!shelf.isAFew && (
-                <Segmented
-                  label="Covers to show"
-                  options={{ ...COVERS_SHOWN, all: `${COVERS_SHOWN.all} ${albums.length}` }}
-                  value={isAll ? 'all' : 'shelf'}
-                  onChange={setCoversShown}
-                />
-              )}
-            </>
-          )}
+        <div ref={coversRef} className="mb-4 mt-6 flex scroll-mt-4 flex-wrap items-center gap-x-3 gap-y-2">
+          <h3 className="mr-auto min-w-0 truncate text-lg font-semibold text-white max-md:text-base">
+            {isShowingGaps ? 'Gaps' : isAll ? 'All your records' : shelf.label ? `On this shelf: ${shelf.label}` : 'On this shelf'}
+          </h3>
+          <Segmented
+            label="Covers to show"
+            options={canPickShelf ? { shelf: isMobileLayout ? 'Shelf' : COVERS_SHOWN.shelf, ...allAndGaps } : allAndGaps}
+            value={isShowingGaps ? 'gaps' : isAll || !canPickShelf ? 'all' : 'shelf'}
+            onChange={(next: keyof typeof COVERS_SHOWN | 'gaps') => {
+              if ((next === 'gaps') !== isShowingGaps) showGaps(next === 'gaps');
+              if (next !== 'gaps' && canPickShelf) setCoversShown(next);
+            }}
+          />
           <div className="flex w-full items-center gap-2 md:w-auto">
-            <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={sortBy} />
-            <DirectionButton direction={direction} onChange={setDirection} />
-            <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={(next) => shelfSettings.change(groupingSettings(next))} />
+            {isShowingGaps ? (
+              <p className="min-w-0 flex-1 text-sm text-gray-400 md:mr-2">Faded albums are missing. Tap one to add it.</p>
+            ) : (
+              <>
+                <ChoiceMenu label="Sort" options={ALBUM_SORTS} value={sort} onChange={sortBy} />
+                <DirectionButton direction={direction} onChange={setDirection} />
+                <ChoiceMenu label="Group" options={ALBUM_GROUPINGS} value={grouping} onChange={(next) => shelfSettings.change(groupingSettings(next))} />
+              </>
+            )}
             <CoverSizeButtons size={settings.cardSize} onChange={(cardSize) => updateSettingsMutation.mutate({ cardSize })} />
           </div>
         </div>
-        {isAll ? (
+        {isShowingGaps ? (
+          <GapsView
+            collection={collection}
+            albums={albums}
+            drawCard={card}
+            density={grid.density}
+            gridClassName={GRID_GAP[grid.density]}
+            gridTemplateColumns={grid.gridTemplateColumns}
+            onHide={() => showGaps(false)}
+          />
+        ) : isAll ? (
           <>
             {sections.map((section, i) => (
               <section key={section.heading} className="mb-8">
