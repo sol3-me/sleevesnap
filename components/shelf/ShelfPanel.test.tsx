@@ -5,14 +5,22 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { toAlbums } from '../../lib/albums';
 import { ShelfPanel } from './ShelfPanel';
 
-const [album] = toAlbums([{ id: '1', artist: 'The Cure', title: 'Disintegration', dateAdded: 1 }]);
+const [album] = toAlbums([{ id: '1', artist: 'The Cure', title: 'Disintegration', dateAdded: 1, coverUrl: '/cover.jpg' }]);
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
 const nothing = () => {};
 
 const panel = (isOpen: boolean) =>
   renderToStaticMarkup(
     <RouterContextProvider router={router}>
-      <ShelfPanel album={album} isOpen={isOpen} onPlay={nothing} onLookInside={nothing} onCloseSleeve={nothing} onEdit={nothing} />
+      <ShelfPanel
+        album={album}
+        isOpen={isOpen}
+        coverOnShelf={() => undefined}
+        onPlay={nothing}
+        onLookInside={nothing}
+        onCloseSleeve={nothing}
+        onEdit={nothing}
+      />
     </RouterContextProvider>,
   );
 
@@ -31,4 +39,16 @@ test('it can be put on, with its sleeve open or closed', () => {
 test('its sleeve opens and closes', () => {
   assert.match(panel(false), /Look inside/);
   assert.match(panel(true), /Close the sleeve/);
+});
+
+test('an empty sleeve keeps the place of its cover until that drops in', () => {
+  const [emptySleeve, cover] = [panel(false).indexOf('data-empty-sleeve'), panel(false).indexOf('<img')];
+  assert.ok(emptySleeve >= 0, 'has an empty sleeve');
+  assert.ok(cover > emptySleeve, 'with the cover on top of it');
+});
+
+test('the cover is hidden until it drops, unless motion is turned off', () => {
+  const [, classes] = panel(false).match(/<span data-cover="true" class="([^"]*)"/) ?? [];
+  assert.match(classes ?? '', /(^| )motion-safe:opacity-0( |$)/);
+  assert.doesNotMatch(classes ?? '', /(^| )opacity-0( |$)/);
 });
