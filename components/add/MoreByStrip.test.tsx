@@ -12,6 +12,7 @@ const album = (id: string, title: string, year: string): SearchResultGroup => ({
   artist: 'Pink Floyd',
   firstReleaseDate: `${year}-01-23`,
   releaseGroupUrl: '',
+  thumbnailUrl: '/cover.jpg',
 });
 const strip = (props: Partial<MoreByAlbumsProps> = {}) =>
   renderToStaticMarkup(

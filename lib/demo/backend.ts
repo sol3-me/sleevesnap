@@ -489,6 +489,10 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
         const { items, ...rest } = pageOf(all.filter(({ name }) => hasWords(name, request.query)), request);
         return { ...rest, entities: items };
       }],
+      ['GET', /^\/api\/artists\/of-album\/([^/]+)$/, ([albumId]) => {
+        const group = catalog.groups.find(({ releaseGroupId }) => releaseGroupId === albumId);
+        return { artist: group ? { id: group.artistId, name: group.artist } : null };
+      }],
       ['GET', /^\/api\/artists\/([^/]+)\/similar$/, ([id]) => ({ artists: catalog.similar[id] ?? [] })],
 
       ['POST', /^\/api\/scan$/, async (_params, { base64Image, skipOwnedCheck }) => {

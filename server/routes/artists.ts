@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { logWarn, newRequestId } from '../logger.js';
+import { fetchReleaseGroupArtist } from '../services/search/musicbrainzCatalogGateway.js';
 import { userAgent } from '../userAgent.js';
 
-export interface SimilarArtist {
+export interface Artist {
   /** MusicBrainz artist id. */
   id: string;
   name: string;
@@ -23,11 +24,18 @@ const MBID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** MusicBrainz's stand-in artist for compilations. */
 const VARIOUS_ARTISTS = '89ad4ac3-39f7-470e-963a-56509c546377';
 
-export function createArtistsRouter(fetchPage: typeof fetch = fetch, _findArtist?: (albumId: string) => Promise<SimilarArtist | null>): Router {
-  const router = Router();
-  const remembered = new Map<string, { artists: SimilarArtist[]; until: number }>();
+const appName = process.env.MUSICBRAINZ_APP_NAME ?? 'sleevesnap';
 
-  async function similarTo(artistId: string): Promise<SimilarArtist[]> {
+export function createArtistsRouter(
+  fetchPage: typeof fetch = fetch,
+  findArtist = (albumId: string): Promise<Artist | null> => fetchReleaseGroupArtist(albumId, appName),
+): Router {
+  const router = Router();
+  const remembered = new Map<string, { artists: Artist[]; until: number }>();
+  /** Who albums are by, which hardly ever changes. */
+  const artistOf = new Map<string, Artist | null>();
+
+  async function similarTo(artistId: string): Promise<Artist[]> {
     const known = remembered.get(artistId);
     if (known && known.until > Date.now()) return known.artists;
 
@@ -59,13 +67,35 @@ export function createArtistsRouter(fetchPage: typeof fetch = fetch, _findArtist
     }
   });
 
+  // GET /api/artists/of-album/:albumId – null when it's by various artists or MusicBrainz no longer has it
+  router.get('/of-album/:albumId', async (req, res) => {
+    const albumId = req.params.albumId.toLowerCase();
+    if (!MBID.test(albumId)) {
+      res.status(400).json({ error: 'A MusicBrainz release group id is required' });
+      return;
+    }
+    try {
+      let artist = artistOf.get(albumId);
+      if (artist === undefined) {
+        const found = await findArtist(albumId);
+        artist = found?.id === VARIOUS_ARTISTS ? null : found;
+        artistOf.set(albumId, artist);
+        if (artistOf.size > MAX_REMEMBERED) artistOf.delete(artistOf.keys().next().value!);
+      }
+      res.json({ artist });
+    } catch (err) {
+      logWarn('artists', newRequestId(), "Could not load an album's artist", { albumId, error: String(err) });
+      res.status(502).json({ error: "Failed to load the album's artist" });
+    }
+  });
+
   return router;
 }
 
-function parseArtists(body: unknown, artistId: string): SimilarArtist[] {
+function parseArtists(body: unknown, artistId: string): Artist[] {
   if (!Array.isArray(body)) throw new Error('ListenBrainz sent something unexpected');
   return body
-    .flatMap((entry): SimilarArtist[] => {
+    .flatMap((entry): Artist[] => {
       const { artist_mbid: id, name } = (entry ?? {}) as Record<string, unknown>;
       if (typeof id !== 'string' || !MBID.test(id) || typeof name !== 'string' || !name) return [];
       return id === artistId || id === VARIOUS_ARTISTS ? [] : [{ id, name }];

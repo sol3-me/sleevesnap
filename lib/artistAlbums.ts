@@ -74,6 +74,8 @@ export function withSavedAlbum(collection: VinylRecord[], saved: VinylRecord[]):
 }
 
 /** The studio albums still to get, besides one that was just added. */
-export function otherStudioAlbums(_groups: SearchResultGroup[], _collection: VinylRecord[], _addedAlbumId: string): SearchResultGroup[] {
-  return [];
+export function otherStudioAlbums(groups: SearchResultGroup[], collection: VinylRecord[], addedAlbumId: string): SearchResultGroup[] {
+  return groups.filter(
+    (group) => headingFor(group) === STUDIO && group.releaseGroupId !== addedAlbumId && !findOwnedAlbum(collection, group),
+  );
 }

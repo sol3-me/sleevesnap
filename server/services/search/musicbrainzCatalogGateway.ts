@@ -959,6 +959,22 @@ export async function fetchRecordDetails(source: DetailsSource, appName: string)
     return release ? { songs: toRecordDetails(release).songs } : null;
 }
 
+/** The first artist an album is credited to. Null when the album has been removed. */
+export async function fetchReleaseGroupArtist(releaseGroupId: string, appName: string): Promise<{ id: string; name: string } | null> {
+    const url = new URL(`https://musicbrainz.org/ws/2/release-group/${encodeURIComponent(releaseGroupId)}`);
+    url.searchParams.set('fmt', 'json');
+    url.searchParams.set('inc', 'artist-credits');
+
+    const res = await fetchMusicBrainz(url.toString(), appName);
+    if (!res.ok) {
+        if (res.status === 400 || res.status === 404) return null;
+        throw new Error(`MusicBrainz answered ${res.status}`);
+    }
+    const { 'artist-credit': credits = [] } = (await res.json()) as { 'artist-credit'?: Array<{ artist: { id: string; name: string } }> };
+    const artist = credits[0]?.artist;
+    return artist ? { id: artist.id, name: artist.name } : null;
+}
+
 export async function fetchReleaseGroupGenres(releaseGroupId: string, appName: string): Promise<string[]> {
     const url = new URL(`https://musicbrainz.org/ws/2/release-group/${encodeURIComponent(releaseGroupId)}`);
     url.searchParams.set('fmt', 'json');
