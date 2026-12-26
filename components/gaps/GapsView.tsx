@@ -1,9 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useAlbumTicks } from '../../hooks/useAlbumTicks';
-import { useOwnedArtists } from '../../hooks/useOwnedArtists';
+import { useGapsRows } from '../../hooks/useOwnedArtists';
 import { findAlbum, type Album } from '../../lib/albums';
 import type { CardDensity } from '../../lib/collectionGrid';
-import { addGapsRows, type GapsRow } from '../../lib/gaps';
 import { findOwnedAlbum } from '../../lib/ownedAlbum';
 import type { SearchResultGroup, VinylRecord } from '../../types';
 import { Icons } from '../Icons';
@@ -22,18 +21,12 @@ interface GapsViewProps {
 
 /** Each artist's studio albums, with the ones that aren't in the collection faded. */
 export function GapsView({ collection, albums, drawCard, density, gridClassName, gridTemplateColumns, onHide }: GapsViewProps) {
-  const { data, isError } = useOwnedArtists();
+  const { rows, isLoading, isError } = useGapsRows(albums, collection);
   const { toggle, isSaving } = useAlbumTicks();
-  const [rows, setRows] = useState<GapsRow[]>(() => addGapsRows([], data?.artists ?? [], albums, collection));
   const [openIds, setOpenIds] = useState<string[]>([]);
   const [asking, setAsking] = useState<SearchResultGroup | null>(null);
   const [perRow, setPerRow] = useState(3);
   const rootRef = useRef<HTMLDivElement>(null);
-
-  // Only when artists arrive. The rows keep the collection as it was then.
-  useEffect(() => {
-    if (data) setRows((current) => addGapsRows(current, data.artists, albums, collection));
-  }, [data]);
 
   const hasRows = rows.length > 0;
   useLayoutEffect(() => {
@@ -52,10 +45,9 @@ export function GapsView({ collection, albums, drawCard, density, gridClassName,
     return album ? drawCard(album) : null;
   };
 
-  const waiting = data?.waiting ?? 0;
   const status = isError && !hasRows
     ? "Couldn't load your gaps. Please try again in a moment."
-    : !data || waiting > 0
+    : isLoading
       ? hasRows
         ? 'Looking up more of your artists. They appear here as they come in.'
         : 'Looking up your artists. The first time can take a few minutes.'

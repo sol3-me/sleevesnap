@@ -32,6 +32,8 @@ export interface DemoCatalog {
   groups: DemoGroup[];
   labels: Array<LabelSearchEntity & { groupIds: string[] }>;
   similar: Record<string, Array<{ id: string; name: string }>>;
+  /** The ids of a few of each artist's albums, the ones with the most editions first. */
+  bestKnown: Record<string, string[]>;
   collection: Array<{ releaseId: string; groupId: string; albumYear?: string; genres: string[]; vinyl?: VinylLook; dateAdded: number }>;
 }
 
@@ -503,6 +505,16 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       ['GET', /^\/api\/artists\/of-album\/([^/]+)$/, ([albumId]) => {
         const group = catalog.groups.find(({ releaseGroupId }) => releaseGroupId === albumId);
         return { artist: group ? { id: group.artistId, name: group.artist } : null };
+      }],
+      ['GET', /^\/api\/similar-albums\/([^/]+)$/, ([albumId]) => {
+        const groupOf = (id: string) => catalog.groups.find(({ releaseGroupId }) => releaseGroupId === id);
+        const similar = catalog.similar[groupOf(albumId)?.artistId ?? ''] ?? [];
+        const artists = similar.map(({ id, name }) => ({
+          id,
+          name,
+          albums: (catalog.bestKnown[id] ?? []).flatMap((best) => groupOf(best) ?? []).map(toGroup),
+        }));
+        return { artists: artists.filter(({ albums }) => albums.length > 0) };
       }],
       ['GET', /^\/api\/artists\/([^/]+)\/similar$/, ([id]) => ({ artists: catalog.similar[id] ?? [] })],
 

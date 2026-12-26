@@ -5,12 +5,10 @@ import { useAlbumTicks } from '../../hooks/useAlbumTicks';
 import { useCollectionQuery } from '../../hooks/useCollection';
 import { setLastAdded, useLastAdded } from '../../hooks/useLastAdded';
 import { otherStudioAlbums } from '../../lib/artistAlbums';
-import { findOwnedAlbum } from '../../lib/ownedAlbum';
 import { getArtistOfAlbum, type Artist } from '../../services/artistService';
 import { searchVinylReleaseGroups } from '../../services/vinylService';
 import type { SearchResultGroup, VinylRecord } from '../../types';
-import { AlbumCover } from '../AlbumCover';
-import { AlbumTick } from '../AlbumTick';
+import { AlbumChips } from '../AlbumChips';
 
 /** The artist page's first request too, so that opening it from here is instant. */
 const MAX_ALBUMS = 20;
@@ -82,36 +80,13 @@ export function MoreByAlbums({ artist, albums, collection, isSaving, onToggle, o
               Done
             </button>
           </div>
-          <ul className="no-scrollbar -mx-3 flex snap-x gap-2 overflow-x-auto px-3">
-            {albums.map((group) => {
-              const isOwned = findOwnedAlbum(collection, group) !== undefined;
-              return (
-                <li
-                  key={group.releaseGroupId}
-                  className="relative flex h-14 w-52 shrink-0 snap-start scroll-ml-3 items-center overflow-hidden rounded-xl bg-white/5"
-                >
-                  <AlbumCover src={group.thumbnailUrl} className="h-14 w-14 rounded-none" />
-                  <span className="min-w-0 flex-1 pl-2.5">
-                    <span title={group.title} className="line-clamp-2 text-xs font-semibold leading-tight text-white">
-                      {group.title}
-                    </span>
-                    <span className="block text-[11px] text-gray-400">{group.firstReleaseDate?.slice(0, 4)}</span>
-                  </span>
-                  <AlbumTick
-                    title={group.title}
-                    isTicked={isSaving(group) ? !isOwned : isOwned}
-                    isSaving={isSaving(group)}
-                    onToggle={() => onToggle(group)}
-                  />
-                </li>
-              );
-            })}
+          <AlbumChips albums={albums} collection={collection} isSaving={isSaving} onToggle={onToggle}>
             <li className="shrink-0 snap-start">
               <Link to="/artists/$artistId" params={{ artistId: artist.id }} search={{ name: artist.name, page: 1 }} className={`${LINK} h-14 px-3`}>
                 All albums
               </Link>
             </li>
-          </ul>
+          </AlbumChips>
         </section>
       </div>
     </div>

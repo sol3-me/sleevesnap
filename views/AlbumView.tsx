@@ -8,6 +8,7 @@ import { EditionList } from '../components/EditionList';
 import { FindMatch } from '../components/FindMatch';
 import { Icons } from '../components/Icons';
 import { OwnedPressings } from '../components/OwnedPressings';
+import { SimilarAlbums } from '../components/suggestions/SimilarAlbums';
 import { RecordEditor } from '../components/shelf/RecordEditor';
 import { SaveSelectionBar } from '../components/SaveSelectionBar';
 import {
@@ -135,6 +136,8 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
 
       <OwnedPressings album={album} />
       {isEditingDate && firstAdded && <RecordEditor pressing={firstAdded} onClose={() => setIsEditingDate(false)} />}
+
+      {releaseGroupId && <SimilarAlbums releaseGroupId={releaseGroupId} title={album.title} />}
 
       {releaseGroupId ? (
         <OwnedEditions album={album} releaseGroupId={releaseGroupId} />

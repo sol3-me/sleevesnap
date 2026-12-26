@@ -24,12 +24,15 @@ import { createStorageProvider } from './storage/index.js';
 import { createCapturesRouter } from './routes/captures.js';
 import { createOwnedArtistsRouter } from './routes/ownedArtists.js';
 import { createOwnedArtistFiller } from './services/ownedArtists.js';
+import { createSimilarAlbumsRouter } from './routes/similarAlbums.js';
+import { createSimilarAlbums } from './services/similarAlbums.js';
+import { createSimilarArtists } from './services/similarArtists.js';
 import { createAlbumGenreFiller } from './services/albumGenres.js';
 import { createRecordDetailsRouter } from './routes/recordDetails.js';
 import { createCaptureWorker } from './services/captures/captureWorker.js';
 import { fetchCover, fetchFrontCover } from './services/coverMatch.js';
 import { createSwatchFiller } from './services/coverSwatches.js';
-import { fetchArtistsOfAlbums, fetchRecordDetails, fetchReleaseGroupGenres, fetchStudioAlbums } from './services/search/musicbrainzCatalogGateway.js';
+import { fetchArtistsOfAlbums, fetchBestKnownAlbums, fetchRecordDetails, fetchReleaseGroupArtist, fetchReleaseGroupGenres, fetchStudioAlbums } from './services/search/musicbrainzCatalogGateway.js';
 import { identifyVinyl } from './services/visionProvider/index.js';
 import { apiLimiter, createSignedInGuards } from './rateLimiters.js';
 
@@ -115,6 +118,15 @@ const ownedArtistFiller = createOwnedArtistFiller({
   fetchStudioAlbums: (artistId) => fetchStudioAlbums(artistId, musicBrainzAppName),
 });
 
+/** Enough that someone who has an artist's best-known album still gets a suggestion. */
+const BEST_ALBUMS_PER_ARTIST = 3;
+const findSimilarArtists = createSimilarArtists();
+const findSimilarAlbums = createSimilarAlbums({
+  findArtist: (albumId) => fetchReleaseGroupArtist(albumId, musicBrainzAppName),
+  similarTo: findSimilarArtists,
+  fetchBestAlbums: (artistIds) => fetchBestKnownAlbums(artistIds, BEST_ALBUMS_PER_ARTIST, musicBrainzAppName),
+});
+
 // Opening the collection also gets its covers ready for live lookup, so there's no wait at the shop.
 const swatchFiller = createSwatchFiller({
   readPhoto: (key) => storage.get(key),
@@ -143,7 +155,8 @@ app.use('/api/scan', signedIn.scan, scanRouter);
 app.use('/api/scan-history', signedIn.api, createScanHistoryRouter(storage));
 app.use('/api/search', signedIn.api, searchRouter);
 app.use('/api/owned-artists', signedIn.api, createOwnedArtistsRouter(ownedArtistFiller));
-app.use('/api/artists', signedIn.api, createArtistsRouter());
+app.use('/api/artists', signedIn.api, createArtistsRouter(findSimilarArtists));
+app.use('/api/similar-albums', signedIn.api, createSimilarAlbumsRouter(findSimilarAlbums));
 app.use('/api/features', signedIn.api, featuresRouter);
 app.use('/api/live-lookup', signedIn.api, createLiveLookupRouter(swatchFiller));
 app.use('/api/captures', signedIn.captures, createCapturesRouter(storage, captureWorker));

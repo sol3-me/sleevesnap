@@ -2,6 +2,7 @@ import { getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AdvancedSearchFields, AdvancedSearchFieldsValue } from '../components/AdvancedSearchFields';
+import { DiscoverSuggestions } from '../components/suggestions/DiscoverSuggestions';
 import { Segmented } from '../components/Segmented';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { Icons } from '../components/Icons';
@@ -293,7 +294,12 @@ export function DiscoverView() {
       label: search.label ?? '',
     });
 
-    if (!hasCommittedGroupSearch) return;
+    if (!hasCommittedGroupSearch) {
+      previousQueryRef.current = undefined;
+      setSearchPage(defaultSearchPage);
+      setDiscoveredTypeBuckets([]);
+      return;
+    }
 
     const isNewQuery = previousQueryRef.current !== identity;
     previousQueryRef.current = identity;
@@ -732,6 +738,8 @@ export function DiscoverView() {
           )}
         </div>
       )}
+
+      {!shouldShowEntityPicker && !hasCommittedGroupSearch && <DiscoverSuggestions />}
 
       {!shouldShowEntityPicker && isSearching && (
         <div className="space-y-3" aria-label="Loading search results" role="status">

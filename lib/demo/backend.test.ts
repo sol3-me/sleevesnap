@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { CaptureTray, OwnedArtists, SearchGroupReleases, SearchResultPage, VinylRecord } from '../../types';
+import type { CaptureTray, OwnedArtists, SearchGroupReleases, SearchResultPage, SimilarArtistAlbums, VinylRecord } from '../../types';
 import { createDemoBackend, type DemoAlbumFile, type DemoCatalog, type DemoState } from './backend';
 
 const group = (releaseGroupId: string, artistId: string, artist: string, title: string, firstReleaseDate: string, primaryType = 'Album') =>
@@ -16,6 +16,7 @@ const catalog: DemoCatalog = {
   ],
   labels: [{ id: 'harvest', name: 'Harvest', groupIds: ['moon'] }],
   similar: { floyd: [{ id: 'queen', name: 'Queen' }] },
+  bestKnown: { queen: ['opera'] },
   collection: [
     { releaseId: 'moon-lp', groupId: 'moon', albumYear: '1973', genres: ['progressive rock'], dateAdded: 1_000 },
     { releaseId: 'opera-lp', groupId: 'opera', albumYear: '1975', genres: ['rock'], dateAdded: 2_000 },
@@ -191,6 +192,11 @@ test("the demo knows what else its artists made", async () => {
   const floyd = artists.find(({ id }) => id === 'floyd')!;
   assert.deepEqual([floyd.name, floyd.ownedIds], ['Pink Floyd', ['moon']]);
   assert.ok(floyd.studioAlbums.some(({ releaseGroupId }) => releaseGroupId === 'wall'));
+});
+
+test('the demo suggests albums by similar artists', async () => {
+  const { artists } = (await demo().call<{ artists: SimilarArtistAlbums[] }>('GET', '/api/similar-albums/moon')).body;
+  assert.deepEqual(artists.map(({ name, albums }) => [name, albums.map(({ releaseGroupId }) => releaseGroupId)]), [['Queen', ['opera']]]);
 });
 
 test('a photo of an owned sleeve is recognised, and anything else never reaches an AI', async () => {

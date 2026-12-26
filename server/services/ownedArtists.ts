@@ -1,5 +1,6 @@
 import { db } from '../db.js';
 import { logWarn, newRequestId } from '../logger.js';
+import { VARIOUS_ARTISTS } from './similarArtists.js';
 import type { ReleaseGroupListItem } from './search/musicbrainzCatalogGateway.js';
 
 // Mirrors OwnedArtist in types.ts.
@@ -29,8 +30,6 @@ interface OwnedArtistFillerDeps {
   now?: () => number;
 }
 
-/** MusicBrainz's stand-in artist for compilations. */
-const VARIOUS_ARTISTS = '89ad4ac3-39f7-470e-963a-56509c546377';
 const REFRESH_MS = 30 * 24 * 60 * 60 * 1000;
 /** How many albums to ask about at once, which keeps the address short enough. */
 const ALBUMS_PER_LOOKUP = 50;
