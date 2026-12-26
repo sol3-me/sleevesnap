@@ -4,7 +4,6 @@ import type { LiveConfigSource, RawLiveConfig } from './liveConfig.js';
 
 const PARAMETERS = [
   'scan_limits',
-  'gemini_model',
   'openrouter_model',
   'live_lookup',
 ] as const satisfies readonly (keyof RawLiveConfig)[];

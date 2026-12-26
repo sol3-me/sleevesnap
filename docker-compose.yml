@@ -37,7 +37,6 @@ services:
       LASTFM_API_KEY: "${LASTFM_API_KEY:-}"
 
       # AI Vision (optional; leave blank to disable)
-      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
       VISION_DAILY_LIMIT: "${VISION_DAILY_LIMIT:-5}"
       # Live limits and feature rollouts (optional)

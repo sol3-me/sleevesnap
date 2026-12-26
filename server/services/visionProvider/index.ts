@@ -12,7 +12,7 @@ export interface VisionScanResult {
 
 /** Why a provider gave no answer. Safe to show an admin: never holds a key or a raw response. */
 export interface ProviderFailure {
-  provider: 'Gemini' | 'OpenRouter';
+  provider: 'OpenRouter';
   model: string;
   reason: string;
 }
@@ -35,7 +35,8 @@ const DEFAULT_MAX_GUESSES = 5;
 const DEFAULT_MIN_GUESSES = 3;
 /** Enough for the names on any sleeve, without copying out a track list. */
 const MAX_TEXT_LINES = 8;
-const REQUEST_TIMEOUT_MS = 10000;
+/** Long enough for OpenRouter to try another host when one is down. Nothing else is asked after it. */
+const REQUEST_TIMEOUT_MS = 20000;
 const SCOPE = 'vision';
 
 class ProviderHttpError extends Error {
@@ -47,13 +48,13 @@ class ProviderHttpError extends Error {
   }
 }
 
-/** "HTTP 404 NOT_FOUND": the status plus the provider's own short code, never its message, which can quote a key. */
+/** "HTTP 402 payment_required": the status plus the provider's own short code, never its message, which can quote a key. */
 function httpReason(status: number, bodyText: string): string {
   try {
     const { error } = JSON.parse(bodyText) as {
-      error?: { status?: unknown; code?: unknown; metadata?: { error_type?: unknown } };
+      error?: { code?: unknown; metadata?: { error_type?: unknown } };
     };
-    const code = [error?.status, error?.code, error?.metadata?.error_type].find((value) => typeof value === 'string' && /^\w{1,60}$/.test(value));
+    const code = [error?.code, error?.metadata?.error_type].find((value) => typeof value === 'string' && /^\w{1,60}$/.test(value));
     if (code) return `HTTP ${status} ${code}`;
   } catch {
     // Not JSON; the status alone will do.
@@ -100,7 +101,16 @@ function buildPrompt(minGuesses: number, maxGuesses: number) {
   );
 }
 
+/** Strict mode needs every field listed and nothing extra, so optional fields may be null instead. */
 function buildResultSchema(maxGuesses: number) {
+  const optionalText = { type: ['string', 'null'] };
+  const guess = {
+    artist: { type: 'string' },
+    title: { type: 'string' },
+    year: optionalText,
+    genre: optionalText,
+    confidence: { type: 'number' },
+  };
   return {
     type: 'object',
     properties: {
@@ -110,20 +120,11 @@ function buildResultSchema(maxGuesses: number) {
       guesses: {
         type: 'array',
         maxItems: maxGuesses,
-        items: {
-          type: 'object',
-          properties: {
-            artist: { type: 'string' },
-            title: { type: 'string' },
-            year: { type: 'string' },
-            genre: { type: 'string' },
-            confidence: { type: 'number' },
-          },
-          required: ['artist', 'title', 'confidence'],
-        },
+        items: { type: 'object', properties: guess, required: Object.keys(guess), additionalProperties: false },
       },
     },
     required: ['isAlbumCover', 'sleeveText', 'guesses'],
+    additionalProperties: false,
   };
 }
 
@@ -226,75 +227,6 @@ function parseResults(raw: string | undefined, requestId: string, provider: stri
   }
 }
 
-async function identifyWithGemini(imageBuffer: Buffer, requestId: string): Promise<VisionIdentifyResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return { isAlbumCover: true, guesses: [] };
-  const { min, max } = getGuessLimits();
-  const prompt = buildPrompt(min, max);
-  const resultSchema = buildResultSchema(max);
-
-  const model = getLiveConfig().geminiModel;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            { inlineData: { mimeType: 'image/jpeg', data: imageBuffer.toString('base64') } },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: resultSchema,
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const bodyText = await res.text().catch(() => '<failed to read response body>');
-    throw new ProviderHttpError(
-      `Gemini vision request failed: model=${model} status=${res.status} ${res.statusText} body=${bodyText.slice(0, 500)}`,
-      httpReason(res.status, bodyText),
-    );
-  }
-
-  const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  return parseResults(data.candidates?.[0]?.content?.parts?.[0]?.text, requestId, 'Gemini', max);
-}
-
-/** Strict mode needs every field listed and nothing extra, so optional fields may be null instead. */
-function strictResultSchema(maxGuesses: number) {
-  const schema = buildResultSchema(maxGuesses);
-  const guess = schema.properties.guesses.items;
-  const optionalText = { type: ['string', 'null'] };
-  return {
-    ...schema,
-    additionalProperties: false,
-    properties: {
-      ...schema.properties,
-      guesses: {
-        ...schema.properties.guesses,
-        items: {
-          ...guess,
-          properties: { ...guess.properties, year: optionalText, genre: optionalText },
-          required: Object.keys(guess.properties),
-          additionalProperties: false,
-        },
-      },
-    },
-  };
-}
-
 interface OpenRouterError {
   code?: number;
 }
@@ -325,7 +257,7 @@ async function identifyWithOpenRouter(imageBuffer: Buffer, requestId: string, mo
       ],
       response_format: {
         type: 'json_schema',
-        json_schema: { name: 'vinyl_identification', strict: true, schema: strictResultSchema(max) },
+        json_schema: { name: 'vinyl_identification', strict: true, schema: buildResultSchema(max) },
       },
       // Not "none": some models insist on a little reasoning and would reject the request.
       reasoning: { effort: 'low' },
@@ -355,94 +287,53 @@ async function identifyWithOpenRouter(imageBuffer: Buffer, requestId: string, mo
 }
 
 /**
- * Identifies the single vinyl sleeve in `imageBuffer` using an AI vision
- * provider. Tries Gemini first, falls back to OpenRouter when Gemini merely
- * fails or comes back ambiguous (isAlbumCover true but no guesses) — but
- * NOT when Gemini gives a definitive "this isn't a record sleeve" answer,
- * since that's a useful result in its own right, not a failure to recover
- * from. Never throws — returns an ambiguous result when both providers fail
- * or neither API key is configured, so callers can treat this as a plain
- * "no suggestion" signal.
+ * Identifies the single vinyl sleeve in `imageBuffer` by asking an AI through
+ * OpenRouter. Never throws: a failed call or a missing API key comes back as
+ * noProviderAnswered, with the reason in `failures`.
  *
  * `requestId` ties every log line here back to the originating /api/scan
  * request — pass the same id you're already logging with in the caller.
- * `onRetry` hears why the first provider wasn't enough, if a second has to be asked.
- *
- * NOTE: Gemini's exact request/response envelope below is based on the
- * long-documented `generateContent` REST shape (contents/parts/inlineData,
- * generationConfig.responseSchema). This could not be reliably re-confirmed
- * against live docs during design — verify against
- * https://ai.google.dev/gemini-api/docs/image-understanding if calls start
- * failing unexpectedly.
  */
-export async function identifyVinyl(
-  imageBuffer: Buffer,
-  requestId = 'unknown',
-  onRetry: (failure: ProviderFailure) => void = () => {},
-): Promise<VisionIdentifyResult> {
-  const ambiguous: VisionIdentifyResult = { isAlbumCover: true, guesses: [] };
-  const failures: ProviderFailure[] = [];
-  const noAnswer: VisionIdentifyResult = { ...ambiguous, noProviderAnswered: true, failures };
-  const { geminiModel, openRouterModel } = getLiveConfig();
-  let answered = false;
+export async function identifyVinyl(imageBuffer: Buffer, requestId = 'unknown'): Promise<VisionIdentifyResult> {
+  const { openRouterModel: model } = getLiveConfig();
+  const noAnswer = (...reasons: string[]): VisionIdentifyResult => ({
+    isAlbumCover: true,
+    guesses: [],
+    noProviderAnswered: true,
+    failures: reasons.map((reason) => ({ provider: 'OpenRouter', model, reason })),
+  });
+
+  if (!process.env.OPENROUTER_API_KEY) {
+    logEvent(SCOPE, requestId, 'AI skipped — OPENROUTER_API_KEY not configured');
+    return noAnswer('No API key');
+  }
 
   let resized: Buffer;
   try {
     resized = await resizeForVision(imageBuffer);
-    logEvent(SCOPE, requestId, 'Image resized for vision providers', {
+    logEvent(SCOPE, requestId, 'Image resized for the AI', {
       originalBytes: imageBuffer.length,
       resizedBytes: resized.length,
     });
   } catch (err) {
-    logWarn(SCOPE, requestId, 'Failed to resize image for vision providers', { error: String(err) });
-    return noAnswer;
+    logWarn(SCOPE, requestId, 'Failed to resize image for the AI', { error: String(err) });
+    return noAnswer();
   }
 
-  if (process.env.GEMINI_API_KEY) {
-    const startedAt = Date.now();
-    try {
-      const geminiResult = await identifyWithGemini(resized, requestId);
-      answered = true;
-      logEvent(SCOPE, requestId, 'Gemini call complete', {
-        ms: Date.now() - startedAt,
-        isAlbumCover: geminiResult.isAlbumCover,
-        resultCount: geminiResult.guesses.length,
-        top: geminiResult.guesses[0],
-        sleeveText: geminiResult.sleeveText,
-      });
-      if (!geminiResult.isAlbumCover || geminiResult.guesses.length > 0) return geminiResult;
-    } catch (err) {
-      failures.push({ provider: 'Gemini', model: geminiModel, reason: failureReason(err) });
-      logWarn(SCOPE, requestId, 'Gemini call failed', { ms: Date.now() - startedAt, error: String(err) });
-    }
-  } else {
-    failures.push({ provider: 'Gemini', model: geminiModel, reason: 'No API key' });
-    logEvent(SCOPE, requestId, 'Gemini skipped — GEMINI_API_KEY not configured');
+  const startedAt = Date.now();
+  try {
+    const result = await identifyWithOpenRouter(resized, requestId, model);
+    logEvent(SCOPE, requestId, 'OpenRouter call complete', {
+      model,
+      ms: Date.now() - startedAt,
+      isAlbumCover: result.isAlbumCover,
+      resultCount: result.guesses.length,
+      top: result.guesses[0],
+      sleeveText: result.sleeveText,
+    });
+    return result;
+  } catch (err) {
+    logWarn(SCOPE, requestId, 'OpenRouter call failed', { ms: Date.now() - startedAt, error: String(err) });
+    return noAnswer(failureReason(err));
   }
-
-  if (process.env.OPENROUTER_API_KEY) {
-    if (process.env.GEMINI_API_KEY) onRetry(failures[0] ?? { provider: 'Gemini', model: geminiModel, reason: 'No guesses' });
-    const startedAt = Date.now();
-    try {
-      const openRouterResult = await identifyWithOpenRouter(resized, requestId, openRouterModel);
-      answered = true;
-      logEvent(SCOPE, requestId, 'OpenRouter call complete', {
-        ms: Date.now() - startedAt,
-        isAlbumCover: openRouterResult.isAlbumCover,
-        resultCount: openRouterResult.guesses.length,
-        top: openRouterResult.guesses[0],
-        sleeveText: openRouterResult.sleeveText,
-      });
-      if (!openRouterResult.isAlbumCover || openRouterResult.guesses.length > 0) return openRouterResult;
-    } catch (err) {
-      failures.push({ provider: 'OpenRouter', model: openRouterModel, reason: failureReason(err) });
-      logWarn(SCOPE, requestId, 'OpenRouter call failed', { ms: Date.now() - startedAt, error: String(err) });
-    }
-  } else {
-    failures.push({ provider: 'OpenRouter', model: openRouterModel, reason: 'No API key' });
-    logEvent(SCOPE, requestId, 'OpenRouter skipped — OPENROUTER_API_KEY not configured');
-  }
-
-  logEvent(SCOPE, requestId, 'No provider produced a usable result');
-  return answered ? ambiguous : noAnswer;
 }

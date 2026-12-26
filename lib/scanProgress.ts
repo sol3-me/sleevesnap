@@ -13,12 +13,7 @@ const STEPS: Array<{ step: ScanProgress['step']; label: string }> = [
 ];
 
 function detailFor(step: ScanProgress['step'], progress: ScanProgress): string | undefined {
-  if (step === 'ai') {
-    if (progress.step === 'musicbrainz') return `Best guess: ${progress.bestGuess}`;
-    if (progress.step === 'ai' && progress.failed) {
-      return `${progress.failed.provider} failed (${progress.failed.reason}), trying another AI`;
-    }
-  }
+  if (step === 'ai' && progress.step === 'musicbrainz') return `Best guess: ${progress.bestGuess}`;
   if (step === 'musicbrainz' && progress.step === 'musicbrainz') {
     if (progress.loosening) return 'No exact match, looking for similar albums';
     const { checked, total, compared } = progress;
