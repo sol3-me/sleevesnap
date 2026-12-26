@@ -489,6 +489,17 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
         const { items, ...rest } = pageOf(all.filter(({ name }) => hasWords(name, request.query)), request);
         return { ...rest, entities: items };
       }],
+      ['GET', /^\/api\/owned-artists$/, () => {
+        const owned = new Set(state.collection.map(({ releaseGroupId }) => releaseGroupId));
+        const artists = catalog.artists
+          .map(({ id, name }) => {
+            const albums = searchGroups(catalog, undefined, { artistId: id, primaryTypes: ['album'] });
+            const ownedIds = albums.map(({ releaseGroupId }) => releaseGroupId).filter((albumId) => owned.has(albumId));
+            return { id, name, ownedIds, studioAlbums: albums.filter(({ secondaryTypes = [] }) => secondaryTypes.length === 0).map(toGroup) };
+          })
+          .filter(({ ownedIds }) => ownedIds.length > 0);
+        return { artists, waiting: 0 };
+      }],
       ['GET', /^\/api\/artists\/of-album\/([^/]+)$/, ([albumId]) => {
         const group = catalog.groups.find(({ releaseGroupId }) => releaseGroupId === albumId);
         return { artist: group ? { id: group.artistId, name: group.artist } : null };

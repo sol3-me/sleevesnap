@@ -22,12 +22,14 @@ import { accessFor, startLiveConfig } from './liveConfig.js';
 import { startLandingWarmup } from './services/landingCovers.js';
 import { createStorageProvider } from './storage/index.js';
 import { createCapturesRouter } from './routes/captures.js';
+import { createOwnedArtistsRouter } from './routes/ownedArtists.js';
+import { createOwnedArtistFiller } from './services/ownedArtists.js';
 import { createAlbumGenreFiller } from './services/albumGenres.js';
 import { createRecordDetailsRouter } from './routes/recordDetails.js';
 import { createCaptureWorker } from './services/captures/captureWorker.js';
 import { fetchCover, fetchFrontCover } from './services/coverMatch.js';
 import { createSwatchFiller } from './services/coverSwatches.js';
-import { fetchRecordDetails, fetchReleaseGroupGenres } from './services/search/musicbrainzCatalogGateway.js';
+import { fetchArtistsOfAlbums, fetchRecordDetails, fetchReleaseGroupGenres, fetchStudioAlbums } from './services/search/musicbrainzCatalogGateway.js';
 import { identifyVinyl } from './services/visionProvider/index.js';
 import { apiLimiter, createSignedInGuards } from './rateLimiters.js';
 
@@ -107,6 +109,12 @@ const albumGenreFiller = createAlbumGenreFiller({
   fetchGenres: (releaseGroupId) => fetchReleaseGroupGenres(releaseGroupId, musicBrainzAppName),
 });
 
+// And what else its artists have made, to show what's missing.
+const ownedArtistFiller = createOwnedArtistFiller({
+  findArtists: (albumIds) => fetchArtistsOfAlbums(albumIds, musicBrainzAppName),
+  fetchStudioAlbums: (artistId) => fetchStudioAlbums(artistId, musicBrainzAppName),
+});
+
 // Opening the collection also gets its covers ready for live lookup, so there's no wait at the shop.
 const swatchFiller = createSwatchFiller({
   readPhoto: (key) => storage.get(key),
@@ -119,6 +127,7 @@ app.use(
   signedIn.api,
   (req: Request, _res: Response, next: NextFunction) => {
     albumGenreFiller.kick();
+    ownedArtistFiller.kick();
     if (req.user && accessFor(req.user).features.liveLookup) swatchFiller.kick(req.user.uid);
     next();
   },
@@ -133,6 +142,7 @@ app.use('/api/settings', signedIn.api, settingsRouter);
 app.use('/api/scan', signedIn.scan, scanRouter);
 app.use('/api/scan-history', signedIn.api, createScanHistoryRouter(storage));
 app.use('/api/search', signedIn.api, searchRouter);
+app.use('/api/owned-artists', signedIn.api, createOwnedArtistsRouter(ownedArtistFiller));
 app.use('/api/artists', signedIn.api, createArtistsRouter());
 app.use('/api/features', signedIn.api, featuresRouter);
 app.use('/api/live-lookup', signedIn.api, createLiveLookupRouter(swatchFiller));

@@ -1,6 +1,7 @@
 interface SegmentedProps<Key extends string> {
   label: string;
-  options: Record<Key, string>;
+  /** Leave one out when it doesn't apply. */
+  options: Partial<Record<Key, string>>;
   value: Key;
   onChange: (key: Key) => void;
   className?: string;

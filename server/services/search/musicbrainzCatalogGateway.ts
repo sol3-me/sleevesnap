@@ -986,6 +986,35 @@ export async function fetchReleaseGroupArtist(releaseGroupId: string, appName: s
     return artist ? { id: artist.id, name: artist.name } : null;
 }
 
+/** Who made each album, all in one request. Leaves out albums MusicBrainz no longer has. */
+export async function fetchArtistsOfAlbums(albumIds: string[], appName: string): Promise<Map<string, { id: string; name: string }>> {
+    const url = new URL('https://musicbrainz.org/ws/2/release-group');
+    url.searchParams.set('query', `rgid:(${albumIds.join(' OR ')})`);
+    url.searchParams.set('fmt', 'json');
+    url.searchParams.set('limit', '100');
+
+    const res = await fetchMusicBrainz(url.toString(), appName);
+    if (!res.ok) throw new Error(`MusicBrainz answered ${res.status}`);
+    const { 'release-groups': groups = [] } = (await res.json()) as {
+        'release-groups'?: Array<{ id: string; 'artist-credit'?: Array<{ artist: { id: string; name: string } }> }>;
+    };
+    return new Map(
+        groups.flatMap(({ id, 'artist-credit': credits }) => {
+            const artist = credits?.[0]?.artist;
+            return artist ? [[id, { id: artist.id, name: artist.name }] as const] : [];
+        }),
+    );
+}
+
+/** An artist's studio albums, as their page lists them. */
+export async function fetchStudioAlbums(artistId: string, appName: string): Promise<ReleaseGroupListItem[]> {
+    const albums = await fetchAllReleaseGroupCandidatesByArtistBrowse(artistId, 'album', appName);
+    return albums
+        .filter(({ secondaryTypes = [] }) => secondaryTypes.length === 0)
+        .sort(compareDiscographyCandidates)
+        .map(toListItem);
+}
+
 export async function fetchReleaseGroupGenres(releaseGroupId: string, appName: string): Promise<string[]> {
     const url = new URL(`https://musicbrainz.org/ws/2/release-group/${encodeURIComponent(releaseGroupId)}`);
     url.searchParams.set('fmt', 'json');

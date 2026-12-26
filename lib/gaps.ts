@@ -1,10 +1,12 @@
 import type { OwnedArtist, SearchResultGroup, VinylRecord } from '../types';
-import type { Album } from './albums.js';
+import { filedUnder, findAlbum, sortAlbums, type Album } from './albums.js';
+import { findOwnedAlbum } from './ownedAlbum.js';
 
 /** One artist's albums, as they were when first shown. */
 export interface GapsRow {
   id: string;
   name: string;
+  /** Albums of any type, in the order they came out. */
   ownedIds: string[];
   /** Studio albums that weren't owned yet. */
   missing: SearchResultGroup[];
@@ -12,10 +14,32 @@ export interface GapsRow {
   total: number;
 }
 
-export function addGapsRows(rows: GapsRow[], _artists: OwnedArtist[], _albums: Album[], _collection: VinylRecord[]): GapsRow[] {
-  return rows;
+function toRow({ id, name, ownedIds, studioAlbums }: OwnedArtist, albums: Album[], collection: VinylRecord[]): GapsRow {
+  const owned = ownedIds.flatMap((albumId) => findAlbum(albums, albumId) ?? []);
+  return {
+    id,
+    name,
+    ownedIds: sortAlbums(owned, { sort: 'year', direction: 'asc' }).map((album) => album.id),
+    missing: studioAlbums.filter((group) => !findOwnedAlbum(collection, group)),
+    total: studioAlbums.length,
+  };
 }
 
-export function gapsThatFit(_owned: number, missing: number, _perRow: number): number {
-  return missing;
+/**
+ * Adds artists that have just been looked up after the ones already shown. Those
+ * keep the layout they had, so that nothing moves while albums are being added.
+ */
+export function addGapsRows(rows: GapsRow[], artists: OwnedArtist[], albums: Album[], collection: VinylRecord[]): GapsRow[] {
+  const shown = new Set(rows.map(({ id }) => id));
+  const added = artists
+    .filter(({ id, studioAlbums }) => !shown.has(id) && studioAlbums.length > 0)
+    .sort((a, b) => filedUnder(a.name).localeCompare(filedUnder(b.name), undefined, { sensitivity: 'base', numeric: true }))
+    .map((artist) => toRow(artist, albums, collection));
+  return added.length > 0 ? [...rows, ...added] : rows;
+}
+
+/** How many gaps to show at first: enough to fill the artist's last row, with a place at the end to open the rest. */
+export function gapsThatFit(owned: number, missing: number, perRow: number): number {
+  const room = Math.ceil((owned + 2) / perRow) * perRow - owned;
+  return missing <= room ? missing : room - 1;
 }
