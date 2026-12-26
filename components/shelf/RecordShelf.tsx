@@ -417,20 +417,18 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
                 <SpineStrip {...navigation} albums={onShelf} colours={spineColours} />
               ))}
             {out && (
-              <div className="p-4">
-                <ShelfPanel
-                  album={out}
-                  isOpen={out === held}
-                  onPlay={({ id }) => {
-                    // The bar that says so is at the top.
-                    showStage();
-                    move(() => change({ playing: id }));
-                  }}
-                  onLookInside={({ id }) => lookInside(id)}
-                  onCloseSleeve={closeSleeve}
-                  onEdit={({ id }) => edit(id)}
-                />
-              </div>
+              <ShelfPanel
+                album={out}
+                isOpen={out === held}
+                onPlay={({ id }) => {
+                  // The bar that says so is at the top.
+                  showStage();
+                  move(() => change({ playing: id }));
+                }}
+                onLookInside={({ id }) => lookInside(id)}
+                onCloseSleeve={closeSleeve}
+                onEdit={({ id }) => edit(id)}
+              />
             )}
             {/* The slider does this when there are more. */}
             {isAFew && !out && playing && arranged.albums.length > 1 && (

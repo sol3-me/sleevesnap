@@ -19,7 +19,13 @@ interface ShelfPanelProps {
 /** The record that's out of the shelf, and what you can do with it. What's playing is in the PlayingBar. */
 export function ShelfPanel({ album, isOpen, onPlay, onLookInside, onCloseSleeve, onEdit }: ShelfPanelProps) {
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
+    <div className="relative isolate flex flex-col gap-3 p-4 md:flex-row md:flex-wrap md:items-center">
+      {/* The key plays it again for the next record. */}
+      <span
+        key={album.id}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-vinyl-accent/30 opacity-0 motion-safe:animate-panel-glow"
+      />
       <div aria-live="polite" className="min-w-0 flex-1 md:basis-64">
         <p className="truncate text-xl font-bold leading-snug text-white">{album.title}</p>
         <p className="truncate text-sm text-gray-400">{[album.artist, pressingDetails(album.cover)].filter(Boolean).join(' · ')}</p>

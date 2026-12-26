@@ -28,6 +28,7 @@
   --animate-tick-ring: tick-ring 550ms ease-out;
   --animate-tick-spark: tick-spark 600ms ease-out;
   --animate-tick-flash: tick-flash 700ms ease-out;
+  --animate-panel-glow: panel-glow 1200ms 250ms ease-out;
 }
 
 /* Ticking off an album: the circle pops, the tick draws itself, a ring and
@@ -58,6 +59,14 @@
 @keyframes tick-flash {
   from { opacity: 1; }
   to { opacity: 0; }
+}
+
+/* Points out the controls for the record that just came off the shelf. It waits
+   first, so sliding past records doesn't strobe. See components/shelf/ShelfPanel.tsx. */
+@keyframes panel-glow {
+  0% { opacity: 0; }
+  15%, 35% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 /* Rubber-stamp "hit" for the camera shutter: overshoots big and rotated,
