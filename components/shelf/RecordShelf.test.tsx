@@ -14,12 +14,12 @@ const nothing = () => {};
 const record = (id: string) => ({ id, artist: 'The Cure', title: `Album ${id}`, dateAdded: 1 });
 const collection = (count: number) => toAlbums(Array.from({ length: count }, (_, index) => record(`${index + 1}`)));
 
-const shelf = ({ playing = null, count = 10, isCustomising = false }: { playing?: string | null; count?: number; isCustomising?: boolean }) => {
+const shelf = ({ playing = null, count = 10, isCustomising = false, isLoading = false, show = true }: { playing?: string | null; count?: number; isCustomising?: boolean; isLoading?: boolean; show?: boolean }) => {
   Object.assign(globalThis, { window: { innerWidth: 390 } });
   return renderToStaticMarkup(
     <RouterContextProvider router={router}>
       <RecordShelf
-        settings={{ shelf: { ...DEFAULT_SHELF_SETTINGS, playing }, isLoading: false, change: nothing }}
+        settings={{ shelf: { ...DEFAULT_SHELF_SETTINGS, playing, show }, isLoading, change: nothing }}
         albums={collection(count)}
         order={{ sort: 'artist', direction: 'asc' }}
         heading="Collection"
@@ -78,4 +78,13 @@ test("the picture of the shelf can't be slid along, as the slider below is for t
   assert.doesNotMatch(picture, /swipe|overflow-x-auto|cursor-grab/i);
   // The page still scrolls up and down from there.
   assert.match(picture, /touch-pan-y/);
+});
+
+test('the heading stays put as the shelf loads, fills or hides, so a search open in it survives', () => {
+  // React only keeps what's inside when every element around it stays the same.
+  const wrapping = (html: string) => (html.split('Collection')[0]!.match(/<\w+/g) ?? []).join(' ');
+  const whenShown = wrapping(shelf({}));
+  assert.equal(wrapping(shelf({ isLoading: true })), whenShown, 'loading');
+  assert.equal(wrapping(shelf({ count: 0 })), whenShown, 'empty');
+  assert.equal(wrapping(shelf({ show: false })), whenShown, 'hidden');
 });
