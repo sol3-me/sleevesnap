@@ -633,14 +633,37 @@ export async function fetchMusicBrainz(url: string, appName: string, maxAttempts
 }
 
 /** Asks MusicBrainz for a list, or uses the answer someone else got lately. */
-function loadShared<T>(url: URL, appName: string, keepMs: number, what: string): Promise<T> {
+function loadShared<T>(
+    url: URL,
+    appName: string,
+    keepMs: number,
+    what: string,
+    trim = (answer: T): T => answer,
+): Promise<T> {
     return responseCache.load(url.toString(), keepMs, async () => {
         const res = await fetchMusicBrainz(url.toString(), appName);
         if (!res.ok) {
             throw new Error(`MusicBrainz ${what} failed (${res.status})`);
         }
-        return (await res.json()) as T;
+        return trim((await res.json()) as T);
     });
+}
+
+/** Only what's used, as artists' aliases and lists of editions make up most of a search's answer. */
+function trimGroups({ count, 'release-groups': groups = [] }: MusicBrainzReleaseGroupSearchResponse): MusicBrainzReleaseGroupSearchResponse {
+    return {
+        count,
+        'release-groups': groups.map((group) => ({
+            id: group.id,
+            title: group.title,
+            'first-release-date': group['first-release-date'],
+            'primary-type': group['primary-type'],
+            'secondary-types': group['secondary-types'],
+            'artist-credit': group['artist-credit']?.slice(0, 1).map(({ name, artist }) => ({ name, artist: { name: artist?.name } })),
+            score: group.score,
+            count: group.count,
+        })),
+    };
 }
 
 async function fetchReleasesByText(
@@ -682,7 +705,7 @@ async function fetchReleaseGroupsByQuery(
     url.searchParams.set('limit', String(limit));
     url.searchParams.set('offset', String(offset));
 
-    return loadShared<MusicBrainzReleaseGroupSearchResponse>(url, appName, SEARCH_KEEP_MS, 'release-group search');
+    return loadShared<MusicBrainzReleaseGroupSearchResponse>(url, appName, SEARCH_KEEP_MS, 'release-group search', trimGroups);
 }
 
 async function fetchReleaseGroupsByArtistBrowse(

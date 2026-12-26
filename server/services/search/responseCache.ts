@@ -6,7 +6,7 @@ export interface ResponseCache {
   load<T>(url: string, keepMs: number, fetchIt: () => Promise<T>): Promise<T>;
 }
 
-/** A hundred albums take up about 5 KB once gzipped, so this is tens of megabytes at most. */
+/** A hundred albums take up 6 to 8 KB once gzipped, so this is tens of megabytes at most. */
 const MAX_RESPONSES = 5_000;
 
 /**
