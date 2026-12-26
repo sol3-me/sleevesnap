@@ -1549,6 +1549,8 @@ test('a sleeve search ranks by year instead of requiring it', async () => {
 
 test('a sleeve search never requires a placeholder artist', async () => {
     for (const artist of ['Various Artists', 'various', 'V/A', 'VA', 'Original Soundtrack', 'Unknown Artist']) {
+        // They all ask the same thing, so the first answer would do for the rest.
+        db.exec('DELETE FROM musicbrainz_responses');
         const { asked } = await searchSleeve({ title: 'Grand Theft Auto VI: The Album', artist }, [[GTA_VI]]);
         assert.doesNotMatch(required(asked[0]), /artist/, artist);
     }

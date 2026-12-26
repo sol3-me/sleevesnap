@@ -2,6 +2,7 @@ import type { DetailsSource, RecordDetails } from '../../routes/recordDetails.js
 import { toRecordDetails, type MusicBrainzReleaseDetails } from './recordDetails.js';
 import { db } from '../../db.js';
 import { buildQuickQuery, mostLikelyFirst } from './quickSearch.js';
+import { createResponseCache } from './responseCache.js';
 import { createRateLimiter } from './requestRateLimiter.js';
 import { buildLooseQuery, buildWiderQueries, closestAlbums, isPlaceholderArtist, isVariousArtists } from './sleeveSearch.js';
 import { userAgent } from '../../userAgent.js';
@@ -44,6 +45,12 @@ const musicBrainzRateLimiter = createRateLimiter(MUSICBRAINZ_MIN_REQUEST_INTERVA
 // every search-result enrichment AND every later "show releases"/quick-add
 // paying the same cost independently.
 const RELEASE_GROUP_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SEARCH_KEEP_MS = DAY_MS;
+/** An artist's albums change far less often than what a search might find. */
+const ARTIST_ALBUMS_KEEP_MS = 7 * DAY_MS;
+const responseCache = createResponseCache();
 
 interface MusicBrainzArtistCredit {
     name?: string;
@@ -625,6 +632,17 @@ export async function fetchMusicBrainz(url: string, appName: string, maxAttempts
     }
 }
 
+/** Asks MusicBrainz for a list, or uses the answer someone else got lately. */
+function loadShared<T>(url: URL, appName: string, keepMs: number, what: string): Promise<T> {
+    return responseCache.load(url.toString(), keepMs, async () => {
+        const res = await fetchMusicBrainz(url.toString(), appName);
+        if (!res.ok) {
+            throw new Error(`MusicBrainz ${what} failed (${res.status})`);
+        }
+        return (await res.json()) as T;
+    });
+}
+
 async function fetchReleasesByText(
     query: string,
     appName: string,
@@ -648,13 +666,7 @@ async function fetchReleasesByQuery(
     url.searchParams.set('limit', String(limit));
     url.searchParams.set('offset', String(offset));
 
-    const res = await fetchMusicBrainz(url.toString(), appName);
-
-    if (!res.ok) {
-        throw new Error(`MusicBrainz release search failed (${res.status})`);
-    }
-
-    return (await res.json()) as MusicBrainzSearchResponse;
+    return loadShared<MusicBrainzSearchResponse>(url, appName, SEARCH_KEEP_MS, 'release search');
 }
 
 async function fetchReleaseGroupsByQuery(
@@ -670,13 +682,7 @@ async function fetchReleaseGroupsByQuery(
     url.searchParams.set('limit', String(limit));
     url.searchParams.set('offset', String(offset));
 
-    const res = await fetchMusicBrainz(url.toString(), appName);
-
-    if (!res.ok) {
-        throw new Error(`MusicBrainz release-group search failed (${res.status})`);
-    }
-
-    return (await res.json()) as MusicBrainzReleaseGroupSearchResponse;
+    return loadShared<MusicBrainzReleaseGroupSearchResponse>(url, appName, SEARCH_KEEP_MS, 'release-group search');
 }
 
 async function fetchReleaseGroupsByArtistBrowse(
@@ -698,13 +704,7 @@ async function fetchReleaseGroupsByArtistBrowse(
         url.searchParams.set('type', typeFilter);
     }
 
-    const res = await fetchMusicBrainz(url.toString(), appName);
-
-    if (!res.ok) {
-        throw new Error(`MusicBrainz release-group browse failed (${res.status})`);
-    }
-
-    return (await res.json()) as MusicBrainzReleaseGroupBrowseResponse;
+    return loadShared<MusicBrainzReleaseGroupBrowseResponse>(url, appName, ARTIST_ALBUMS_KEEP_MS, 'release-group browse');
 }
 
 async function fetchArtistsByQuery(
@@ -719,13 +719,7 @@ async function fetchArtistsByQuery(
     url.searchParams.set('limit', String(limit));
     url.searchParams.set('offset', String(offset));
 
-    const res = await fetchMusicBrainz(url.toString(), appName);
-
-    if (!res.ok) {
-        throw new Error(`MusicBrainz artist search failed (${res.status})`);
-    }
-
-    return (await res.json()) as MusicBrainzArtistSearchResponse;
+    return loadShared<MusicBrainzArtistSearchResponse>(url, appName, SEARCH_KEEP_MS, 'artist search');
 }
 
 async function fetchLabelsByQuery(
@@ -740,13 +734,7 @@ async function fetchLabelsByQuery(
     url.searchParams.set('limit', String(limit));
     url.searchParams.set('offset', String(offset));
 
-    const res = await fetchMusicBrainz(url.toString(), appName);
-
-    if (!res.ok) {
-        throw new Error(`MusicBrainz label search failed (${res.status})`);
-    }
-
-    return (await res.json()) as MusicBrainzLabelSearchResponse;
+    return loadShared<MusicBrainzLabelSearchResponse>(url, appName, SEARCH_KEEP_MS, 'label search');
 }
 
 function mapReleaseGroupCandidate(rg: MusicBrainzReleaseGroupSearchResult): CandidateReleaseGroup {
