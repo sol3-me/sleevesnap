@@ -49,6 +49,8 @@ interface RecordShelfProps {
   /** How they're sorted. */
   order: AlbumOrder;
   heading: any;
+  /** Something to say between the heading and the shelf. */
+  notice?: any;
   /** Customising takes over the whole page. */
   isCustomising: boolean;
   onCustomise: (isCustomising: boolean) => void;
@@ -63,7 +65,7 @@ interface RecordShelfProps {
 }
 
 /** The collection as a bookcase to flick through, with the covers of whichever shelf you're at below. */
-export function RecordShelf({ settings, albums, order, heading, isCustomising, onCustomise, isBrowsing, onBrowse, highlight, children }: RecordShelfProps) {
+export function RecordShelf({ settings, albums, order, heading, notice, isCustomising, onCustomise, isBrowsing, onBrowse, highlight, children }: RecordShelfProps) {
   const { shelf, isLoading, change } = settings;
   const isEmpty = albums.length === 0;
 
@@ -82,11 +84,12 @@ export function RecordShelf({ settings, albums, order, heading, isCustomising, o
     </div>
   );
 
-  // Always in a section, so that the heading, and a search open in it, isn't rebuilt when the shelf appears.
+  // Always in a section, so that the heading and notice, and a search open in them, aren't rebuilt when the shelf appears.
   if (isLoading && !isEmpty) {
     return (
       <section>
         {header}
+        {notice}
         <div className="-mx-4 mb-8 h-[60vh] animate-pulse bg-white/5 md:mx-0 md:rounded-3xl" />
       </section>
     );
@@ -95,6 +98,7 @@ export function RecordShelf({ settings, albums, order, heading, isCustomising, o
     return (
       <section>
         {header}
+        {notice}
         {children(null)}
       </section>
     );
@@ -115,6 +119,7 @@ export function RecordShelf({ settings, albums, order, heading, isCustomising, o
       ) : (
         header
       )}
+      {!isCustomising && notice}
       <Shelf
         albums={albums}
         order={order}

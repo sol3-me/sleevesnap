@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AddSheet } from '../components/add/AddSheet';
 import { AddTile } from '../components/add/AddTile';
 import { CollectionHeading } from '../components/add/CollectionHeading';
+import { MoreByStrip } from '../components/add/MoreByStrip';
 import { AlbumCard } from '../components/AlbumCard';
 import { CoverSizeButtons } from '../components/CoverSizeButtons';
 import { Icons } from '../components/Icons';
@@ -212,6 +213,7 @@ export function CollectionView() {
         isBrowsing={isBrowsing}
         onBrowse={(isStarting) => void browse(isStarting)}
         heading={<CollectionHeading albumCount={albums.length} onAdd={() => setIsAdding(true)} />}
+        notice={<MoreByStrip />}
         highlight={highlightedAlbum && highlight}
       >
         {covers}

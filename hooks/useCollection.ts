@@ -16,6 +16,7 @@ import {
   unmatchAlbum,
 } from '../services/storageService';
 import { withSavedAlbum } from '../lib/artistAlbums';
+import { setLastAdded } from './useLastAdded';
 import { VinylLook, VinylRecord } from '../types';
 
 export const collectionQueryKey = ['collection'] as const;
@@ -36,7 +37,11 @@ export function useAddToCollectionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (record: VinylRecord) => addRecord(record),
-    onSuccess: (success) => (success ? queryClient.invalidateQueries({ queryKey: collectionQueryKey }) : undefined),
+    onSuccess: (success, { releaseGroupId }) => {
+      if (!success) return undefined;
+      setLastAdded(releaseGroupId);
+      return queryClient.invalidateQueries({ queryKey: collectionQueryKey });
+    },
   });
 }
 

@@ -23,6 +23,7 @@ const shelf = ({ playing = null, count = 10, isCustomising = false, isLoading = 
         albums={collection(count)}
         order={{ sort: 'artist', direction: 'asc' }}
         heading="Collection"
+        notice="Got any more?"
         isCustomising={isCustomising}
         onCustomise={nothing}
         isBrowsing={false}
@@ -87,4 +88,10 @@ test('the heading stays put as the shelf loads, fills or hides, so a search open
   assert.equal(wrapping(shelf({ isLoading: true })), whenShown, 'loading');
   assert.equal(wrapping(shelf({ count: 0 })), whenShown, 'empty');
   assert.equal(wrapping(shelf({ show: false })), whenShown, 'hidden');
+});
+
+test('a notice goes under the heading, with or without a shelf, but not while customising', () => {
+  for (const state of [{}, { show: false }, { count: 0 }]) assert.match(text(shelf(state)), /^ Collection .*Got any more\?/);
+  assert.match(around(shelf({})).above, /Collection Got any more\? Nothing playing/);
+  assert.doesNotMatch(text(shelf({ isCustomising: true })), /Got any more/);
 });

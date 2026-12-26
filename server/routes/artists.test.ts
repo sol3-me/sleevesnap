@@ -106,3 +106,45 @@ test('refuses anything that is not a MusicBrainz id without asking ListenBrainz'
     assert.equal(asked.length, 0);
   });
 });
+
+/** Starts the route with a stand-in for looking up an album's artist. */
+async function askWho(findArtist: (albumId: string) => Promise<{ id: string; name: string } | null>, albumIds: string[]) {
+  const app = express();
+  app.use('/api/artists', createArtistsRouter(fetch, findArtist));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    const answers: Array<{ status: number; body: any }> = [];
+    for (const albumId of albumIds) {
+      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/artists/of-album/${albumId}`);
+      answers.push({ status: res.status, body: await res.json().catch(() => null) });
+    }
+    return answers;
+  } finally {
+    server.close();
+  }
+}
+
+test('says who an album is by, and only asks MusicBrainz once', async () => {
+  const asked: string[] = [];
+  const findArtist = async (albumId: string) => {
+    asked.push(albumId);
+    return { id: GOJIRA, name: 'Gojira' };
+  };
+  const answers = await askWho(findArtist, [idFor(1), idFor(1)]);
+  assert.deepEqual(answers, Array(2).fill({ status: 200, body: { artist: { id: GOJIRA, name: 'Gojira' } } }));
+  assert.deepEqual(asked, [idFor(1)]);
+});
+
+test("an album by various artists, or that's gone, is by no one", async () => {
+  const various = await askWho(async () => ({ id: VARIOUS_ARTISTS, name: 'Various Artists' }), [idFor(1)]);
+  const gone = await askWho(async () => null, [idFor(1)]);
+  assert.deepEqual([...various, ...gone], Array(2).fill({ status: 200, body: { artist: null } }));
+});
+
+test('asking who an album is by needs a real id, and says when MusicBrainz fails', async () => {
+  const fails = async () => {
+    throw new Error('busy');
+  };
+  assert.deepEqual((await askWho(fails, ['nonsense', idFor(1)])).map(({ status }) => status), [400, 502]);
+});

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useAlbumTicks } from '../../hooks/useAlbumTicks';
 import { useCollectionQuery } from '../../hooks/useCollection';
+import { setLastAdded } from '../../hooks/useLastAdded';
 import { useOpenArtist } from '../../hooks/useOpenArtist';
 import { useSettled } from '../../hooks/useSettled';
 import { isJustTicked, ownedRecords } from '../../lib/artistAlbums';
@@ -75,7 +76,10 @@ export function AddSearch({ onClose }: { onClose: () => void }) {
             state={isWaiting ? 'waiting' : isError ? 'failed' : 'done'}
             collection={collection}
             isSaving={isSaving}
-            onToggle={(group) => void toggle(group)}
+            onToggle={(group) => {
+              if (ownedRecords(collection, group).length === 0) setLastAdded(group.releaseGroupId);
+              void toggle(group);
+            }}
           />
         </div>
       )}

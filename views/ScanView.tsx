@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { BulkCapture } from '../components/BulkCapture';
 import { Scanner } from '../components/Scanner';
 import { useScanContext } from '../contexts/ScanContext';
+import { setLastAdded } from '../hooks/useLastAdded';
 import { useCollectionQuery } from '../hooks/useCollection';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
 
@@ -38,6 +39,7 @@ function CheckOne() {
       onInitialImageConsumed={clearPendingScanImage}
       onCancel={() => void navigate({ to: '/' })}
       onScanComplete={(record) => {
+        setLastAdded(record.releaseGroupId);
         void navigate({ to: '/', search: { highlight: record.id } });
         toast.success(`Saved "${record.title}" to your collection`);
       }}
