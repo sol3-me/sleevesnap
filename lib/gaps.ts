@@ -58,3 +58,15 @@ export const isStarted = ({ missing, total }: GapsRow): boolean => missing.lengt
 
 /** Fewest missing first, then by name. */
 export const closestToDone = (a: GapsRow, b: GapsRow): number => a.missing.length - b.missing.length || asFiled(a, b);
+
+/** Whether every studio album was owned when the row was made. */
+export const isFinished = ({ missing }: GapsRow): boolean => missing.length === 0;
+
+/** The artist who has no studio albums missing now that this one has been added, if there is one. */
+export function artistFinishedBy(albumId: string, artists: OwnedArtist[], collection: VinylRecord[]): OwnedArtist | undefined {
+  return artists.find(
+    ({ studioAlbums }) =>
+      studioAlbums.some(({ releaseGroupId }) => releaseGroupId === albumId) &&
+      studioAlbums.every((group) => findOwnedAlbum(collection, group)),
+  );
+}

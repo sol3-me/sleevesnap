@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OwnedArtist, SearchResultGroup, VinylRecord } from '../types';
 import { toAlbums } from './albums.js';
-import { addGapsRows, closestToDone, gapsThatFit, isStarted } from './gaps.js';
+import { addGapsRows, artistFinishedBy, closestToDone, gapsThatFit, isFinished, isStarted } from './gaps.js';
 
 const group = (id: string, artist: string): SearchResultGroup => ({ releaseGroupId: id, title: id, artist, releaseGroupUrl: '' });
 const record = (id: string, artist: string, year: string): VinylRecord => ({ id: `record-${id}`, releaseGroupId: id, title: id, artist, year, dateAdded: 1 });
@@ -49,4 +49,20 @@ test("artists you've started come closest to done first, without those you've fi
   const collection = [...COLLECTION, record('a', 'Queen', '1'), record('b', 'Queen', '2'), record('hits', 'ABBA', '3')];
   const rows = addGapsRows([], [FLOYD, BEATLES, queen, artist('ABBA', ['hits'], ['arrival'])], toAlbums(collection), collection, closestToDone);
   assert.deepEqual(rows.filter(isStarted).map(({ name }) => name), ['Queen', 'Pink Floyd']);
+});
+
+test('an artist is finished once every studio album is owned', () => {
+  const queen = artist('Queen', ['a', 'b'], ['a', 'b']);
+  const collection = [...COLLECTION, record('a', 'Queen', '1'), record('b', 'Queen', '2')];
+  const rows = addGapsRows([], [FLOYD, queen], toAlbums(collection), collection);
+  assert.deepEqual(rows.filter(isFinished).map(({ name }) => name), ['Queen']);
+});
+
+test('adding the last missing studio album finishes its artist, and nothing else does', () => {
+  const queen = artist('Queen', ['a', 'hits'], ['a', 'b']);
+  const [a, b, hits] = [record('a', 'Queen', '1'), record('b', 'Queen', '2'), record('hits', 'Queen', '3')];
+  assert.equal(artistFinishedBy('b', [FLOYD, queen], [a, b])?.name, 'Queen');
+  assert.equal(artistFinishedBy('a', [FLOYD, queen], [a, hits]), undefined, 'one is still missing');
+  assert.equal(artistFinishedBy('hits', [FLOYD, queen], [a, b, hits]), undefined, 'a compilation is not one of the set');
+  assert.equal(artistFinishedBy('unheard-of', [FLOYD, queen], [a, b]), undefined);
 });

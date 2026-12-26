@@ -4,9 +4,10 @@ import { useCollectionQuery } from '../../hooks/useCollection';
 import { useGapsRows } from '../../hooks/useOwnedArtists';
 import { useSuggestionRows } from '../../hooks/useSimilarAlbums';
 import { albumCoverUrls, toAlbums } from '../../lib/albums';
-import { closestToDone, isStarted } from '../../lib/gaps';
+import { closestToDone, isFinished, isStarted } from '../../lib/gaps';
 import type { SearchResultGroup, VinylRecord } from '../../types';
 import { AlbumCover } from '../AlbumCover';
+import { FinishedArtists } from './FinishedArtists';
 import { FinishRow } from './FinishRow';
 import { ListenBrainzCredit } from './ListenBrainzCredit';
 import { LoadingCovers, TickCovers } from './TickCovers';
@@ -40,7 +41,8 @@ function FinishArtists({ collection, isSaving, onToggle }: TickingProps) {
   const { rows } = useGapsRows(toAlbums(collection), collection, closestToDone);
   const [count, setCount] = useState(ARTISTS_AT_FIRST);
   const started = rows.filter(isStarted);
-  if (started.length === 0) return null;
+  const finished = rows.filter(isFinished);
+  if (started.length === 0) return finished.length > 0 ? <FinishedArtists artists={finished} /> : null;
   return (
     <section aria-labelledby="finish">
       <h3 id="finish" className={HEADING}>
@@ -56,6 +58,7 @@ function FinishArtists({ collection, isSaving, onToggle }: TickingProps) {
           Show more artists
         </button>
       )}
+      <FinishedArtists artists={finished} />
     </section>
   );
 }
