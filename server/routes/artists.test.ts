@@ -2,6 +2,7 @@ import express from 'express';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
+import { createSimilarArtists } from '../services/similarArtists.js';
 import { createArtistsRouter } from './artists.js';
 
 const MASTODON = 'bc5e2ad6-0a4a-4d90-b911-e9a7e6861727';
@@ -19,11 +20,13 @@ async function withRoute(
   const app = express();
   app.use(
     '/api/artists',
-    createArtistsRouter(async (url, init) => {
-      asked.push(new URL(String(url)));
-      sent.push(new Headers(init?.headers));
-      return answer();
-    }),
+    createArtistsRouter(
+      createSimilarArtists(async (url, init) => {
+        asked.push(new URL(String(url)));
+        sent.push(new Headers(init?.headers));
+        return answer();
+      }),
+    ),
   );
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -110,7 +113,7 @@ test('refuses anything that is not a MusicBrainz id without asking ListenBrainz'
 /** Starts the route with a stand-in for looking up an album's artist. */
 async function askWho(findArtist: (albumId: string) => Promise<{ id: string; name: string } | null>, albumIds: string[]) {
   const app = express();
-  app.use('/api/artists', createArtistsRouter(fetch, findArtist));
+  app.use('/api/artists', createArtistsRouter(undefined, findArtist));
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   try {
