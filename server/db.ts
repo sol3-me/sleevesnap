@@ -90,6 +90,19 @@ export function initDb(): void {
     );
     CREATE INDEX IF NOT EXISTS musicbrainz_responses_by_age ON musicbrainz_responses (fetched_at);
 
+    CREATE TABLE IF NOT EXISTS album_artists (
+      release_group_id  TEXT PRIMARY KEY,
+      artist_id         TEXT, -- NULL when it's by various artists, or MusicBrainz no longer has it
+      artist_name       TEXT,
+      fetched_at        INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS artist_studio_albums (
+      artist_id   TEXT PRIMARY KEY,
+      albums      TEXT NOT NULL,
+      fetched_at  INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS cover_swatches (
       picture    TEXT PRIMARY KEY, -- where it came from: a photo's storage key or a Cover Art Archive path
       swatch     BLOB,             -- NULL when there is no such picture
