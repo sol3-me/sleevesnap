@@ -174,6 +174,8 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
   const camera = { x: 0, y: 0, scale: 1 };
 
   let selected = -1;
+  /** The record being jumped to, until a frame is drawn there and it's selected. */
+  let jumpTarget = -1;
   /** The record on the player, which leaves an empty slot, and one on its way back. */
   let away = -1;
   let returning = -1;
@@ -880,7 +882,11 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     return flights.length > 0;
   }
 
+  /** The record to stay at when the shelf is laid out again. */
+  const current = () => (jumpTarget >= 0 ? jumpTarget : selected);
+
   function select(index: number) {
+    jumpTarget = -1;
     if (index === selected) return;
     if (selected >= 0 && hasTouched && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(4);
     selected = index;
@@ -891,7 +897,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
   // ---- Playing a record carries it from the shelf to the player, and the last one goes back
 
   function changeRecord(previous: Album | undefined, previousBox: Box | undefined) {
-    const from = selected;
+    const from = current();
     const next = playing();
     const nextIndex = next ? albums().indexOf(next) : -1;
     const held = opened.get(nextIndex);
@@ -925,6 +931,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     cancelAnimationFrame(glideFrame);
     glideFrame = 0;
     glideTarget = -1;
+    jumpTarget = -1;
     scroller.style.scrollSnapType = 'x mandatory';
   }
   function glideTo(index: number) {
@@ -954,6 +961,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
   function jumpTo(index: number) {
     stopGliding();
     isJumping = true;
+    jumpTarget = index;
     scroller.scrollLeft = scrollFor(index);
     requestDraw();
     clearTimeout(jumpTimer);
@@ -1069,7 +1077,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     const previous = view;
     const was = previous?.settings;
     const { settings: now } = next;
-    const selectedId = albums()[selected]?.id ?? next.startAt;
+    const selectedId = albums()[current()]?.id ?? next.startAt;
     const previousAlbum = playing();
     const previousBox = previousAlbum && was?.sleeve !== 'off' ? playingSleeveBox() : undefined;
     const differs = (...keys: Array<keyof ShelfSettings>) => !was || keys.some((key) => was[key] !== now[key]);
@@ -1108,7 +1116,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
     if (differs('decorFrom', 'decorSeed', 'picks')) decorate();
     if (differs('playing') && !differs('player', 'sleeve')) changeRecord(previousAlbum, previousBox);
     else if (differs('playing', 'player', 'sleeve', 'expanded') || previous?.isEditing !== next.isEditing || previous?.isInside !== next.isInside) {
-      layout(selected, false);
+      layout(current(), false);
     } else requestDraw();
   }
 
@@ -1127,7 +1135,7 @@ export function createShelfScene({ stage, canvas, scroller, track }: ShelfElemen
       isPhone = !isPhone;
       build();
     }
-    layout(Math.max(selected, 0), true);
+    layout(Math.max(current(), 0), true);
   });
   resizing.observe(stage);
   const watching = new IntersectionObserver(([entry]) => {
