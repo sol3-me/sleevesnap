@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -31,4 +32,17 @@ test('it can be put on, with its sleeve open or closed', () => {
 test('its sleeve opens and closes', () => {
   assert.match(panel(false), /Look inside/);
   assert.match(panel(true), /Close the sleeve/);
+});
+
+test('it lights up when a record comes out, unless motion is turned off', () => {
+  assert.match(panel(false), /<span aria-hidden="true" class="[^"]*\bmotion-safe:animate-panel-glow\b/);
+});
+
+test('it lights up once, after the slider has stopped at a record', () => {
+  const css = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
+  const glow = css.match(/--animate-panel-glow: ([^;]+);/)?.[1] ?? '';
+  const [, delay] = [...glow.matchAll(/(\d+)ms/g)].map(([, ms]) => Number(ms));
+  // Each record restarts it, so without a wait, sliding past a few would strobe.
+  assert.ok(delay >= 200, `waits ${delay}ms`);
+  assert.doesNotMatch(glow, /infinite/);
 });
