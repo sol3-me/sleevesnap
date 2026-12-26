@@ -16,6 +16,7 @@ import { UnmatchedForm } from '../components/UnmatchedForm';
 import { isDemo } from '../lib/demo/isDemo';
 import { DemoSleeves } from './DemoSleeves';
 import { QUOTA_TEXT_TONE_CLASSES, ScanQuotaBanner, quotaTone } from '../components/ScanQuotaBanner';
+import { CoverChoice, type CoverSource } from '../components/CoverChoice';
 import { CoverSwap } from '../components/CoverSwap';
 import { LiveLookup } from '../components/LiveLookup';
 import { StraightenToggle } from '../components/StraightenToggle';
@@ -34,6 +35,7 @@ import {
   canSaveSelection,
   editionsToSave,
   isAlbumSelected,
+  officialArtwork,
   pressingToAdd,
   selectAlbum,
   tickedEditions,
@@ -208,6 +210,9 @@ export const Scanner: React.FC<ScannerProps> = ({
   // The look chosen for the pressing being added. Null is plain black, undefined not chosen.
   const [vinyl, setVinyl] = useState<VinylLook | null>();
   useEffect(() => setVinyl(undefined), [foundGroups, selection?.albumId]);
+  const [chosenCover, setChosenCover] = useState<CoverSource>('musicbrainz');
+  /** The album that turned out to have no official artwork, which leaves only the photo. */
+  const [albumWithoutArt, setAlbumWithoutArt] = useState<string | null>(null);
   const saveAlbum = useSaveAlbumMutation();
   const saveUnmatched = useSaveUnmatchedMutation();
   const [isSavingUnmatched, setIsSavingUnmatched] = useState(false);
@@ -649,9 +654,13 @@ export const Scanner: React.FC<ScannerProps> = ({
     ? editionsToSave(selection, groupReleases[selection.albumId]?.releases ?? [], selectedAlbum?.records ?? [])
     : [];
   const canSave = collection !== null && canSaveSelection(selection, ownedEditionIds(selectedAlbum));
+  const isNewAlbum =
+    collection !== null && !selectedAlbum && selectedGroup !== undefined && isAlbumSelected(selection, selectedGroup.releaseGroupId);
+  const hasArtwork = selectedGroup?.releaseGroupId !== albumWithoutArt;
+  const coverSource = hasArtwork ? chosenCover : 'user';
   const newPressing =
     selectedGroup && isAlbumSelected(selection, selectedGroup.releaseGroupId)
-      ? pressingToAdd({ ...selectedGroup, id: selectedGroup.releaseGroupId }, editions, selectedAlbum?.records ?? [], capturedImage ?? undefined)
+      ? pressingToAdd({ ...selectedGroup, id: selectedGroup.releaseGroupId }, editions, selectedAlbum?.records ?? [], coverSource === 'user' ? (capturedImage ?? undefined) : undefined)
       : undefined;
 
   const selectionSummary = () => {
@@ -668,6 +677,11 @@ export const Scanner: React.FC<ScannerProps> = ({
   const saveSelection = async () => {
     if (!selectedGroup || !canSave) return;
     setError(null);
+    const photo = isNewAlbum ? await sleevePhoto() : undefined;
+    if (isNewAlbum && displayImageSrc && !photo && coverSource === 'user' && hasArtwork) {
+      setError("Your photo couldn't be loaded. Try again, or use the official artwork.");
+      return;
+    }
     try {
       const [saved] = await saveAlbum.mutateAsync({
         albumId: selectedGroup.releaseGroupId,
@@ -675,7 +689,8 @@ export const Scanner: React.FC<ScannerProps> = ({
         title: selectedGroup.title,
         editions,
         releaseDate: selectedGroup.firstReleaseDate,
-        photo: capturedImage ?? undefined,
+        photo,
+        coverSource: photo && coverSource,
         vinyl: newPressing && vinyl,
       });
       logEvent('scanner', 'Saved to collection', { artist: saved.artist, title: saved.title, editions: editions.length });
@@ -715,6 +730,8 @@ export const Scanner: React.FC<ScannerProps> = ({
   const reset = () => {
     setCapturedImage(null);
     setResumedImageUrl(null);
+    setChosenCover('musicbrainz');
+    setAlbumWithoutArt(null);
     scanHistoryIdRef.current = null;
     setMatchedRecord(null);
     setSearchFields(emptySearchFields);
@@ -1311,12 +1328,26 @@ export const Scanner: React.FC<ScannerProps> = ({
               isSaving={saveAlbum.isPending}
               onSave={() => void saveSelection()}
             >
-              {newPressing && (
-                <VinylChoice
-                  pressing={vinyl === undefined ? newPressing : { ...newPressing, cover: { ...newPressing.cover, vinyl: vinyl ?? undefined } }}
-                  disabled={saveAlbum.isPending}
-                  onChoose={setVinyl}
-                />
+              {(newPressing || isNewAlbum) && (
+                <div className="space-y-2">
+                  {isNewAlbum && hasArtwork && displayImageSrc && (
+                    <CoverChoice
+                      artwork={officialArtwork(selectedGroup, editions[0])}
+                      photoSrc={displayImageSrc}
+                      value={coverSource}
+                      disabled={saveAlbum.isPending}
+                      onChoose={setChosenCover}
+                      onNoArtwork={() => setAlbumWithoutArt(selectedGroup.releaseGroupId)}
+                    />
+                  )}
+                  {newPressing && (
+                    <VinylChoice
+                      pressing={vinyl === undefined ? newPressing : { ...newPressing, cover: { ...newPressing.cover, vinyl: vinyl ?? undefined } }}
+                      disabled={saveAlbum.isPending}
+                      onChoose={setVinyl}
+                    />
+                  )}
+                </div>
               )}
             </SaveSelectionBar>
           )}

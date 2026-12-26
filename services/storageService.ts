@@ -31,6 +31,8 @@ export interface SaveAlbumRequest {
   releaseDate?: string;
   /** Bare base64. Becomes the cover if the album is new. */
   photo?: string;
+  /** Set to 'musicbrainz' for the official artwork instead, with the photo only for when that's missing. */
+  coverSource?: VinylRecord['coverSource'];
   /** What the pressing being added looks like. Null is plain black. Left out, it isn't changed. */
   vinyl?: VinylLook | null;
 }

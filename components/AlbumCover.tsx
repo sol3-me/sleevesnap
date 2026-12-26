@@ -8,10 +8,12 @@ interface AlbumCoverProps {
   urls?: string[];
   alt?: string;
   className: string;
+  /** Called when none of the artwork will load. */
+  onMissing?: () => void;
 }
 
 /** A square cover that shows a placeholder when there's no artwork. */
-export function AlbumCover({ src, fallbackSrc, urls = [], alt = '', className }: AlbumCoverProps) {
+export function AlbumCover({ src, fallbackSrc, urls = [], alt = '', className, onMissing }: AlbumCoverProps) {
   const candidates = [src, fallbackSrc, ...urls].filter((url): url is string => Boolean(url));
   const candidatesKey = candidates.join(' ');
   const [failures, setFailures] = useState(0);
@@ -23,7 +25,10 @@ export function AlbumCover({ src, fallbackSrc, urls = [], alt = '', className }:
       src={active}
       alt={alt}
       loading="lazy"
-      onError={() => setFailures((count) => count + 1)}
+      onError={() => {
+        setFailures((count) => count + 1);
+        if (failures + 1 >= candidates.length) onMissing?.();
+      }}
       className={`shrink-0 rounded-lg object-cover ${className}`}
     />
   ) : (

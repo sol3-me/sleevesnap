@@ -1,5 +1,5 @@
 import type { VinylRecord } from '../types';
-import type { Album } from './albums';
+import { albumCoverUrls, type Album } from './albums';
 
 /** The editions ticked for one album, not saved yet. */
 export interface AlbumSelection {
@@ -75,8 +75,12 @@ export async function selectAlbum(
 }
 
 /** Where the official artwork of an album about to be added may be, best first. */
-export function officialArtwork(_album: { releaseGroupId: string; thumbnailUrl?: string }, _edition?: VinylRecord): string[] {
-  return [];
+export function officialArtwork(
+  { releaseGroupId, thumbnailUrl }: { releaseGroupId: string; thumbnailUrl?: string },
+  edition?: VinylRecord,
+): string[] {
+  const album = { id: releaseGroupId, artist: '', title: '', dateAdded: 0, thumbnailUrl };
+  return albumCoverUrls({ cover: { ...(edition ?? album), releaseGroupId, coverSource: 'musicbrainz' } });
 }
 
 /**
