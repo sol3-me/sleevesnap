@@ -179,6 +179,8 @@ test('artists, labels, similar artists and songs all come from the demo', async 
   assert.deepEqual(await found('artists', 'floyd'), ['Pink Floyd']);
   assert.deepEqual(await found('labels', 'harv'), ['Harvest']);
   assert.deepEqual((await call('GET', '/api/artists/floyd/similar')).body, { artists: [{ id: 'queen', name: 'Queen' }] });
+  assert.deepEqual((await call('GET', '/api/artists/of-album/moon')).body, { artist: { id: 'floyd', name: 'Pink Floyd' } });
+  assert.deepEqual((await call('GET', '/api/artists/of-album/unknown')).body, { artist: null });
   const moon = (await collection())[1];
   assert.equal((await call<{ label: string }>('GET', `/api/records/${moon.id}/details`)).body.label, 'Harvest');
 });

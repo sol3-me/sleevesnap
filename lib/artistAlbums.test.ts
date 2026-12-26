@@ -5,6 +5,7 @@ import {
   editionHint,
   isJustTicked,
   justFinishedStudioAlbums,
+  otherStudioAlbums,
   ownedRecords,
   sectionArtistAlbums,
   studioProgress,
@@ -115,4 +116,10 @@ test('editions explain why a ticked album has none ticked', () => {
   assert.match(editionHint(true, 0) ?? '', /any edition counts/i);
   assert.match(editionHint(false, 0) ?? '', /adds the album/i);
   assert.equal(editionHint(true, 1), null);
+});
+
+test("the rest of an artist's studio albums leaves out the one just added, and any already owned", () => {
+  const groups = [album('Remission'), album('Leviathan'), album('Crack the Skye'), album('Live at Brixton', 'Live')];
+  const others = otherStudioAlbums(groups, [record('Remission')], 'group-Leviathan');
+  assert.deepEqual(others.map(({ title }) => title), ['Crack the Skye']);
 });

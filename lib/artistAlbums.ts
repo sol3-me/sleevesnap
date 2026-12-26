@@ -72,3 +72,8 @@ export function withSavedAlbum(collection: VinylRecord[], saved: VinylRecord[]):
   const recordIds = new Set(saved.map((record) => record.id));
   return [...saved, ...collection.filter((record) => !recordIds.has(record.id) && !albumIds.has(record.releaseGroupId))];
 }
+
+/** The studio albums still to get, besides one that was just added. */
+export function otherStudioAlbums(_groups: SearchResultGroup[], _collection: VinylRecord[], _addedAlbumId: string): SearchResultGroup[] {
+  return [];
+}

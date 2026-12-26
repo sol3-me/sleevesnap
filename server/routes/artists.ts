@@ -23,7 +23,7 @@ const MBID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** MusicBrainz's stand-in artist for compilations. */
 const VARIOUS_ARTISTS = '89ad4ac3-39f7-470e-963a-56509c546377';
 
-export function createArtistsRouter(fetchPage: typeof fetch = fetch): Router {
+export function createArtistsRouter(fetchPage: typeof fetch = fetch, _findArtist?: (albumId: string) => Promise<SimilarArtist | null>): Router {
   const router = Router();
   const remembered = new Map<string, { artists: SimilarArtist[]; until: number }>();
 

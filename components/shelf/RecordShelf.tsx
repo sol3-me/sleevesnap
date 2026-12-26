@@ -49,6 +49,8 @@ interface RecordShelfProps {
   /** How they're sorted. */
   order: AlbumOrder;
   heading: any;
+  /** Something to say between the heading and the shelf. */
+  notice?: any;
   /** Customising takes over the whole page. */
   isCustomising: boolean;
   onCustomise: (isCustomising: boolean) => void;
