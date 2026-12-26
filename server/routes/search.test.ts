@@ -1628,3 +1628,28 @@ test('without loosen, a structured search stays exact', async () => {
     assert.deepEqual(ids, []);
     assert.match(asked[0], /AND firstreleasedate:2013$/);
 });
+
+test('POST /api/search/groups in quick mode ranks one big batch by how many editions there are', async () => {
+    const asked: URL[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        asked.push(url);
+        return jsonResponse({
+            count: 57,
+            'release-groups': [
+                { id: 'byul', title: 'Dark Side of the Moon', score: 100, count: 4, 'artist-credit': [{ artist: { name: 'Moon Byul' } }] },
+                { id: 'floyd', title: 'The Dark Side of the Moon', score: 63, count: 155, 'artist-credit': [{ artist: { name: 'Pink Floyd' } }] },
+            ],
+        });
+    }) as typeof fetch;
+    const { server, port } = await startTestServer();
+    try {
+        const { statusCode, json } = await requestJson(port, '/api/search/groups', 'POST', { query: 'dark side of the moon', mode: 'quick', pageSize: 1 });
+        assert.equal(statusCode, 200);
+        assert.deepEqual((json as { groups: Array<{ artist: string }> }).groups.map(({ artist }) => artist), ['Pink Floyd']);
+        assert.equal(asked.length, 1);
+        assert.equal(asked[0]!.searchParams.get('limit'), '100');
+    } finally {
+        await closeServer(server);
+    }
+});
