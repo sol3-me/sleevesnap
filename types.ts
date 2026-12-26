@@ -174,10 +174,18 @@ export interface SearchEntityPage<T> {
 
 export type SearchMode = 'simple' | 'indexed' | 'quick';
 
+/** Pages for exactly this artist or album. Mirrors server/services/search/listeningLinks.ts. */
+export interface ListeningLinks {
+  spotify?: string;
+  bandcamp?: string;
+  soundcloud?: string;
+}
+
 export interface SearchGroupReleases {
   releaseGroupId: string;
   availableFormats: string[];
   discogsMasterUrl?: string;
+  listeningLinks?: ListeningLinks;
   releases: SearchRelease[];
 }
 

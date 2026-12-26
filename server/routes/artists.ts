@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { logWarn, newRequestId } from '../logger.js';
+import type { ListeningLinks } from '../services/search/listeningLinks.js';
 import { fetchReleaseGroupArtist } from '../services/search/musicbrainzCatalogGateway.js';
 import { createSimilarArtists, MBID, VARIOUS_ARTISTS, type Artist, type FindSimilarArtists } from '../services/similarArtists.js';
 
@@ -9,6 +10,7 @@ const appName = process.env.MUSICBRAINZ_APP_NAME ?? 'sleevesnap';
 export function createArtistsRouter(
   similarTo: FindSimilarArtists = createSimilarArtists(),
   findArtist = (albumId: string): Promise<Artist | null> => fetchReleaseGroupArtist(albumId, appName),
+  _findLinks = async (_artistId: string): Promise<ListeningLinks> => ({}),
 ): Router {
   const router = Router();
   /** Who albums are by, which hardly ever changes. */

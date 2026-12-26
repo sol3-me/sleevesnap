@@ -17,6 +17,7 @@ const catalog: DemoCatalog = {
   labels: [{ id: 'harvest', name: 'Harvest', groupIds: ['moon'] }],
   similar: { floyd: [{ id: 'queen', name: 'Queen' }] },
   bestKnown: { queen: ['opera'] },
+  listeningLinks: { floyd: { spotify: 'https://open.spotify.com/artist/floyd' } },
   collection: [
     { releaseId: 'moon-lp', groupId: 'moon', albumYear: '1973', genres: ['progressive rock'], dateAdded: 1_000 },
     { releaseId: 'opera-lp', groupId: 'opera', albumYear: '1975', genres: ['rock'], dateAdded: 2_000 },
@@ -28,6 +29,7 @@ const albumFile = (id: string): DemoAlbumFile => ({
     { id: `${id}-lp`, date: '1973-03-24', format: '12" Vinyl', country: 'GB' },
     { id: `${id}-cd`, date: '1994', format: 'CD', country: 'US', status: 'Bootleg' },
   ],
+  listeningLinks: { spotify: `https://open.spotify.com/album/${id}` },
   songs: [{ number: '1', disc: 1, title: 'Any edition' }],
   details: { [`${id}-lp`]: { songs: [{ number: 'A1', disc: 1, title: 'This edition' }], label: 'Harvest' } },
 });
@@ -184,6 +186,14 @@ test('artists, labels, similar artists and songs all come from the demo', async 
   assert.deepEqual((await call('GET', '/api/artists/of-album/unknown')).body, { artist: null });
   const moon = (await collection())[1];
   assert.equal((await call<{ label: string }>('GET', `/api/records/${moon.id}/details`)).body.label, 'Harvest');
+});
+
+test('the demo knows where to listen to its albums and artists', async () => {
+  const { call } = demo();
+  assert.deepEqual((await call('GET', '/api/artists/floyd/listening-links')).body, { listeningLinks: { spotify: 'https://open.spotify.com/artist/floyd' } });
+  assert.deepEqual((await call('GET', '/api/artists/queen/listening-links')).body, { listeningLinks: {} });
+  const { listeningLinks } = (await call<SearchGroupReleases>('GET', '/api/search/groups/wall/releases')).body;
+  assert.deepEqual(listeningLinks, { spotify: 'https://open.spotify.com/album/wall' });
 });
 
 test("the demo knows what else its artists made", async () => {

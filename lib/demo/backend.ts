@@ -1,4 +1,4 @@
-import type { ArtistSearchEntity, CaptureItem, LabelSearchEntity, RecordDetails, SearchIntent, SearchResultGroup, Song, VinylLook, VinylRecord } from '../../types';
+import type { ArtistSearchEntity, CaptureItem, LabelSearchEntity, ListeningLinks, RecordDetails, SearchIntent, SearchResultGroup, Song, VinylLook, VinylRecord } from '../../types';
 import type { UserSettings } from '../../services/settingsService';
 
 export type DemoGroup = Omit<SearchResultGroup, 'releaseGroupUrl' | 'thumbnailUrl'> & { artistId: string };
@@ -19,6 +19,7 @@ export interface DemoEdition {
 export interface DemoAlbumFile {
   availableFormats: string[];
   discogsMasterUrl?: string;
+  listeningLinks?: ListeningLinks;
   releases: DemoEdition[];
   songs: Song[];
   /** Songs and label of the exact editions in the starting collection. */
@@ -34,6 +35,8 @@ export interface DemoCatalog {
   similar: Record<string, Array<{ id: string; name: string }>>;
   /** The ids of a few of each artist's albums, the ones with the most editions first. */
   bestKnown: Record<string, string[]>;
+  /** By artist id. */
+  listeningLinks: Record<string, ListeningLinks>;
   collection: Array<{ releaseId: string; groupId: string; albumYear?: string; genres: string[]; vinyl?: VinylLook; dateAdded: number }>;
 }
 
