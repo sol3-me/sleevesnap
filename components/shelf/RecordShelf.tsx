@@ -82,20 +82,21 @@ export function RecordShelf({ settings, albums, order, heading, isCustomising, o
     </div>
   );
 
+  // Always in a section, so that the heading, and a search open in it, isn't rebuilt when the shelf appears.
   if (isLoading && !isEmpty) {
     return (
-      <>
+      <section>
         {header}
         <div className="-mx-4 mb-8 h-[60vh] animate-pulse bg-white/5 md:mx-0 md:rounded-3xl" />
-      </>
+      </section>
     );
   }
   if (!shelf?.show || isEmpty) {
     return (
-      <>
+      <section>
         {header}
         {children(null)}
-      </>
+      </section>
     );
   }
   return (
