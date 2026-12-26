@@ -33,7 +33,7 @@ export function CoverChoice({ artwork, photoSrc, value, disabled = false, onChoo
     </button>
   );
 
-  const size = 'h-16 w-16';
+  const size = 'h-12 w-12 min-[360px]:h-16 min-[360px]:w-16';
   return (
     <div role="group" aria-label="Cover" className="grid grid-cols-2 gap-2">
       {option('musicbrainz', 'Official artwork', <AlbumCover urls={artwork} className={size} onMissing={onNoArtwork} />)}
