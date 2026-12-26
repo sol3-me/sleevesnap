@@ -2,6 +2,7 @@ import express from 'express';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
+import type { ListeningLinks } from '../services/search/listeningLinks.js';
 import { createSimilarArtists } from '../services/similarArtists.js';
 import { createArtistsRouter } from './artists.js';
 
@@ -150,4 +151,37 @@ test('asking who an album is by needs a real id, and says when MusicBrainz fails
     throw new Error('busy');
   };
   assert.deepEqual((await askWho(fails, ['nonsense', idFor(1)])).map(({ status }) => status), [400, 502]);
+});
+
+/** Starts the route with a stand-in for looking up where to listen to an artist. */
+async function askWhereToListen(findLinks: (artistId: string) => Promise<ListeningLinks>, artistId: string) {
+  const app = express();
+  app.use('/api/artists', createArtistsRouter(undefined, undefined, findLinks));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/artists/${artistId}/listening-links`);
+    return { status: res.status, body: await res.json().catch(() => null) };
+  } finally {
+    server.close();
+  }
+}
+
+test('says where to listen to an artist', async () => {
+  const links = { spotify: 'https://open.spotify.com/artist/abc' };
+  const asked: string[] = [];
+  const findLinks = async (artistId: string) => {
+    asked.push(artistId);
+    return links;
+  };
+  assert.deepEqual(await askWhereToListen(findLinks, GOJIRA.toUpperCase()), { status: 200, body: { listeningLinks: links } });
+  assert.deepEqual(asked, [GOJIRA]);
+});
+
+test('asking where to listen needs a real id, and says when MusicBrainz fails', async () => {
+  const fails = async () => {
+    throw new Error('busy');
+  };
+  assert.equal((await askWhereToListen(fails, 'not-an-id')).status, 400);
+  assert.equal((await askWhereToListen(fails, GOJIRA)).status, 502);
 });

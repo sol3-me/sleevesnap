@@ -196,7 +196,7 @@ test('GET group releases requests media and returns discogs master when availabl
             // Their search service is the first thing to be turned away when MusicBrainz is busy.
             assert.equal(url.searchParams.get('query'), null);
             assert.equal(url.searchParams.get('release-group'), 'test-group');
-            assert.equal(url.searchParams.get('inc'), 'media artist-credits release-groups');
+            assert.equal(url.searchParams.get('inc'), 'media artist-credits release-groups url-rels');
             return jsonResponse({
                 releases: [
                     {
@@ -358,6 +358,38 @@ test('GET group releases keeps going until it has every edition', async () => {
         assert.equal(res.statusCode, 200);
         assert.deepEqual(res.json.releases.map((r: { musicBrainzId: string }) => r.musicBrainzId), ['one', 'two', 'three']);
         assert.deepEqual(offsets, ['0', '2']);
+    } finally {
+        await closeServer(server);
+    }
+});
+
+// Usually only one or two of an album's editions have these on MusicBrainz.
+test('GET group releases finds where to listen from any edition, and remembers it', async () => {
+    const asked: URL[] = [];
+    globalThis.fetch = (async (input) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname !== '/ws/2/release') return jsonResponse({ relations: [] });
+        asked.push(url);
+        const spotify = { type: 'free streaming', ended: false, url: { resource: 'https://open.spotify.com/album/0NvirtaDCaZU5PAW1O5FDE' } };
+        const discogs = { type: 'discogs', ended: false, url: { resource: 'https://www.discogs.com/release/11097493' } };
+        return jsonResponse({
+            'release-count': 2,
+            releases: [
+                { id: 'humanz-lp', title: 'Humanz', media: [{ format: '12" Vinyl' }], relations: [discogs] },
+                { id: 'humanz-digital', title: 'Humanz', media: [{ format: 'Digital Media' }], relations: [discogs, spotify] },
+            ],
+        });
+    }) as typeof fetch;
+
+    const { server, port } = await startTestServer();
+    try {
+        for (const _visit of ['first', 'second']) {
+            const res = await requestJson(port, '/api/search/groups/humanz-group/releases');
+            assert.equal(res.statusCode, 200);
+            assert.deepEqual(res.json.listeningLinks, { spotify: 'https://open.spotify.com/album/0NvirtaDCaZU5PAW1O5FDE' });
+        }
+        assert.equal(asked.length, 1);
+        assert.ok(asked[0]!.searchParams.get('inc')!.split(' ').includes('url-rels'));
     } finally {
         await closeServer(server);
     }

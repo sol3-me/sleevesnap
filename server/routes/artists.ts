@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { logWarn, newRequestId } from '../logger.js';
-import { fetchReleaseGroupArtist } from '../services/search/musicbrainzCatalogGateway.js';
+import type { ListeningLinks } from '../services/search/listeningLinks.js';
+import { fetchArtistListeningLinks, fetchReleaseGroupArtist } from '../services/search/musicbrainzCatalogGateway.js';
 import { createSimilarArtists, MBID, VARIOUS_ARTISTS, type Artist, type FindSimilarArtists } from '../services/similarArtists.js';
 
 const MAX_REMEMBERED = 1_000;
@@ -9,6 +10,7 @@ const appName = process.env.MUSICBRAINZ_APP_NAME ?? 'sleevesnap';
 export function createArtistsRouter(
   similarTo: FindSimilarArtists = createSimilarArtists(),
   findArtist = (albumId: string): Promise<Artist | null> => fetchReleaseGroupArtist(albumId, appName),
+  findLinks = (artistId: string): Promise<ListeningLinks> => fetchArtistListeningLinks(artistId, appName),
 ): Router {
   const router = Router();
   /** Who albums are by, which hardly ever changes. */
@@ -26,6 +28,21 @@ export function createArtistsRouter(
     } catch (err) {
       logWarn('artists', newRequestId(), 'Could not load similar artists', { artistId, error: String(err) });
       res.status(502).json({ error: 'Failed to load similar artists' });
+    }
+  });
+
+  // GET /api/artists/:artistId/listening-links – their own pages on sites that play music, where MusicBrainz knows them
+  router.get('/:artistId/listening-links', async (req, res) => {
+    const artistId = req.params.artistId.toLowerCase();
+    if (!MBID.test(artistId)) {
+      res.status(400).json({ error: 'A MusicBrainz artist id is required' });
+      return;
+    }
+    try {
+      res.json({ listeningLinks: await findLinks(artistId) });
+    } catch (err) {
+      logWarn('artists', newRequestId(), 'Could not load where to listen', { artistId, error: String(err) });
+      res.status(502).json({ error: 'Failed to load where to listen' });
     }
   });
 

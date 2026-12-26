@@ -1,4 +1,4 @@
-import type { ArtistSearchEntity, CaptureItem, LabelSearchEntity, RecordDetails, SearchIntent, SearchResultGroup, Song, VinylLook, VinylRecord } from '../../types';
+import type { ArtistSearchEntity, CaptureItem, LabelSearchEntity, ListeningLinks, RecordDetails, SearchIntent, SearchResultGroup, Song, VinylLook, VinylRecord } from '../../types';
 import type { UserSettings } from '../../services/settingsService';
 
 export type DemoGroup = Omit<SearchResultGroup, 'releaseGroupUrl' | 'thumbnailUrl'> & { artistId: string };
@@ -19,6 +19,7 @@ export interface DemoEdition {
 export interface DemoAlbumFile {
   availableFormats: string[];
   discogsMasterUrl?: string;
+  listeningLinks?: ListeningLinks;
   releases: DemoEdition[];
   songs: Song[];
   /** Songs and label of the exact editions in the starting collection. */
@@ -34,6 +35,8 @@ export interface DemoCatalog {
   similar: Record<string, Array<{ id: string; name: string }>>;
   /** The ids of a few of each artist's albums, the ones with the most editions first. */
   bestKnown: Record<string, string[]>;
+  /** By artist id. */
+  listeningLinks: Record<string, ListeningLinks>;
   collection: Array<{ releaseId: string; groupId: string; albumYear?: string; genres: string[]; vinyl?: VinylLook; dateAdded: number }>;
 }
 
@@ -484,8 +487,8 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
       ['GET', /^\/api\/search\/groups\/([^/]+)\/releases$/, async ([albumId]) => {
         const group = catalog.groups.find(({ releaseGroupId }) => releaseGroupId === albumId);
         if (!group) throw new Refused(404, 'Not in the demo');
-        const { availableFormats, discogsMasterUrl, releases } = await deps.loadAlbum(albumId);
-        return { releaseGroupId: albumId, availableFormats, discogsMasterUrl, releases: releases.map((edition) => toRelease(edition, group)) };
+        const { availableFormats, discogsMasterUrl, listeningLinks, releases } = await deps.loadAlbum(albumId);
+        return { releaseGroupId: albumId, availableFormats, discogsMasterUrl, listeningLinks, releases: releases.map((edition) => toRelease(edition, group)) };
       }],
       ['POST', /^\/api\/search\/(artists|labels)$/, ([kind], request) => {
         const all: Array<ArtistSearchEntity | LabelSearchEntity> = kind === 'artists' ? catalog.artists : catalog.labels;
@@ -517,6 +520,7 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
         }));
         return { artists: artists.filter(({ albums }) => albums.length > 0) };
       }],
+      ['GET', /^\/api\/artists\/([^/]+)\/listening-links$/, ([id]) => ({ listeningLinks: catalog.listeningLinks[id] ?? {} })],
       ['GET', /^\/api\/artists\/([^/]+)\/similar$/, ([id]) => ({ artists: catalog.similar[id] ?? [] })],
 
       ['POST', /^\/api\/scan$/, async (_params, { base64Image, skipOwnedCheck }) => {
