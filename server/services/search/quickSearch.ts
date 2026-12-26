@@ -10,6 +10,15 @@ export interface Popular {
 /** Compilations and live albums, which are often bootlegs, need more editions to get as high. */
 const SECONDARY_WEIGHT = 0.6;
 
+const ALBUMS = 'primarytype:(album OR ep)';
+
+/**
+ * Puts studio albums first without leaving the rest out. "Pink Floyd" matches
+ * hundreds of compilations and bootlegs, many with the name in their title, and
+ * they'd otherwise fill the whole batch.
+ */
+const STUDIO_FIRST = `((${ALBUMS} NOT secondarytype:*)^20 OR secondarytype:*)`;
+
 /**
  * A query for typing a title, an artist or both in one box: every word has to
  * be in one or the other. The last word can be unfinished. Empty when there's
@@ -27,7 +36,7 @@ export function buildQuickQuery(text: string): string {
     const either = (term: string) => `releasegroup:${term} OR artist:${term}`;
     return `(${either(word)}${i === words.length - 1 ? ` OR ${either(`${word}*`)}` : ''})`;
   });
-  return [...clauses, 'primarytype:(album OR ep)'].join(' AND ');
+  return [...clauses, ALBUMS, STUDIO_FIRST].join(' AND ');
 }
 
 /**
