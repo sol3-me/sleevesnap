@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   addRecord,
   clearCollection,
@@ -16,6 +16,7 @@ import {
   unmatchAlbum,
 } from '../services/storageService';
 import { withSavedAlbum } from '../lib/artistAlbums';
+import { checkFinished } from './finishedArtist';
 import { setLastAdded } from './useLastAdded';
 import { VinylLook, VinylRecord } from '../types';
 
@@ -29,6 +30,16 @@ export function useCollectionQuery() {
   });
 }
 
+/** Shows an added album in the collection, then checks whether it was the last one by its artist. */
+async function showAdded(queryClient: QueryClient, albumId: string | undefined, show: () => Promise<unknown>): Promise<void> {
+  const isOwned = () => queryClient.getQueryData<VinylRecord[]>(collectionQueryKey)?.some(({ releaseGroupId }) => releaseGroupId === albumId);
+  const wasOwned = isOwned();
+  await show();
+  if (albumId && !wasOwned && isOwned()) {
+    void checkFinished(queryClient, albumId, queryClient.getQueryData<VinylRecord[]>(collectionQueryKey) ?? []);
+  }
+}
+
 /**
  * Resolves once the collection shows the record, so its add button can't be
  * pressed again in between. Resolves to false, without an error, for a duplicate.
@@ -40,7 +51,7 @@ export function useAddToCollectionMutation() {
     onSuccess: (success, { releaseGroupId }) => {
       if (!success) return undefined;
       setLastAdded(releaseGroupId);
-      return queryClient.invalidateQueries({ queryKey: collectionQueryKey });
+      return showAdded(queryClient, releaseGroupId, () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }));
     },
   });
 }
@@ -50,7 +61,7 @@ export function useSaveAlbumMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (album: SaveAlbumRequest) => saveAlbum(album),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: collectionQueryKey }),
+    onSuccess: (_saved, { albumId }) => showAdded(queryClient, albumId, () => queryClient.invalidateQueries({ queryKey: collectionQueryKey })),
   });
 }
 
@@ -89,11 +100,12 @@ export function useTickAlbumMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (album: SaveAlbumRequest) => saveAlbum(album),
-    onSuccess: async (saved) => {
-      // A fetch that started before this save would put the old collection back.
-      await queryClient.cancelQueries({ queryKey: collectionQueryKey });
-      queryClient.setQueryData<VinylRecord[]>(collectionQueryKey, (current) => withSavedAlbum(current ?? [], saved));
-    },
+    onSuccess: (saved, { albumId }) =>
+      showAdded(queryClient, albumId, async () => {
+        // A fetch that started before this save would put the old collection back.
+        await queryClient.cancelQueries({ queryKey: collectionQueryKey });
+        queryClient.setQueryData<VinylRecord[]>(collectionQueryKey, (current) => withSavedAlbum(current ?? [], saved));
+      }),
   });
 }
 

@@ -1,6 +1,7 @@
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { celebrateFinished } from '../hooks/finishedArtist';
 import { SimilarArtists } from '../components/SimilarArtists';
 import { Segmented } from '../components/Segmented';
 import { AlbumTickList } from '../components/AlbumTickList';
@@ -330,7 +331,7 @@ export function ArtistDetailView() {
   const previousProgress = useRef<StudioProgress | null>(null);
   useEffect(() => {
     if (justFinishedStudioAlbums(previousProgress.current, progress)) {
-      toast.success(`That's every ${artistName} studio album!`);
+      celebrateFinished({ id: artistId, name: artistName });
     }
     previousProgress.current = progress;
   }, [progress?.owned, progress?.total, artistName]);

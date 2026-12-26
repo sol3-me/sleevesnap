@@ -27,6 +27,7 @@ SleeveSnap is a field guide for records: "do I own this album?", answered in the
 Ideas for later:
 
 - **Special editions as "foil cards"**: a shiny extra on an album you've ticked off, never a separate thing to complete. Owning either the standard or the special edition counts as having the album.
+- **"New" on a finished artist's next album**: when a finished artist releases something, they come back on Discover as "12 of 13" with nothing to say why. Needs the app to remember who was finished.
 - **Spinning record loader**: a cartoon record player instead of the progress bar while scanning and searching. Polish before going live.
 
 ## Recently shipped
