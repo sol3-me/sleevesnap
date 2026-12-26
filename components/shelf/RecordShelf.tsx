@@ -312,7 +312,15 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
 
   const goToPlace = (place: number) => move(() => sceneRef.current?.scrub(place));
 
-  const navigation = { tabs, place: picked ? selection?.place : undefined, onGo: goToPlace };
+  const isSliderHeld = useRef(false);
+  const navigation = {
+    tabs,
+    place: picked ? selection?.place : undefined,
+    onGo: goToPlace,
+    onHold(isHeld: boolean) {
+      isSliderHeld.current = isHeld;
+    },
+  };
 
   return (
     <>
@@ -427,6 +435,7 @@ function Shelf({ albums, order, shelf, change, isCustomising, onCustomise, isBro
                 album={out}
                 isOpen={out === held}
                 coverOnShelf={(id) => sceneRef.current?.sleeveOnScreen(id)}
+                isSliderHeld={() => isSliderHeld.current}
                 onPlay={({ id }) => {
                   // The bar that says so is at the top.
                   showStage();

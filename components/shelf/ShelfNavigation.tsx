@@ -10,11 +10,15 @@ interface NavigationProps {
   /** Which record on the shelf is out, or undefined while nobody is browsing. */
   place?: number;
   onGo: (place: number) => void;
+  /** It was pressed, or let go. */
+  onHold: (isHeld: boolean) => void;
 }
 
 /** Pressing or dragging along a bar reports which of its `count` parts is under the pointer, once each. */
-function useDragAlong(count: number, onPart: (part: number) => void) {
+function useDragAlong(count: number, onPart: (part: number) => void, onHold: NavigationProps['onHold']) {
   const last = useRef(-1);
+  useEffect(() => () => onHold(false), []);
+  const letGo = () => onHold(false);
   const move = (event: { currentTarget: HTMLElement; clientX: number }) => {
     const { left, width } = event.currentTarget.getBoundingClientRect();
     const part = clamp(Math.floor(((event.clientX - left) / width) * count), 0, count - 1);
@@ -26,11 +30,14 @@ function useDragAlong(count: number, onPart: (part: number) => void) {
     onPointerDown(event: any) {
       event.currentTarget.setPointerCapture(event.pointerId);
       last.current = -1;
+      onHold(true);
       move(event);
     },
     onPointerMove(event: any) {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) move(event);
     },
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
   };
 }
 
@@ -38,11 +45,11 @@ function useDragAlong(count: number, onPart: (part: number) => void) {
 const tabAt = (tabs: TabStop[], place: number) => tabs.filter((tab) => !tab.isEmpty && tab.place <= place).at(-1);
 
 /** The shelf's dividers as a row of tabs. */
-export const DividerTabs: React.FC<NavigationProps> = ({ tabs, place, onGo }: NavigationProps) => {
+export const DividerTabs: React.FC<NavigationProps> = ({ tabs, place, onGo, onHold }: NavigationProps) => {
   const current = place === undefined ? undefined : tabAt(tabs, place);
   const drag = useDragAlong(tabs.length, (part) => {
     if (!tabs[part].isEmpty) onGo(tabs[part].place);
-  });
+  }, onHold);
   return (
     <div
       role="group"
@@ -78,9 +85,11 @@ const SLIDE_AFTER = 6;
  * until it lifts or goes sideways, so scrolling the page past the track
  * doesn't move the shelf.
  */
-function useSlide(count: number, onGo: (place: number) => void) {
+function useSlide(count: number, { onGo, onHold }: Pick<NavigationProps, 'onGo' | 'onHold'>) {
   const [isSliding, setIsSliding] = useState(false);
   const press = useRef<{ x: number; last: number; isSliding: boolean } | null>(null);
+  // It can go while it's held.
+  useEffect(() => () => onHold(false), []);
   const move = (event: { currentTarget: HTMLElement; clientX: number }) => {
     const { left, width } = event.currentTarget.getBoundingClientRect();
     const place = clamp(Math.floor(((event.clientX - left) / width) * count), 0, count - 1);
@@ -96,6 +105,7 @@ function useSlide(count: number, onGo: (place: number) => void) {
   };
   const stop = () => {
     press.current = null;
+    onHold(false);
     setIsSliding(false);
   };
   return {
@@ -105,6 +115,7 @@ function useSlide(count: number, onGo: (place: number) => void) {
         if (event.button !== 0 || !event.isPrimary) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         press.current = { x: event.clientX, last: -1, isSliding: false };
+        onHold(true);
         if (event.pointerType === 'mouse') start(event);
       },
       onPointerMove(event: any) {
@@ -149,11 +160,11 @@ function stripLabels(tabs: TabStop[], count: number, width: number) {
 }
 
 /** Every spine in miniature, with a handle to slide along them and an arrow either side to go one at a time. */
-export const SpineStrip: React.FC<SpineStripProps> = ({ tabs, albums, colours, place, onGo }: SpineStripProps) => {
+export const SpineStrip: React.FC<SpineStripProps> = ({ tabs, albums, colours, place, onGo, onHold }: SpineStripProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
   const count = albums.length;
-  const { isSliding, slide } = useSlide(count, onGo);
+  const { isSliding, slide } = useSlide(count, { onGo, onHold });
 
   // The handle stays where it was once the record goes back.
   const lastPlace = useRef(0);
