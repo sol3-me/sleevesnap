@@ -215,6 +215,8 @@ function todayKey(): string {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  // Tests search for the same things with different answers.
+  db.exec('DELETE FROM musicbrainz_responses');
   delete process.env.GEMINI_API_KEY;
   delete process.env.OPENROUTER_API_KEY;
   delete process.env.VISION_DAILY_LIMIT;

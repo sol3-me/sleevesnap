@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 // db.ts reads CACHE_DB_PATH at module load time, so it must be set before
 // the module (and anything that transitively imports it) is loaded.
@@ -18,7 +19,7 @@ process.env.CACHE_DB_PATH = path.join(scratchDir, 'cache.db');
 // directly and don't need real inter-request spacing.
 process.env.MUSICBRAINZ_MIN_REQUEST_INTERVAL_MS = '0';
 
-const { initDb } = await import('../db.js');
+const { db, initDb } = await import('../db.js');
 const { searchReleasesByText, searchRouter } = await import('./search.js');
 
 initDb();
@@ -95,6 +96,8 @@ const originalFetch = globalThis.fetch;
 
 afterEach(() => {
     globalThis.fetch = originalFetch;
+    // Tests search for the same things with different answers.
+    db.exec('DELETE FROM musicbrainz_responses');
 });
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -1547,6 +1550,8 @@ test('a sleeve search ranks by year instead of requiring it', async () => {
 
 test('a sleeve search never requires a placeholder artist', async () => {
     for (const artist of ['Various Artists', 'various', 'V/A', 'VA', 'Original Soundtrack', 'Unknown Artist']) {
+        // They all ask the same thing, so the first answer would do for the rest.
+        db.exec('DELETE FROM musicbrainz_responses');
         const { asked } = await searchSleeve({ title: 'Grand Theft Auto VI: The Album', artist }, [[GTA_VI]]);
         assert.doesNotMatch(required(asked[0]), /artist/, artist);
     }
@@ -1649,6 +1654,61 @@ test('POST /api/search/groups in quick mode ranks one big batch by how many edit
         assert.deepEqual((json as { groups: Array<{ artist: string }> }).groups.map(({ artist }) => artist), ['Pink Floyd']);
         assert.equal(asked.length, 1);
         assert.equal(asked[0]!.searchParams.get('limit'), '100');
+    } finally {
+        await closeServer(server);
+    }
+});
+
+test('what one person looked up is ready for everyone else, without asking MusicBrainz again', async () => {
+    let asked = 0;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+        asked += 1;
+        const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+        if (pathname === '/ws/2/artist') return jsonResponse({ count: 1, artists: [{ id: 'floyd', name: 'Pink Floyd' }] });
+        const groups = [{ id: 'animals', title: 'Animals', 'primary-type': 'Album', 'artist-credit': [{ artist: { name: 'Pink Floyd' } }] }];
+        return jsonResponse({ count: 1, 'release-group-count': 1, 'release-groups': groups });
+    }) as typeof fetch;
+    const { server, port } = await startTestServer();
+    try {
+        const artistPage = { mode: 'indexed', intent: { artistId: 'floyd', artist: 'Pink Floyd', discographyBrowse: true, primaryTypes: ['album'] } };
+        for (const [path, body] of [
+            ['/api/search/groups', artistPage],
+            ['/api/search/groups', { query: 'pink floyd', mode: 'quick' }],
+            ['/api/search/artists', { query: 'pink floyd' }],
+        ] as const) {
+            asked = 0;
+            const first = await requestJson(port, path, 'POST', body);
+            assert.equal(first.statusCode, 200);
+            assert.equal(asked, 1, `${path} is looked up once`);
+            assert.deepEqual((await requestJson(port, path, 'POST', body)).json, first.json);
+            assert.equal(asked, 1, `${path} isn't looked up again`);
+        }
+    } finally {
+        await closeServer(server);
+    }
+});
+
+test("only what's used of a search is kept, as artists' aliases and editions make it twenty times bigger", async () => {
+    globalThis.fetch = (async () =>
+        jsonResponse({
+            count: 1,
+            'release-groups': [
+                {
+                    id: 'animals',
+                    title: 'Animals',
+                    'artist-credit': [{ name: 'Pink Floyd', artist: { name: 'Pink Floyd', aliases: [{ name: 'The Floyd' }] } }],
+                    releases: [{ id: 'first-pressing' }],
+                },
+            ],
+        })) as typeof fetch;
+    const { server, port } = await startTestServer();
+    try {
+        const { json } = await requestJson(port, '/api/search/groups', 'POST', { query: 'animals', mode: 'quick' });
+        assert.equal((json as { groups: Array<{ artist: string }> }).groups[0]?.artist, 'Pink Floyd');
+        const { body } = db.prepare('SELECT body FROM musicbrainz_responses').get() as { body: Buffer };
+        const kept = gunzipSync(body).toString();
+        assert.match(kept, /Pink Floyd/);
+        assert.doesNotMatch(kept, /The Floyd|first-pressing/);
     } finally {
         await closeServer(server);
     }
