@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAlbumTicks } from '../../hooks/useAlbumTicks';
 import { useCollectionQuery } from '../../hooks/useCollection';
 import { useOpenArtist } from '../../hooks/useOpenArtist';
@@ -25,6 +25,16 @@ export function AddSearch({ onClose }: { onClose: () => void }) {
   const settled = useSettled(text, TYPING_PAUSE_MS);
   const { data: collection, isFetched: isCollectionLoaded } = useCollectionQuery();
   const { toggle, isSaving } = useAlbumTicks();
+
+  // Heard everywhere, as a tick being saved can't keep the focus.
+  const latestClose = useRef(onClose);
+  latestClose.current = onClose;
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => event.key === 'Escape' && latestClose.current();
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, []);
+
   const isLongEnough = text.length >= MIN_LETTERS;
   const { data, isError } = useQuery({
     queryKey: ['quick-search', settled.toLowerCase()],
@@ -37,11 +47,7 @@ export function AddSearch({ onClose }: { onClose: () => void }) {
   const isWaiting = settled !== text || !isCollectionLoaded || (!data && !isError);
 
   return (
-    <div
-      role="search"
-      className="relative z-20 flex min-w-0 flex-1 items-center gap-1"
-      onKeyDown={(event: any) => event.key === 'Escape' && onClose()}
-    >
+    <div role="search" className="relative z-20 flex min-w-0 flex-1 items-center gap-1">
       <div className="relative min-w-0 flex-1">
         <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 [&>svg]:h-5 [&>svg]:w-5">
           <Icons.Search />
