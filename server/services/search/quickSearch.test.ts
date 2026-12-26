@@ -3,9 +3,17 @@ import { test } from 'node:test';
 import { buildQuickQuery, mostLikelyFirst } from './quickSearch.js';
 
 test('each word can be in the title or the artist, so both can be typed together', () => {
-  assert.equal(
-    buildQuickQuery('pink animals'),
-    '(releasegroup:pink OR artist:pink) AND (releasegroup:animals OR artist:animals OR releasegroup:animals* OR artist:animals*) AND primarytype:(album OR ep)',
+  assert.ok(
+    buildQuickQuery('pink animals').startsWith(
+      '(releasegroup:pink OR artist:pink) AND (releasegroup:animals OR artist:animals OR releasegroup:animals* OR artist:animals*) AND primarytype:(album OR ep)',
+    ),
+  );
+});
+
+test("an artist's studio albums aren't crowded out of the batch by their compilations, which can still be found", () => {
+  assert.match(
+    buildQuickQuery('pink floyd'),
+    / AND \(\(primarytype:\(album OR ep\) NOT secondarytype:\*\)\^20 OR secondarytype:\*\)$/,
   );
 });
 
