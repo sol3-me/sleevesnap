@@ -3,6 +3,7 @@ import { toRecordDetails, type MusicBrainzReleaseDetails } from './recordDetails
 import { db } from '../../db.js';
 import { bestKnownByArtist } from './bestKnown.js';
 import { buildQuickQuery, mostLikelyFirst } from './quickSearch.js';
+import { listeningLinks, listeningRelations, type ListeningLinks, type UrlRelation } from './listeningLinks.js';
 import { createResponseCache } from './responseCache.js';
 import { createRateLimiter } from './requestRateLimiter.js';
 import { buildLooseQuery, buildWiderQueries, closestAlbums, isPlaceholderArtist, isVariousArtists } from './sleeveSearch.js';
@@ -51,6 +52,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SEARCH_KEEP_MS = DAY_MS;
 /** An artist's albums change far less often than what a search might find. */
 const ARTIST_ALBUMS_KEEP_MS = 7 * DAY_MS;
+const ARTIST_LINKS_KEEP_MS = 7 * DAY_MS;
 const responseCache = createResponseCache();
 
 interface MusicBrainzArtistCredit {
@@ -80,6 +82,8 @@ interface MusicBrainzRelease {
     'artist-credit'?: Array<{ artist?: { name?: string } }>;
     'release-group'?: { id?: string; title?: string; 'primary-type'?: string };
     tags?: Array<{ name: string; count: number }>;
+    /** Only those from listeningRelations. */
+    relations?: UrlRelation[];
 }
 
 interface MusicBrainzUrlRelation {
@@ -285,7 +289,7 @@ export interface CatalogSearchGateway {
     findSimilarToSleeve(intent: SearchIntent): Promise<ReleaseGroupListItem[]>;
     /** Searches to find the album by its cover, each less specific than the last. Each costs one MusicBrainz request. */
     widerSleeveSearches(intent: SearchIntent): Array<() => Promise<ReleaseGroupListItem[]>>;
-    getReleaseGroupReleases(releaseGroupId: string): Promise<SearchGroupReleases & { discogsMasterUrl?: string }>;
+    getReleaseGroupReleases(releaseGroupId: string): Promise<SearchGroupReleases & { discogsMasterUrl?: string; listeningLinks: ListeningLinks }>;
     searchArtists(query: string, page?: number, pageSize?: number): Promise<SearchEntitiesResponse<ArtistSearchEntity>>;
     searchLabels(query: string, page?: number, pageSize?: number): Promise<SearchEntitiesResponse<LabelSearchEntity>>;
 }
@@ -394,6 +398,7 @@ export function createMusicBrainzCatalogGateway(appName: string): CatalogSearchG
                 releaseGroupId,
                 availableFormats,
                 discogsMasterUrl,
+                listeningLinks: listeningLinks('album', rawReleases.flatMap(({ relations = [] }) => relations)),
                 releases: mapped,
             };
         },
@@ -899,7 +904,7 @@ async function fetchReleasesByGroupId(
         const url = new URL('https://musicbrainz.org/ws/2/release');
         url.searchParams.set('release-group', releaseGroupId);
         url.searchParams.set('fmt', 'json');
-        url.searchParams.set('inc', 'media artist-credits release-groups');
+        url.searchParams.set('inc', 'media artist-credits release-groups url-rels');
         url.searchParams.set('limit', String(RELEASE_LIMIT_PER_GROUP));
         url.searchParams.set('offset', String(releases.length));
 
@@ -913,7 +918,7 @@ async function fetchReleasesByGroupId(
 
         const page = (await res.json()) as MusicBrainzReleaseBrowseResponse;
         const found = page.releases ?? [];
-        releases.push(...found);
+        releases.push(...found.map((release) => ({ ...release, relations: listeningRelations('album', release.relations) })));
         // Pages can be shorter than the limit, so only the total says when it's done.
         if (found.length === 0 || releases.length >= (page['release-count'] ?? 0)) break;
     }
@@ -985,6 +990,17 @@ export async function fetchReleaseGroupArtist(releaseGroupId: string, appName: s
     const { 'artist-credit': credits = [] } = (await res.json()) as { 'artist-credit'?: Array<{ artist: { id: string; name: string } }> };
     const artist = credits[0]?.artist;
     return artist ? { id: artist.id, name: artist.name } : null;
+}
+
+/** Where to listen to an artist. Remembered for everyone. */
+export async function fetchArtistListeningLinks(artistId: string, appName: string): Promise<ListeningLinks> {
+    const url = new URL(`https://musicbrainz.org/ws/2/artist/${encodeURIComponent(artistId)}`);
+    url.searchParams.set('fmt', 'json');
+    url.searchParams.set('inc', 'url-rels');
+    const { relations } = await loadShared<{ relations?: UrlRelation[] }>(url, appName, ARTIST_LINKS_KEEP_MS, 'artist links', (artist) => ({
+        relations: listeningRelations('artist', artist.relations),
+    }));
+    return listeningLinks('artist', relations);
 }
 
 /** Who made each album, all in one request. Leaves out albums MusicBrainz no longer has. */

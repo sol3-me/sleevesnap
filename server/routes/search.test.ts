@@ -196,7 +196,7 @@ test('GET group releases requests media and returns discogs master when availabl
             // Their search service is the first thing to be turned away when MusicBrainz is busy.
             assert.equal(url.searchParams.get('query'), null);
             assert.equal(url.searchParams.get('release-group'), 'test-group');
-            assert.equal(url.searchParams.get('inc'), 'media artist-credits release-groups');
+            assert.equal(url.searchParams.get('inc'), 'media artist-credits release-groups url-rels');
             return jsonResponse({
                 releases: [
                     {

@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EditionList } from '../components/EditionList';
 import { FindMatch } from '../components/FindMatch';
 import { Icons } from '../components/Icons';
+import { ListeningLinks } from '../components/ListeningLinks';
 import { OwnedPressings } from '../components/OwnedPressings';
 import { SimilarAlbums } from '../components/suggestions/SimilarAlbums';
 import { RecordEditor } from '../components/shelf/RecordEditor';
@@ -134,6 +135,8 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
         </div>
       </div>
 
+      <AlbumListeningLinks album={album} releaseGroupId={releaseGroupId} />
+
       <OwnedPressings album={album} />
       {isEditingDate && firstAdded && <RecordEditor pressing={firstAdded} onClose={() => setIsEditingDate(false)} />}
 
@@ -180,14 +183,23 @@ const AlbumDetail: React.FC<{ album: Album }> = ({ album }) => {
   );
 };
 
+const useEditions = (releaseGroupId: string | null) =>
+  useQuery({
+    queryKey: ['editions', releaseGroupId],
+    queryFn: () => getReleaseGroupReleases(releaseGroupId!),
+    enabled: Boolean(releaseGroupId),
+  });
+
+function AlbumListeningLinks({ album, releaseGroupId }: { album: Album; releaseGroupId: string | null }) {
+  const { data } = useEditions(releaseGroupId);
+  return <ListeningLinks kind="album" name={`${album.artist} ${album.title}`} links={data?.listeningLinks} />;
+}
+
 function OwnedEditions({ album, releaseGroupId }: { album: Album; releaseGroupId: string }) {
   const preferences = useRepresentativePreferences();
   const saveAlbum = useSaveAlbumMutation();
   const [selection, setSelection] = useState<AlbumSelection | null>(null);
-  const { data: details, isFetching, refetch } = useQuery({
-    queryKey: ['editions', releaseGroupId],
-    queryFn: () => getReleaseGroupReleases(releaseGroupId),
-  });
+  const { data: details, isFetching, refetch } = useEditions(releaseGroupId);
 
   const releases = details?.releases ?? [];
   const ownedIds = ownedEditionIds(album);

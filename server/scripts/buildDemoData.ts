@@ -14,6 +14,7 @@ import {
   compareDiscographyCandidates,
   createMusicBrainzCatalogGateway,
   fetchAllReleaseGroupCandidatesByArtistBrowse,
+  fetchArtistListeningLinks,
   fetchMusicBrainz,
   fetchRecordDetails,
   fetchReleaseGroupGenres,
@@ -21,6 +22,7 @@ import {
   type LabelSearchEntity,
   type SearchReleaseResult,
 } from '../services/search/musicbrainzCatalogGateway.js';
+import type { ListeningLinks } from '../services/search/listeningLinks.js';
 import { toRecordDetails, type MusicBrainzReleaseDetails } from '../services/search/recordDetails.js';
 import { createThumbnail } from '../services/thumbnail.js';
 import { DEMO_ALBUMS, LEFT_OUT } from './demoAlbums.js';
@@ -169,7 +171,7 @@ const labels = new Map<string, LabelSearchEntity & { groupIds: string[] }>();
 const missing = new Set<string>();
 const editionsOf = new Map<string, number>();
 for (const [index, group] of groups.entries()) {
-  const { releases, discogsMasterUrl, availableFormats } = await patiently(() => gateway.getReleaseGroupReleases(group.releaseGroupId));
+  const { releases, discogsMasterUrl, listeningLinks, availableFormats } = await patiently(() => gateway.getReleaseGroupReleases(group.releaseGroupId));
   if (releases.length === 0) {
     missing.add(group.releaseGroupId);
     continue;
@@ -213,7 +215,7 @@ for (const [index, group] of groups.entries()) {
   const { songs } = (await patiently(() => fetchRecordDetails({ releaseGroupId: group.releaseGroupId }, APP))) ?? { songs: [] };
   await writeFile(
     path.join(OUT, 'albums', `${group.releaseGroupId}.json`),
-    JSON.stringify({ availableFormats, discogsMasterUrl, releases: releases.map((release) => slim(release, group)), songs, details }),
+    JSON.stringify({ availableFormats, discogsMasterUrl, listeningLinks, releases: releases.map((release) => slim(release, group)), songs, details }),
   );
   if (index % 20 === 0) console.log(`[demo] ${index + 1} of ${groups.length} albums`);
 }
@@ -233,6 +235,9 @@ for (const { id } of artists) {
   similar[id] = found.filter((other) => other.artist_mbid !== id && ids.has(other.artist_mbid)).slice(0, 12)
     .map((other) => ({ id: other.artist_mbid, name: other.name }));
 }
+
+const listeningLinks: Record<string, ListeningLinks> = {};
+for (const { id } of artists) listeningLinks[id] = await patiently(() => fetchArtistListeningLinks(id, APP));
 
 // Without artwork of our own, the app would go looking for it at the Cover Art Archive.
 const shown = groups.filter(({ releaseGroupId, hasArt }) => hasArt && !missing.has(releaseGroupId));
@@ -258,6 +263,7 @@ const catalog = {
   labels: [...labels.values()],
   similar,
   bestKnown,
+  listeningLinks,
   collection,
 };
 await writeFile(path.join(OUT, 'catalog.json'), JSON.stringify(catalog));

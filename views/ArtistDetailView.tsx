@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { celebrateFinished } from '../hooks/finishedArtist';
+import { ListeningLinks } from '../components/ListeningLinks';
 import { SimilarArtists } from '../components/SimilarArtists';
 import { Segmented } from '../components/Segmented';
 import { AlbumTickList } from '../components/AlbumTickList';
@@ -10,6 +12,7 @@ import { useCollectionQuery, useRemoveAlbumMutation, useTickAlbumMutation } from
 import { useRepresentativePreferences } from '../hooks/useRepresentativePreferences';
 import { editionsToSave, toggleEdition } from '../lib/albumSelection';
 import { isJustTicked, justFinishedStudioAlbums, ownedRecords, sectionArtistAlbums, studioProgress, type StudioProgress } from '../lib/artistAlbums';
+import { getArtistListeningLinks } from '../services/artistService';
 import { getReleaseGroupReleases, searchVinylReleaseGroups } from '../services/vinylService';
 import { SearchGroupReleases, SearchRelease, SearchResultGroup, SearchResultPage } from '../types';
 
@@ -81,6 +84,13 @@ export function ArtistDetailView() {
   const representativePreferences = useRepresentativePreferences();
 
   const artistName = search.name?.trim() || 'Unknown Artist';
+
+  const { data: listeningLinks } = useQuery({
+    queryKey: ['listening-links', artistId],
+    queryFn: () => getArtistListeningLinks(artistId),
+    staleTime: Infinity,
+    retry: false,
+  });
 
   const [activeTab, setActiveTab] = useState<DetailTabKey>(DEFAULT_DETAIL_TAB);
   const [tabStates, setTabStates] = useState<Record<DetailTabKey, DetailTabState>>(createInitialTabStates);
@@ -361,6 +371,8 @@ export function ArtistDetailView() {
 
       <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white">{artistName}</h2>
       <p className="text-xs text-gray-500 mt-1">Artist ID: {artistId}</p>
+
+      <ListeningLinks kind="artist" name={search.name ?? ''} links={listeningLinks} />
 
       <SimilarArtists artistId={artistId} />
 
