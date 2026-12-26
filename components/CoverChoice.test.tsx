@@ -22,3 +22,12 @@ test('the one that will be the cover is marked', () => {
   assert.deepEqual(pressed(choice('musicbrainz')), [['Official artwork', true], ['Your photo', false]]);
   assert.deepEqual(pressed(choice('user')), [['Official artwork', false], ['Your photo', true]]);
 });
+
+test('it asks the question, and ticks only the chosen cover', () => {
+  for (const source of ['musicbrainz', 'user'] as const) {
+    const html = choice(source);
+    assert.match(html, /Which cover do you want\?/);
+    assert.equal(html.match(/<svg/g)?.length, 1);
+    assert.match(html, /aria-pressed="true"(?:(?!<\/button>).)*<svg/);
+  }
+});
