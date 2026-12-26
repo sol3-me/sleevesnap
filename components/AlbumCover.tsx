@@ -14,7 +14,8 @@ interface AlbumCoverProps {
 
 /** A square cover that shows a placeholder when there's no artwork. */
 export function AlbumCover({ src, fallbackSrc, urls = [], alt = '', className, onMissing }: AlbumCoverProps) {
-  const candidates = [src, fallbackSrc, ...urls].filter((url): url is string => Boolean(url));
+  // Each address once: moving on to the same one again wouldn't load anything, so it would never fail.
+  const candidates = Array.from(new Set([src, fallbackSrc, ...urls].filter((url): url is string => Boolean(url))));
   const candidatesKey = candidates.join(' ');
   const [failures, setFailures] = useState(0);
   useEffect(() => setFailures(0), [candidatesKey]);
