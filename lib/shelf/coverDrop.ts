@@ -27,7 +27,7 @@ const isSamePlace = (a: Place, b: Place) =>
  * Calls `then` once, when `find` gives nearly the same place twice in a row, or with
  * whatever it last gave if that takes too long. Returns a way to call it off.
  */
-export function whenStill(find: () => Place | undefined, then: (place?: Place) => void): () => void {
+export function whenStill(find: () => Place | undefined, then: (place?: Place) => void, _isHeld = () => false): () => void {
   let last: Place | undefined;
   let looks = 0;
   const timer = setInterval(() => {
