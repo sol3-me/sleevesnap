@@ -22,16 +22,11 @@ function urlOf(input: RequestInfo | URL): string {
   return input.url;
 }
 
-function geminiTextResponse(text: string): Response {
-  return jsonResponse({ candidates: [{ content: { parts: [{ text }] } }] });
-}
-
-function openRouterTextResponse(content: string): Response {
-  return jsonResponse({ choices: [{ message: { content } }] });
+function aiResponse(answer: unknown): Response {
+  return jsonResponse({ choices: [{ message: { content: JSON.stringify(answer) } }] });
 }
 
 beforeEach(() => {
-  process.env.GEMINI_API_KEY = 'test-gemini-key';
   process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
 });
 
@@ -42,57 +37,21 @@ afterEach(() => {
   delete process.env.VISION_MAX_GUESSES;
 });
 
-test('returns Gemini result when Gemini call succeeds', async () => {
-  const calledUrls: string[] = [];
+test('asks OpenRouter once and nobody else, even with an old Gemini key around', async () => {
+  process.env.GEMINI_API_KEY = 'left-over-key';
+  const hosts: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = urlOf(input);
-    calledUrls.push(url);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return geminiTextResponse(JSON.stringify({
-        isAlbumCover: true,
-        guesses: [{ artist: 'Pink Floyd', title: 'The Dark Side of the Moon', confidence: 0.9 }],
-      }));
-    }
-    throw new Error(`Unexpected fetch to ${url}`);
+    hosts.push(new URL(urlOf(input)).host);
+    return aiResponse({ isAlbumCover: true, guesses: [{ artist: 'Radiohead', title: 'OK Computer', confidence: 0.8 }] });
   }) as typeof fetch;
 
   const result = await identifyVinyl(fixtureBuffer);
 
-  assert.equal(result.isAlbumCover, true);
-  assert.equal(result.guesses.length, 1);
-  assert.equal(result.guesses[0]?.artist, 'Pink Floyd');
-  assert.equal(result.guesses[0]?.title, 'The Dark Side of the Moon');
-  assert.equal(
-    calledUrls.some((url) => url.includes('openrouter.ai')),
-    false,
-  );
-});
-
-test('falls back to OpenRouter when Gemini errors', async () => {
-  let openRouterCalled = false;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return jsonResponse({ error: 'boom' }, 500);
-    }
-    if (url.includes('openrouter.ai')) {
-      openRouterCalled = true;
-      return openRouterTextResponse(JSON.stringify({
-        isAlbumCover: true,
-        guesses: [{ artist: 'Radiohead', title: 'OK Computer', confidence: 0.8 }],
-      }));
-    }
-    throw new Error(`Unexpected fetch to ${url}`);
-  }) as typeof fetch;
-
-  const result = await identifyVinyl(fixtureBuffer);
-
-  assert.equal(openRouterCalled, true);
-  assert.equal(result.guesses[0]?.artist, 'Radiohead');
+  assert.deepEqual(hosts, ['openrouter.ai']);
   assert.equal(result.guesses[0]?.title, 'OK Computer');
 });
 
-test('returns an ambiguous (isAlbumCover true, no guesses) result when both providers fail', async () => {
+test('returns an ambiguous (isAlbumCover true, no guesses) result when the AI fails', async () => {
   globalThis.fetch = (async () => jsonResponse({ error: 'boom' }, 500)) as typeof fetch;
 
   const result = await identifyVinyl(fixtureBuffer);
@@ -102,55 +61,27 @@ test('returns an ambiguous (isAlbumCover true, no guesses) result when both prov
   assert.equal(result.noProviderAnswered, true);
 });
 
-test('says why a second AI is being asked, whether the first failed or had no guesses', async () => {
-  const reasonFor = async (gemini: () => Response) => {
-    globalThis.fetch = (async (input: RequestInfo | URL) =>
-      urlOf(input).includes('generativelanguage')
-        ? gemini()
-        : openRouterTextResponse(JSON.stringify({ isAlbumCover: true, guesses: [{ artist: 'A', title: 'B', confidence: 1 }] }))) as typeof fetch;
-    const reasons: Array<string | undefined> = [];
-    await identifyVinyl(fixtureBuffer, 'test', (failure?: { reason: string }) => reasons.push(failure?.reason));
-    return reasons;
-  };
-  assert.deepEqual(await reasonFor(() => jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503)), ['HTTP 503 UNAVAILABLE']);
-  assert.deepEqual(await reasonFor(() => geminiTextResponse('{"isAlbumCover":true,"guesses":[]}')), ['No guesses']);
-});
-
-test('says which provider failed and why, without repeating anything secret', async () => {
-  globalThis.fetch = (async (input: RequestInfo | URL) =>
-    urlOf(input).includes('googleapis')
-      ? jsonResponse({ error: { code: 404, status: 'NOT_FOUND', message: 'model gone' } }, 404)
-      : jsonResponse({ error: { code: 402, message: 'Key sk-abc is out of credits', metadata: { error_type: 'payment_required' } } }, 402)) as typeof fetch;
+test('says why the AI failed, without repeating anything secret', async () => {
+  globalThis.fetch = (async () =>
+    jsonResponse({ error: { code: 402, message: 'Key sk-abc is out of credits', metadata: { error_type: 'payment_required' } } }, 402)) as typeof fetch;
 
   const { failures } = await identifyVinyl(fixtureBuffer);
 
-  assert.deepEqual(failures, [
-    { provider: 'Gemini', model: 'gemini-3.5-flash-lite', reason: 'HTTP 404 NOT_FOUND' },
-    { provider: 'OpenRouter', model: 'openai/gpt-6-luna', reason: 'HTTP 402 payment_required' },
-  ]);
+  assert.deepEqual(failures, [{ provider: 'OpenRouter', model: 'openai/gpt-6-luna', reason: 'HTTP 402 payment_required' }]);
 });
 
 test('tells a timeout and a network failure apart', async () => {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    if (urlOf(input).includes('googleapis')) throw new DOMException('timed out', 'TimeoutError');
-    throw new TypeError('fetch failed');
-  }) as typeof fetch;
-
-  const { failures } = await identifyVinyl(fixtureBuffer);
-  assert.deepEqual(failures?.map((f) => f.reason), ['Timed out', 'Network error']);
+  const reasonFor = async (error: Error) => {
+    globalThis.fetch = (async () => { throw error; }) as typeof fetch;
+    return (await identifyVinyl(fixtureBuffer)).failures?.map((f) => f.reason);
+  };
+  assert.deepEqual(await reasonFor(new DOMException('timed out', 'TimeoutError')), ['Timed out']);
+  assert.deepEqual(await reasonFor(new TypeError('fetch failed')), ['Network error']);
 });
 
-test('logs the response status and body when a provider returns a non-2xx status', async () => {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return jsonResponse({ error: { message: 'The model is overloaded. Please try again later.' } }, 503);
-    }
-    if (url.includes('openrouter.ai')) {
-      return jsonResponse({ error: { message: 'Your organization must be verified to use this model.' } }, 403);
-    }
-    throw new Error(`Unexpected fetch to ${url}`);
-  }) as typeof fetch;
+test('logs the response status and body when the AI returns a non-2xx status', async () => {
+  globalThis.fetch = (async () =>
+    jsonResponse({ error: { message: 'Your organization must be verified to use this model.' } }, 403)) as typeof fetch;
 
   const originalWarn = console.warn;
   const warnings: string[] = [];
@@ -164,17 +95,12 @@ test('logs the response status and body when a provider returns a non-2xx status
     console.warn = originalWarn;
   }
 
-  const geminiWarning = warnings.find((line) => line.includes('Gemini call failed'));
-  const openRouterWarning = warnings.find((line) => line.includes('OpenRouter call failed'));
-
-  assert.ok(geminiWarning?.includes('503'), 'Gemini failure log should include the status code');
-  assert.ok(geminiWarning?.includes('overloaded'), 'Gemini failure log should include the response body');
-  assert.ok(openRouterWarning?.includes('403'), 'OpenRouter failure log should include the status code');
-  assert.ok(openRouterWarning?.includes('verified'), 'OpenRouter failure log should include the response body');
+  const warning = warnings.find((line) => line.includes('OpenRouter call failed'));
+  assert.ok(warning?.includes('403'), 'the log should include the status code');
+  assert.ok(warning?.includes('verified'), 'the log should include the response body');
 });
 
-test('returns an ambiguous result and makes no network calls when no API keys are configured', async () => {
-  delete process.env.GEMINI_API_KEY;
+test('returns an ambiguous result and makes no network calls when no API key is configured', async () => {
   delete process.env.OPENROUTER_API_KEY;
 
   let fetchCalled = false;
@@ -186,28 +112,22 @@ test('returns an ambiguous result and makes no network calls when no API keys ar
   const result = await identifyVinyl(fixtureBuffer);
 
   assert.equal(result.noProviderAnswered, true);
-  assert.deepEqual(result.failures?.map((f) => f.reason), ['No API key', 'No API key']);
+  assert.deepEqual(result.failures?.map((f) => f.reason), ['No API key']);
   assert.equal(fetchCalled, false);
 });
 
 test('returns multiple guesses sorted by confidence and capped by VISION_MAX_GUESSES', async () => {
   process.env.VISION_MAX_GUESSES = '3';
 
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return geminiTextResponse(JSON.stringify({
-        isAlbumCover: true,
-        guesses: [
-          { artist: 'Queens of the Stone Age', title: 'Rated R', confidence: 1.0 },
-          { artist: 'Queens of the Stone Age', title: 'Songs for the Deaf', confidence: 0.92 },
-          { artist: 'Queens of the Stone Age', title: 'Lullabies to Paralyze', confidence: 0.61 },
-          { artist: 'Kyuss', title: 'Welcome to Sky Valley', confidence: 0.37 },
-        ],
-      }));
-    }
-    throw new Error(`Unexpected fetch to ${url}`);
-  }) as typeof fetch;
+  globalThis.fetch = (async () => aiResponse({
+    isAlbumCover: true,
+    guesses: [
+      { artist: 'Queens of the Stone Age', title: 'Rated R', confidence: 1.0 },
+      { artist: 'Queens of the Stone Age', title: 'Songs for the Deaf', confidence: 0.92 },
+      { artist: 'Queens of the Stone Age', title: 'Lullabies to Paralyze', confidence: 0.61 },
+      { artist: 'Kyuss', title: 'Welcome to Sky Valley', confidence: 0.37 },
+    ],
+  })) as typeof fetch;
 
   const result = await identifyVinyl(fixtureBuffer);
 
@@ -221,51 +141,18 @@ test('returns multiple guesses sorted by confidence and capped by VISION_MAX_GUE
 
 // ── Non-album-cover detection ───────────────────────────────────────────────
 
-test('reports isAlbumCover: false and no guesses when Gemini says the photo is not a record sleeve', async () => {
-  let openRouterCalled = false;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return geminiTextResponse(JSON.stringify({ isAlbumCover: false, guesses: [] }));
-    }
-    if (url.includes('openrouter.ai')) {
-      openRouterCalled = true;
-      return openRouterTextResponse(JSON.stringify({ isAlbumCover: true, guesses: [{ artist: 'x', title: 'y', confidence: 0.5 }] }));
-    }
-    throw new Error(`Unexpected fetch to ${url}`);
-  }) as typeof fetch;
-
-  const result = await identifyVinyl(fixtureBuffer);
-
-  assert.deepEqual(result, { isAlbumCover: false, guesses: [] });
-  assert.equal(openRouterCalled, false, 'a definitive non-album answer should not fall through to a second provider');
+test('reports isAlbumCover: false and no guesses when the AI says the photo is not a record sleeve', async () => {
+  globalThis.fetch = (async () => aiResponse({ isAlbumCover: false, guesses: [] })) as typeof fetch;
+  assert.deepEqual(await identifyVinyl(fixtureBuffer), { isAlbumCover: false, guesses: [] });
 });
 
-test('falls through to OpenRouter when Gemini is merely uncertain (no guesses but isAlbumCover true), not just on error', async () => {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return geminiTextResponse(JSON.stringify({ isAlbumCover: true, guesses: [] }));
-    }
-    if (url.includes('openrouter.ai')) {
-      return openRouterTextResponse(JSON.stringify({ isAlbumCover: false, guesses: [] }));
-    }
-    throw new Error(`Unexpected fetch to ${url}`);
-  }) as typeof fetch;
-
-  const result = await identifyVinyl(fixtureBuffer);
-
-  assert.deepEqual(result, { isAlbumCover: false, guesses: [] });
+test('an AI that answers without a guess still counts as answering', async () => {
+  globalThis.fetch = (async () => aiResponse({ isAlbumCover: true, guesses: [] })) as typeof fetch;
+  assert.deepEqual(await identifyVinyl(fixtureBuffer), { isAlbumCover: true, guesses: [] });
 });
 
 test('treats a bare guesses array (no isAlbumCover field) as an album cover, for robustness against schema drift', async () => {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return geminiTextResponse(JSON.stringify([{ artist: 'Legacy', title: 'Shape', confidence: 0.7 }]));
-    }
-    throw new Error(`Unexpected fetch to ${url}`);
-  }) as typeof fetch;
+  globalThis.fetch = (async () => aiResponse([{ artist: 'Legacy', title: 'Shape', confidence: 0.7 }])) as typeof fetch;
 
   const result = await identifyVinyl(fixtureBuffer);
 
@@ -276,7 +163,6 @@ test('treats a bare guesses array (no isAlbumCover field) as an album cover, for
 // ── OpenRouter ──────────────────────────────────────────────────────────────
 
 test('asks OpenRouter for a strict answer from providers that do not keep photos', async () => {
-  delete process.env.GEMINI_API_KEY;
   let request: { url: string; auth: string | null; body: any } | undefined;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     request = {
@@ -284,10 +170,10 @@ test('asks OpenRouter for a strict answer from providers that do not keep photos
       auth: new Headers(init?.headers).get('authorization'),
       body: JSON.parse(String(init?.body)),
     };
-    return openRouterTextResponse(JSON.stringify({
+    return aiResponse({
       isAlbumCover: true,
       guesses: [{ artist: 'Radiohead', title: 'Kid A', year: '2000', genre: null, confidence: 0.9 }],
-    }));
+    });
   }) as typeof fetch;
 
   const result = await identifyVinyl(fixtureBuffer);
@@ -309,37 +195,28 @@ test('asks OpenRouter for a strict answer from providers that do not keep photos
 
 // ── Reading the sleeve ──────────────────────────────────────────────────────
 
-/** What each provider was sent, with the first one failing so that both are asked. */
-async function requestsToBoth() {
-  const bodies: any[] = [];
+test('the AI must copy the printed text before it names an album', async () => {
+  let body: any;
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    bodies.push(JSON.parse(String(init?.body)));
+    body = JSON.parse(String(init?.body));
     return jsonResponse({ error: 'boom' }, 500);
   }) as typeof fetch;
   await identifyVinyl(fixtureBuffer);
-  const [gemini, openRouter] = bodies;
-  return [
-    { schema: gemini.generationConfig.responseSchema, prompt: gemini.contents[0].parts[0].text },
-    { schema: openRouter.response_format.json_schema.schema, prompt: openRouter.messages[0].content[0].text },
-  ];
-}
 
-test('both AIs must copy the printed text before they name an album', async () => {
-  for (const { schema, prompt } of await requestsToBoth()) {
-    const fields = Object.keys(schema.properties);
-    assert.ok(fields.includes('sleeveText'), 'the text needs a field of its own');
-    assert.ok(fields.indexOf('sleeveText') < fields.indexOf('guesses'), 'an answer is written in this order');
-    assert.ok(schema.required.includes('sleeveText'));
-    assert.match(prompt, /"sleeveText"/);
-  }
+  const { schema } = body.response_format.json_schema;
+  const fields = Object.keys(schema.properties);
+  assert.ok(fields.includes('sleeveText'), 'the text needs a field of its own');
+  assert.ok(fields.indexOf('sleeveText') < fields.indexOf('guesses'), 'an answer is written in this order');
+  assert.ok(schema.required.includes('sleeveText'));
+  assert.match(body.messages[0].content[0].text, /"sleeveText"/);
 });
 
 test('the text an AI read comes back with its guesses, without blanks', async () => {
-  globalThis.fetch = (async () => geminiTextResponse(JSON.stringify({
+  globalThis.fetch = (async () => aiResponse({
     isAlbumCover: true,
     sleeveText: ['Grand Theft Auto VI ', '', 'The Album', 6],
     guesses: [{ artist: 'Various Artists', title: 'Grand Theft Auto VI: The Album', confidence: 0.9 }],
-  }))) as typeof fetch;
+  })) as typeof fetch;
 
   const result = await identifyVinyl(fixtureBuffer);
   assert.deepEqual(result.sleeveText, ['Grand Theft Auto VI', 'The Album']);
@@ -352,12 +229,11 @@ for (const [name, body, reason] of [
   ['an empty answer', { choices: [{ finish_reason: 'length', message: { content: '' } }] }, 'Empty answer'],
 ] as const) {
   test(`treats ${name} inside a successful OpenRouter response as a failure`, async () => {
-    delete process.env.GEMINI_API_KEY;
     globalThis.fetch = (async () => jsonResponse(body)) as typeof fetch;
 
     const result = await identifyVinyl(fixtureBuffer);
 
     assert.equal(result.noProviderAnswered, true);
-    assert.equal(result.failures?.find((f) => f.provider === 'OpenRouter')?.reason, reason);
+    assert.equal(result.failures?.[0]?.reason, reason);
   });
 }

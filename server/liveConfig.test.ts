@@ -25,7 +25,7 @@ test('before anything loads, everyone gets the env limit and nobody is an admin'
 
 test('falls back to 5 scans and the built-in model when nothing is configured', () => {
   assert.equal(accessFor(user('a@example.com')).limit, 5);
-  assert.equal(getLiveConfig().geminiModel, 'gemini-3.5-flash-lite');
+  assert.equal(getLiveConfig().openRouterModel, 'openai/gpt-6-luna');
 });
 
 test('limits resolve per person, then admin, then default, ignoring email case', async () => {
@@ -54,11 +54,11 @@ test('a limit of 0 is honoured rather than treated as unset', async () => {
 });
 
 test('invalid values keep the last good config', async () => {
-  await load({ scan_limits: LIMITS, gemini_model: 'model-x', live_lookup: 'admins' });
+  await load({ scan_limits: LIMITS, openrouter_model: 'vendor/model-x', live_lookup: 'admins' });
   const good = getLiveConfig();
   assert.equal(good.defaultLimit, 5);
   for (const bad of ['{not json', '[]', 'null', '{"default":-1}', '{"default":"lots"}', '{"admins":"owner@example.com"}', '{"people":{"a@b.c":1.5}}']) {
-    await load({ scan_limits: bad, gemini_model: '../evil', live_lookup: 'sometimes' });
+    await load({ scan_limits: bad, openrouter_model: '../evil', live_lookup: 'sometimes' });
     assert.deepEqual(getLiveConfig(), good, `kept last good config for ${bad}`);
   }
 });
@@ -70,11 +70,11 @@ test('a failed load keeps the last good config', async () => {
 });
 
 test('a parameter removed from the dashboard returns to its default', async () => {
-  await load({ scan_limits: LIMITS, gemini_model: 'model-x' });
-  assert.equal(getLiveConfig().geminiModel, 'model-x');
+  await load({ scan_limits: LIMITS, openrouter_model: 'vendor/model-x' });
+  assert.equal(getLiveConfig().openRouterModel, 'vendor/model-x');
   await load({});
   assert.equal(accessFor(user('owner@example.com')).isAdmin, false);
-  assert.equal(getLiveConfig().geminiModel, 'gemini-3.5-flash-lite');
+  assert.equal(getLiveConfig().openRouterModel, 'openai/gpt-6-luna');
 });
 
 test('live lookup rollout: off hides it from admins, admins shows only them, everyone shows all', async () => {

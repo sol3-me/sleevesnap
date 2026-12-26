@@ -41,6 +41,11 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+/** What OpenRouter sends back for an answer from the AI. */
+function aiResponse(answer: unknown): Response {
+  return jsonResponse({ choices: [{ message: { content: JSON.stringify(answer) } }] });
+}
+
 function urlOf(input: RequestInfo | URL): string {
   if (typeof input === 'string') return input;
   if (input instanceof URL) return input.toString();
@@ -86,24 +91,8 @@ function releaseGroupSearchMocks(url: string, groupId: string, title: string, ar
 function successfulVisionMock(): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return jsonResponse({
-        candidates: [
-          {
-            content: {
-              parts: [
-                {
-                  text: JSON.stringify({
-                    artist: 'Queens of the Stone Age',
-                    title: 'Rated R',
-                    confidence: 0.9,
-                  }),
-                },
-              ],
-            },
-          },
-        ],
-      });
+    if (url.includes('openrouter.ai')) {
+      return aiResponse({ artist: 'Queens of the Stone Age', title: 'Rated R', confidence: 0.9 });
     }
     const mbResponse = releaseGroupSearchMocks(url, 'group-1', 'Rated R', 'Queens of the Stone Age');
     if (mbResponse) return mbResponse;
@@ -217,7 +206,6 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   // Tests search for the same things with different answers.
   db.exec('DELETE FROM musicbrainz_responses');
-  delete process.env.GEMINI_API_KEY;
   delete process.env.OPENROUTER_API_KEY;
   delete process.env.VISION_DAILY_LIMIT;
   resetLiveConfig();
@@ -226,7 +214,7 @@ afterEach(() => {
 });
 
 test('POST /api/scan falls through to vision suggestions when no pHash match exists', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = successfulVisionMock();
 
   const { server, port } = await startTestServer();
@@ -249,7 +237,7 @@ test('POST /api/scan falls through to vision suggestions when no pHash match exi
 });
 
 test('POST /api/scan omits suggestions when the vision call fails', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = (async () => jsonResponse({ error: 'boom' }, 500)) as typeof fetch;
 
   const { server, port } = await startTestServer();
@@ -264,7 +252,7 @@ test('POST /api/scan omits suggestions when the vision call fails', async () => 
 });
 
 test('POST /api/scan skips the vision call when the daily cap is already exceeded', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   process.env.VISION_DAILY_LIMIT = '2';
   db.prepare(
     'INSERT INTO user_vision_call_tracker (date, user_id, call_count) VALUES (?, ?, ?)',
@@ -273,7 +261,7 @@ test('POST /api/scan skips the vision call when the daily cap is already exceede
   let visionCalled = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com') || url.includes('openrouter.ai')) {
+    if (url.includes('openrouter.ai')) {
       visionCalled = true;
     }
     return jsonResponse({ error: 'should not be called' }, 500);
@@ -298,11 +286,11 @@ test('POST /api/scan returns the local match immediately without calling vision'
     `INSERT INTO collection (id, artist, title, date_added, phash, user_id) VALUES (?, ?, ?, ?, ?, ?)`,
   ).run('existing-1', 'Existing Artist', 'Existing Album', Date.now(), hash, 'user-a');
 
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   let visionCalled = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com') || url.includes('openrouter.ai')) {
+    if (url.includes('openrouter.ai')) {
       visionCalled = true;
     }
     return jsonResponse({ error: 'should not be called' }, 500);
@@ -345,31 +333,19 @@ test("POST /api/scan never matches another user's collection record", async () =
 });
 
 function threeGuessVisionResponse(): Response {
-  return jsonResponse({
-    candidates: [
-      {
-        content: {
-          parts: [
-            {
-              text: JSON.stringify([
-                { artist: 'Queens of the Stone Age', title: 'Rated R', confidence: 1.0 },
-                { artist: 'Queens of the Stone Age', title: 'Songs for the Deaf', confidence: 0.92 },
-                { artist: 'Queens of the Stone Age', title: 'Lullabies to Paralyze', confidence: 0.6 },
-              ]),
-            },
-          ],
-        },
-      },
-    ],
-  });
+  return aiResponse([
+    { artist: 'Queens of the Stone Age', title: 'Rated R', confidence: 1.0 },
+    { artist: 'Queens of the Stone Age', title: 'Songs for the Deaf', confidence: 0.92 },
+    { artist: 'Queens of the Stone Age', title: 'Lullabies to Paralyze', confidence: 0.6 },
+  ]);
 }
 
 test('POST /api/scan validates each guess with a structured release-group search and flags them individually', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
     const normalizedUrl = url.toLowerCase();
-    if (url.includes('generativelanguage.googleapis.com')) {
+    if (url.includes('openrouter.ai')) {
       return threeGuessVisionResponse();
     }
 
@@ -427,20 +403,12 @@ test('POST /api/scan validates each guess with a structured release-group search
 });
 
 test('POST /api/scan reports notAlbumCover and runs zero validation searches when the AI declines a non-sleeve photo', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   let musicBrainzCalled = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return jsonResponse({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ isAlbumCover: false, guesses: [] }) }],
-            },
-          },
-        ],
-      });
+    if (url.includes('openrouter.ai')) {
+      return aiResponse({ isAlbumCover: false, guesses: [] });
     }
     if (url.toLowerCase().includes('musicbrainz.org')) {
       musicBrainzCalled = true;
@@ -462,13 +430,11 @@ test('POST /api/scan reports notAlbumCover and runs zero validation searches whe
 });
 
 test('POST /api/scan still counts a declined non-album photo against the daily vision quota', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) {
-      return jsonResponse({
-        candidates: [{ content: { parts: [{ text: JSON.stringify({ isAlbumCover: false, guesses: [] }) }] } }],
-      });
+    if (url.includes('openrouter.ai')) {
+      return aiResponse({ isAlbumCover: false, guesses: [] });
     }
     throw new Error(`Unexpected fetch to ${url}`);
   }) as typeof fetch;
@@ -496,7 +462,7 @@ test('GET /api/scan/quota reports the default limit and 0 used when no scans hav
 
 test('GET /api/scan/quota respects VISION_DAILY_LIMIT and reflects prior vision-triggering scans', async () => {
   process.env.VISION_DAILY_LIMIT = '2';
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = successfulVisionMock();
 
   const { server, port } = await startTestServer();
@@ -528,7 +494,7 @@ test('GET /api/scan/quota never reports negative remaining once usage exceeds th
 
 test("GET /api/scan/quota is scoped per user — one user's scans don't count against another's quota", async () => {
   process.env.VISION_DAILY_LIMIT = '5';
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = successfulVisionMock();
 
   const { server, port } = await startTestServer();
@@ -548,11 +514,11 @@ test("GET /api/scan/quota is scoped per user — one user's scans don't count ag
 });
 
 test('POST /api/scan leaves a guess unchecked when its search fails, without failing the scan', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
     const normalizedUrl = url.toLowerCase();
-    if (url.includes('generativelanguage.googleapis.com')) {
+    if (url.includes('openrouter.ai')) {
       return threeGuessVisionResponse();
     }
 
@@ -599,11 +565,11 @@ test('POST /api/scan leaves a guess unchecked when its search fails, without fai
 
 /** Answers the AI with three guesses and MusicBrainz with whatever `search` returns, counting its requests. */
 async function scanWith(search: (query: string) => Response) {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   const queries: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage.googleapis.com')) return threeGuessVisionResponse();
+    if (url.includes('openrouter.ai')) return threeGuessVisionResponse();
     if (url.includes('coverartarchive.org')) return new Response(null, { status: 404 });
     const query = new URL(url).searchParams.get('query') ?? '';
     queries.push(query);
@@ -660,7 +626,6 @@ const makeOwnerAdmin = () =>
   });
 
 test('POST /api/scan refunds the scan when no AI provider answers', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
   process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = (async () => jsonResponse({ error: 'boom' }, 500)) as typeof fetch;
 
@@ -674,9 +639,8 @@ test('POST /api/scan refunds the scan when no AI provider answers', async () => 
 });
 
 test('POST /api/scan says when the AI is unreachable, and tells only admins why', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
   process.env.OPENROUTER_API_KEY = 'test-key';
-  globalThis.fetch = (async () => jsonResponse({ error: { status: 'NOT_FOUND' } }, 404)) as typeof fetch;
+  globalThis.fetch = (async () => jsonResponse({ error: { metadata: { error_type: 'not_found' } } }, 404)) as typeof fetch;
   await makeOwnerAdmin();
 
   const { server, port } = await startTestServer();
@@ -686,14 +650,14 @@ test('POST /api/scan says when the AI is unreachable, and tells only admins why'
 
     const admin = await postScan(port, TINY_JPEG_BASE64, {}, 'token-admin');
     assert.equal(admin.json.aiUnavailable, true);
-    assert.deepEqual(admin.json.aiFailures.map((f: { reason: string }) => f.reason), ['HTTP 404 NOT_FOUND', 'HTTP 404 NOT_FOUND']);
+    assert.deepEqual(admin.json.aiFailures.map((f: { reason: string }) => f.reason), ['HTTP 404 not_found']);
   } finally {
     await closeServer(server);
   }
 });
 
 test('POST /api/scan counts a scan the AI answered', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = successfulVisionMock();
 
   const { server, port } = await startTestServer();
@@ -780,13 +744,13 @@ async function streamScan(port: number, onEvent: (event: any) => void = () => {}
 }
 
 test('POST /api/scan says the AI is being asked before the AI has answered', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   const answer = successfulVisionMock();
   let letAiAnswer = () => {};
   let heardBeforeAnswer = false;
   const heard = new Promise<void>((resolve) => { letAiAnswer = resolve; });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (urlOf(input).includes('generativelanguage')) {
+    if (urlOf(input).includes('openrouter.ai')) {
       const timeout = new Promise<void>((resolve) => setTimeout(resolve, 1500).unref());
       await Promise.race([heard.then(() => { heardBeforeAnswer = true; }), timeout]);
     }
@@ -811,9 +775,9 @@ test('POST /api/scan says the AI is being asked before the AI has answered', asy
 });
 
 test('POST /api/scan counts each guess looked up, then says it is looking for similar albums', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = (async (input: RequestInfo | URL) =>
-    urlOf(input).includes('generativelanguage')
+    urlOf(input).includes('openrouter.ai')
       ? threeGuessVisionResponse()
       : jsonResponse({ count: 0, 'release-groups': [] })) as typeof fetch;
 
@@ -833,13 +797,13 @@ const PABLO_HONEY = 'cd76f76b-ff15-3784-a71d-4da3078a6851';
 const art = (id: string) => fs.readFileSync(new URL(`../../public/demo-data/art/${id}.jpg`, import.meta.url));
 
 test('POST /api/scan says which guess led to an album with the cover in the photo', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   const groupsOf = (ids: string[]) =>
     jsonResponse({ count: ids.length, 'release-groups': ids.map((id) => ({ ...ALIVE, id })) });
   const coverless = Array.from({ length: 4 }, (_, i) => `00000000-0000-4000-8000-00000000000${i}`);
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = urlOf(input);
-    if (url.includes('generativelanguage')) return threeGuessVisionResponse();
+    if (url.includes('openrouter.ai')) return threeGuessVisionResponse();
     if (url.includes('coverartarchive.org')) {
       const id = [THE_GAME, PABLO_HONEY].find((known) => url.includes(known));
       return id ? new Response(new Uint8Array(art(id))) : new Response(null, { status: 404 });
@@ -860,28 +824,6 @@ test('POST /api/scan says which guess led to an album with the cover in the phot
   }
 });
 
-test('POST /api/scan tells only admins that the first AI failed, and why', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
-  process.env.OPENROUTER_API_KEY = 'test-key';
-  globalThis.fetch = (async () => jsonResponse({ error: { status: 'UNAVAILABLE' } }, 503)) as typeof fetch;
-  await makeOwnerAdmin();
-
-  const { server, port } = await startTestServer();
-  try {
-    const ordinary = await streamScan(port);
-    assert.deepEqual(ordinary.events, [{ progress: { step: 'ai' } }, { result: { matched: false, aiUnavailable: true } }]);
-
-    const admin = await streamScan(port, undefined, undefined, 'token-admin');
-    assert.equal(admin.events.length, 3);
-    const { step, failed } = admin.events[1].progress;
-    assert.equal(step, 'ai');
-    assert.equal(failed?.provider, 'Gemini');
-    assert.equal(failed?.reason, 'HTTP 503 UNAVAILABLE');
-  } finally {
-    await closeServer(server);
-  }
-});
-
 test('POST /api/scan never claims to ask the AI once the daily limit is reached', async () => {
   process.env.VISION_DAILY_LIMIT = '1';
   setUsed('user-a', 1);
@@ -897,7 +839,7 @@ test('POST /api/scan goes straight to the AI when the user says the owned album 
   const hash = await computeHash(Buffer.from(TINY_JPEG_BASE64, 'base64'));
   db.prepare('INSERT INTO collection (id, artist, title, date_added, phash, user_id) VALUES (?, ?, ?, ?, ?, ?)')
     .run('wrong-match', 'Wrong', 'Wrong', 1, hash, 'user-a');
-  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.OPENROUTER_API_KEY = 'test-key';
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
     (urlOf(input).startsWith('http://127.0.0.1') ? originalFetch : successfulVisionMock())(input, init)) as typeof fetch;
   const { server, port } = await startTestServer();
