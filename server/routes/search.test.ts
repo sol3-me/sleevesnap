@@ -18,7 +18,7 @@ process.env.CACHE_DB_PATH = path.join(scratchDir, 'cache.db');
 // directly and don't need real inter-request spacing.
 process.env.MUSICBRAINZ_MIN_REQUEST_INTERVAL_MS = '0';
 
-const { initDb } = await import('../db.js');
+const { db, initDb } = await import('../db.js');
 const { searchReleasesByText, searchRouter } = await import('./search.js');
 
 initDb();
@@ -95,6 +95,8 @@ const originalFetch = globalThis.fetch;
 
 afterEach(() => {
     globalThis.fetch = originalFetch;
+    // Tests search for the same things with different answers.
+    db.exec('DELETE FROM musicbrainz_responses');
 });
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -1649,6 +1651,35 @@ test('POST /api/search/groups in quick mode ranks one big batch by how many edit
         assert.deepEqual((json as { groups: Array<{ artist: string }> }).groups.map(({ artist }) => artist), ['Pink Floyd']);
         assert.equal(asked.length, 1);
         assert.equal(asked[0]!.searchParams.get('limit'), '100');
+    } finally {
+        await closeServer(server);
+    }
+});
+
+test('what one person looked up is ready for everyone else, without asking MusicBrainz again', async () => {
+    let asked = 0;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+        asked += 1;
+        const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+        if (pathname === '/ws/2/artist') return jsonResponse({ count: 1, artists: [{ id: 'floyd', name: 'Pink Floyd' }] });
+        const groups = [{ id: 'animals', title: 'Animals', 'primary-type': 'Album', 'artist-credit': [{ artist: { name: 'Pink Floyd' } }] }];
+        return jsonResponse({ count: 1, 'release-group-count': 1, 'release-groups': groups });
+    }) as typeof fetch;
+    const { server, port } = await startTestServer();
+    try {
+        const artistPage = { mode: 'indexed', intent: { artistId: 'floyd', artist: 'Pink Floyd', discographyBrowse: true, primaryTypes: ['album'] } };
+        for (const [path, body] of [
+            ['/api/search/groups', artistPage],
+            ['/api/search/groups', { query: 'pink floyd', mode: 'quick' }],
+            ['/api/search/artists', { query: 'pink floyd' }],
+        ] as const) {
+            asked = 0;
+            const first = await requestJson(port, path, 'POST', body);
+            assert.equal(first.statusCode, 200);
+            assert.equal(asked, 1, `${path} is looked up once`);
+            assert.deepEqual((await requestJson(port, path, 'POST', body)).json, first.json);
+            assert.equal(asked, 1, `${path} isn't looked up again`);
+        }
     } finally {
         await closeServer(server);
     }

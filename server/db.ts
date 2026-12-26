@@ -83,6 +83,13 @@ export function initDb(): void {
       fetched_at       INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS musicbrainz_responses (
+      url         TEXT PRIMARY KEY,
+      body        BLOB NOT NULL, -- gzipped JSON
+      fetched_at  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS musicbrainz_responses_by_age ON musicbrainz_responses (fetched_at);
+
     CREATE TABLE IF NOT EXISTS cover_swatches (
       picture    TEXT PRIMARY KEY, -- where it came from: a photo's storage key or a Cover Art Archive path
       swatch     BLOB,             -- NULL when there is no such picture
