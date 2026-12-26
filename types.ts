@@ -148,7 +148,7 @@ export interface SearchEntityPage<T> {
   entities: T[];
 }
 
-export type SearchMode = 'simple' | 'indexed';
+export type SearchMode = 'simple' | 'indexed' | 'quick';
 
 export interface SearchGroupReleases {
   releaseGroupId: string;

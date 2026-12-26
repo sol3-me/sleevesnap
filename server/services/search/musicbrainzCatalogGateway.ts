@@ -1,6 +1,7 @@
 import type { DetailsSource, RecordDetails } from '../../routes/recordDetails.js';
 import { toRecordDetails, type MusicBrainzReleaseDetails } from './recordDetails.js';
 import { db } from '../../db.js';
+import { buildQuickQuery, mostLikelyFirst } from './quickSearch.js';
 import { createRateLimiter } from './requestRateLimiter.js';
 import { buildLooseQuery, buildWiderQueries, closestAlbums, isPlaceholderArtist, isVariousArtists } from './sleeveSearch.js';
 import { userAgent } from '../../userAgent.js';
@@ -11,6 +12,8 @@ const RELEASE_LIMIT_PER_GROUP = 100;
 const FLAT_SEARCH_LIMIT = 15;
 // A loose search brings back a lot that isn't similar, so look through a full page of it.
 const LOOSE_SEARCH_LIMIT = 100;
+/** The most MusicBrainz returns at once. */
+const QUICK_SEARCH_BATCH = 100;
 const MAX_SIMILAR_ALBUMS = 10;
 // Each one's cover is downloaded, so only the likeliest of a wider search.
 const MAX_COVERS_PER_SEARCH = 30;
@@ -87,6 +90,9 @@ interface MusicBrainzReleaseGroupSearchResult {
     'primary-type'?: string;
     'secondary-types'?: string[];
     'artist-credit'?: MusicBrainzArtistCredit[];
+    score?: number | string;
+    /** How many editions it has. */
+    count?: number;
 }
 
 interface MusicBrainzReleaseGroupSearchResponse {
@@ -235,7 +241,8 @@ export interface SearchIntent {
     discographyBrowse?: boolean;
 }
 
-export type SearchMode = 'simple' | 'indexed';
+/** 'quick' takes a title, an artist or both, and puts the best-known albums first. It has a single page. */
+export type SearchMode = 'simple' | 'indexed' | 'quick';
 
 export interface SearchGroupsRequest {
     query?: string;
@@ -290,6 +297,12 @@ export function createMusicBrainzCatalogGateway(appName: string): CatalogSearchG
                 1,
                 Math.min(MAX_GROUP_PAGE_SIZE, Number(input.pageSize ?? DEFAULT_GROUP_PAGE_SIZE)),
             );
+
+            if (input.mode === 'quick') {
+                const query = buildQuickQuery(input.query ?? '');
+                const groups = query ? await fetchMostLikelyGroups(query, appName, safePageSize) : [];
+                return { query, page: 1, pageSize: safePageSize, total: groups.length, hasMore: false, isTotalExact: false, groups };
+            }
 
             const useArtistDiscographyBrowse =
                 input.mode === 'indexed' &&
@@ -445,6 +458,15 @@ async function fetchReleaseGroupPage(
     const groups = candidates.map(toListItem);
 
     return { groups, rawCount };
+}
+
+/** The best of one big batch, as the best-known album can be a long way down MusicBrainz's own order. */
+async function fetchMostLikelyGroups(query: string, appName: string, limit: number): Promise<ReleaseGroupListItem[]> {
+    const response = await fetchReleaseGroupsByQuery(query, appName, QUICK_SEARCH_BATCH, 0);
+    return mostLikelyFirst(response['release-groups'] ?? [])
+        .slice(0, limit)
+        .map(mapReleaseGroupCandidate)
+        .map(toListItem);
 }
 
 async function collectDiscoverPage(

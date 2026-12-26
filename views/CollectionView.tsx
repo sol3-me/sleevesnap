@@ -1,5 +1,8 @@
 import { getRouteApi, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AddSheet } from '../components/add/AddSheet';
+import { AddTile } from '../components/add/AddTile';
+import { CollectionHeading } from '../components/add/CollectionHeading';
 import { AlbumCard } from '../components/AlbumCard';
 import { CoverSizeButtons } from '../components/CoverSizeButtons';
 import { Icons } from '../components/Icons';
@@ -76,6 +79,7 @@ export function CollectionView() {
   const playingId = shelfSettings.shelf?.playing;
   const playingAlbum = playingId ? findAlbum(albums, playingId) : undefined;
   const [coversShown, setCoversShown] = useRememberedChoice('collection-covers', COVERS_SHOWN, COVERS_SHOWN_AT_FIRST);
+  const [isAdding, setIsAdding] = useState(false);
   const highlightedAlbum = highlight ? findAlbum(albums, highlight) : undefined;
   const highlightedCardRef = useRef<HTMLDivElement>(null);
 
@@ -117,6 +121,7 @@ export function CollectionView() {
     const isLit = (album: Album) =>
       album === highlightedAlbum || (shelf?.selectedId !== undefined && album.records.some(({ id }) => id === shelf.selectedId));
     const isAll = !shelf || (coversShown === 'all' && !shelf.isAFew);
+    const addTile = <AddTile density={grid.density} onAdd={() => setIsAdding(true)} />;
     const card = (album: Album) => {
       // The pressing on this shelf, for albums owned more than once.
       const pressing = shelf?.pressings.find(({ id }) => album.records.some((record) => record.id === id)) ?? album.cover;
@@ -166,7 +171,7 @@ export function CollectionView() {
         </div>
         {isAll ? (
           <>
-            {sections.map((section) => (
+            {sections.map((section, i) => (
               <section key={section.heading} className="mb-8">
                 {section.heading && (
                   <h3 className="mb-3 flex items-baseline gap-2 text-lg font-semibold text-white">
@@ -174,13 +179,23 @@ export function CollectionView() {
                     <span className="text-xs font-medium text-gray-500">{section.albums.length}</span>
                   </h3>
                 )}
-                {cards(section.albums.map(card))}
+                {cards(
+                  <>
+                    {section.albums.map(card)}
+                    {i === sections.length - 1 && addTile}
+                  </>,
+                )}
               </section>
             ))}
           </>
         ) : (
           // Two pressings of an album can stand side by side, but it only has one cover here.
-          cards([...new Set(shelf.pressings.flatMap(({ id }) => findAlbum(albums, id) ?? []))].map(card))
+          cards(
+            <>
+              {[...new Set(shelf.pressings.flatMap(({ id }) => findAlbum(albums, id) ?? []))].map(card)}
+              {shelf.isAFew && addTile}
+            </>,
+          )
         )}
       </>
     );
@@ -196,18 +211,12 @@ export function CollectionView() {
         onCustomise={(customise) => void navigate({ search: customise ? { customise } : {} })}
         isBrowsing={isBrowsing}
         onBrowse={(isStarting) => void browse(isStarting)}
-        heading={
-          <div className="md:flex md:items-baseline md:gap-3">
-            <h2 className="text-2xl font-bold leading-tight tracking-tight text-white md:text-3xl">Collection</h2>
-            <p className="text-xs font-medium text-gray-400 md:text-sm">
-              {albums.length} {albums.length === 1 ? 'album' : 'albums'}
-            </p>
-          </div>
-        }
+        heading={<CollectionHeading albumCount={albums.length} onAdd={() => setIsAdding(true)} />}
         highlight={highlightedAlbum && highlight}
       >
         {covers}
       </RecordShelf>
+      {isAdding && <AddSheet onClose={() => setIsAdding(false)} />}
     </div>
   );
 }
