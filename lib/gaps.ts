@@ -25,16 +25,25 @@ function toRow({ id, name, ownedIds, studioAlbums }: OwnedArtist, albums: Album[
   };
 }
 
+const asFiled = (a: GapsRow, b: GapsRow) =>
+  filedUnder(a.name).localeCompare(filedUnder(b.name), undefined, { sensitivity: 'base', numeric: true });
+
 /**
  * Adds artists that have just been looked up after the ones already shown. Those
  * keep the layout they had, so that nothing moves while albums are being added.
  */
-export function addGapsRows(rows: GapsRow[], artists: OwnedArtist[], albums: Album[], collection: VinylRecord[]): GapsRow[] {
+export function addGapsRows(
+  rows: GapsRow[],
+  artists: OwnedArtist[],
+  albums: Album[],
+  collection: VinylRecord[],
+  inOrder: (a: GapsRow, b: GapsRow) => number = asFiled,
+): GapsRow[] {
   const shown = new Set(rows.map(({ id }) => id));
   const added = artists
     .filter(({ id, studioAlbums }) => !shown.has(id) && studioAlbums.length > 0)
-    .sort((a, b) => filedUnder(a.name).localeCompare(filedUnder(b.name), undefined, { sensitivity: 'base', numeric: true }))
-    .map((artist) => toRow(artist, albums, collection));
+    .map((artist) => toRow(artist, albums, collection))
+    .sort(inOrder);
   return added.length > 0 ? [...rows, ...added] : rows;
 }
 
