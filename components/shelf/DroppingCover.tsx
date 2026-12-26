@@ -9,6 +9,8 @@ interface DroppingCoverProps {
   album: Album;
   /** Where its cover is in the window, if it's showing on the shelf. */
   coverOnShelf: (id: string) => DOMRect | undefined;
+  /** Whether the slider is being held. The cover waits until it's let go. */
+  isSliderHeld: () => boolean;
 }
 
 /**
@@ -16,18 +18,18 @@ interface DroppingCoverProps {
  * that what's beside it is about that record. Give it a key, so that each
  * record starts with an empty sleeve.
  */
-export const DroppingCover: React.FC<DroppingCoverProps> = ({ album, coverOnShelf }: DroppingCoverProps) => {
+export const DroppingCover: React.FC<DroppingCoverProps> = ({ album, coverOnShelf, isSliderHeld }: DroppingCoverProps) => {
   const sleeveRef = useRef<HTMLSpanElement>(null);
   const coverRef = useRef<HTMLSpanElement>(null);
   const [hasDropped, setHasDropped] = useState(false);
-  const latest = useRef(coverOnShelf);
-  latest.current = coverOnShelf;
+  const latest = useRef({ coverOnShelf, isSliderHeld });
+  latest.current = { coverOnShelf, isSliderHeld };
 
   useEffect(
     () =>
       whenStill(
         () => {
-          const from = latest.current(album.id);
+          const from = latest.current.coverOnShelf(album.id);
           return from && sleeveRef.current ? placeFrom(from, sleeveRef.current.getBoundingClientRect()) : undefined;
         },
         (place) => {
@@ -38,6 +40,7 @@ export const DroppingCover: React.FC<DroppingCoverProps> = ({ album, coverOnShel
           const end = place ? { transform: 'none' } : { opacity: 1 };
           coverRef.current?.animate([start, end], { duration: DROP_MS, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' });
         },
+        () => latest.current.isSliderHeld(),
       ),
     [],
   );

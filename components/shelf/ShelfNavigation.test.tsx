@@ -11,7 +11,7 @@ const albums = ['Parklife', 'Blue Lines', 'Dummy'].map((title, index): Album => 
 });
 const strip = (place?: number) =>
   renderToStaticMarkup(
-    <SpineStrip albums={albums} colours={albums.map(() => '#336699')} tabs={[]} place={place} onGo={nothing} />,
+    <SpineStrip albums={albums} colours={albums.map(() => '#336699')} tabs={[]} place={place} onGo={nothing} onHold={nothing} />,
   );
 const button = (html: string, name: string) => html.match(new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`))?.[0] ?? '';
 

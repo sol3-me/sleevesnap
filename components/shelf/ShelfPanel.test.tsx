@@ -16,6 +16,7 @@ const panel = (isOpen: boolean) =>
         album={album}
         isOpen={isOpen}
         coverOnShelf={() => undefined}
+        isSliderHeld={() => false}
         onPlay={nothing}
         onLookInside={nothing}
         onCloseSleeve={nothing}
