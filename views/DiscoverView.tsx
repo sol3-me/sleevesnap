@@ -618,32 +618,19 @@ export function DiscoverView() {
 
   return (
     <div className="page p-4 md:p-8">
-      <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white mb-5 md:mb-6">Discover</h2>
-      <div className="flex flex-col gap-3 mb-5">
-        <div className={`flex flex-wrap items-center gap-3 ${showGroupFilters ? 'justify-between' : 'justify-end'}`}>
-          {showGroupFilters && (
-            <div className="flex flex-wrap items-center gap-3">
-              {sortedTypeBuckets.length > 0 && (
-                <FilterDropdown
-                  label="Type"
-                  options={sortedTypeBuckets}
-                  isSelected={isTypeBucketChecked}
-                  onToggle={(bucket, checked) =>
-                    setTypeFilters((prev) => ({ ...prev, [bucket]: checked }))
-                  }
-                />
-              )}
-            </div>
-          )}
-
-          <Segmented
-            label="Search type"
-            options={{ simple: 'Simple search', advanced: 'Advanced search' }}
-            value={searchMode}
-            onChange={setSearchMode}
-            className="md:ml-auto"
+      <div className="mb-3 flex min-h-12 items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold leading-tight tracking-tight text-white md:text-3xl">Discover</h2>
+        <Segmented label="Search type" options={{ simple: 'Simple', advanced: 'Advanced' }} value={searchMode} onChange={setSearchMode} />
+      </div>
+      <div className="mb-5 flex flex-col gap-3">
+        {showGroupFilters && (
+          <FilterDropdown
+            label="Type"
+            options={sortedTypeBuckets}
+            isSelected={isTypeBucketChecked}
+            onToggle={(bucket, checked) => setTypeFilters((prev) => ({ ...prev, [bucket]: checked }))}
           />
-        </div>
+        )}
 
         <div className="flex items-start gap-2">
           <div className="flex-1">
