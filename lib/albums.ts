@@ -148,7 +148,7 @@ export const arrangeAlbums = (albums: Album[], grouping: AlbumGrouping, order: A
 export const isOwnPhoto = (url: string) => url.includes('/covers/');
 
 /** Artwork to try for an album, best first. The user's photo only leads when they chose it. */
-export function albumCoverUrls({ cover }: Album): string[] {
+export function albumCoverUrls({ cover }: Pick<Album, 'cover'>): string[] {
   const urls = [
     cover.coverUrl,
     cover.thumbnailUrl,

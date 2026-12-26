@@ -280,9 +280,10 @@ export function createDemoBackend(deps: DemoBackendDeps): ApiHandler {
     };
 
     /** As PUT /api/collection/albums/:id: these become the owned editions, reusing the records already there. */
-    const saveAlbum: Handler = ([albumId], { artist, title, editions, releaseDate, photo, vinyl }) => {
+    const saveAlbum: Handler = ([albumId], { artist, title, editions, releaseDate, photo, coverSource, vinyl }) => {
       const owned = ownedOf(albumId, artist, title).sort((a, b) => a.dateAdded - b.dateAdded);
-      const ownPhoto: Partial<VinylRecord> = photo && owned.length === 0 ? { coverUrl: photoUrl(photo), coverSource: 'user' } : {};
+      const isPhotoCover = photo && coverSource !== 'musicbrainz' && owned.length === 0;
+      const ownPhoto: Partial<VinylRecord> = isPhotoCover ? { coverUrl: photoUrl(photo), coverSource: 'user' } : {};
       if (editions.length === 0) {
         if (owned.length > 0) throw new Refused(400, 'at least one edition is required for an album you own');
         const record = { ...withoutEdition(albumId, artist, title, releaseDate), ...ownPhoto, vinyl: vinyl ?? undefined };

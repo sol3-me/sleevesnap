@@ -4,6 +4,7 @@ import {
   canSaveSelection,
   editionsToSave,
   isAlbumSelected,
+  officialArtwork,
   pressingToAdd,
   selectAlbum,
   tickedEditions,
@@ -73,6 +74,15 @@ test('several editions added at once have no single vinyl to set', () => {
 test('the photo just taken is the sleeve of a new album, but not of another edition', () => {
   assert.equal(pressingToAdd(album, [pressed('lp')], [], 'abc')?.cover.coverUrl, 'data:image/jpeg;base64,abc');
   assert.notEqual(pressingToAdd(album, [pressed('reissue')], [pressed('lp')], 'abc')?.cover.coverSource, 'user');
+});
+
+test("the official artwork is the edition's, or the album's when there is none", () => {
+  const group = { releaseGroupId: 'album', thumbnailUrl: 'album.jpg' };
+  const anyEdition = 'https://coverartarchive.org/release-group/album/front-500';
+  assert.deepEqual(officialArtwork(group), ['album.jpg', anyEdition]);
+  const [first, ...others] = officialArtwork(group, pressed('lp', { coverUrl: 'lp.jpg' }));
+  assert.equal(first, 'lp.jpg');
+  assert.ok(others.includes(anyEdition));
 });
 
 test('choosing the edition of an owned record starts from the vinyl it already has', () => {

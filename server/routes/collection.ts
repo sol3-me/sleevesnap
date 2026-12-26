@@ -284,13 +284,17 @@ function updateRow(id: string, changes: RowChanges): void {
 
 const normalize = (value: string) => value.trim().toLowerCase();
 
-/** Stores the photo taken of a sleeve, to be the album's cover. Null if it can't be read, so the album still saves. */
-async function keepPhoto(photo: string): Promise<RowChanges | null> {
+/**
+ * Stores the photo taken of a sleeve, to be the album's cover, or to fall back
+ * on when the official artwork was chosen and there is none. Null if it can't
+ * be read, so the album still saves.
+ */
+async function keepPhoto(photo: string, isCover = true): Promise<RowChanges | null> {
   try {
     const buffer = Buffer.from(photo, 'base64');
     const phash = await computeHash(buffer);
     const coverUrl = await storage.put(`scans/${randomUUID()}.jpg`, buffer, 'image/jpeg');
-    return { cover_url: coverUrl, cover_source: 'user', phash };
+    return isCover ? { cover_url: coverUrl, cover_source: 'user', phash } : { thumbnail_url: coverUrl, phash };
   } catch (err) {
     console.warn('[collection] Could not keep the scanned photo, saving without it:', err);
     return null;
@@ -320,7 +324,7 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
   if (!uid) return;
 
   const { releaseGroupId } = req.params;
-  const { artist, title, editions, releaseDate, photo, vinyl } = (req.body ?? {}) as Record<string, unknown>;
+  const { artist, title, editions, releaseDate, photo, coverSource, vinyl } = (req.body ?? {}) as Record<string, unknown>;
   const parsed = Array.isArray(editions) ? editions.map(editionColumns) : [];
   const chosen = new Map(parsed.flatMap((edition) => (edition ? [[edition.musicbrainz_id, edition] as const] : [])));
   if (!isText(artist) || !isText(title) || !Array.isArray(editions) || parsed.includes(null)) {
@@ -349,7 +353,7 @@ collectionRouter.put('/albums/:releaseGroupId', async (req, res) => {
     return;
   }
 
-  const photoCover = isText(photo) && findOwned().length === 0 ? await keepPhoto(photo) : null;
+  const photoCover = isText(photo) && findOwned().length === 0 ? await keepPhoto(photo, coverSource !== 'musicbrainz') : null;
 
   const newRow = () => ({
     cover_source: 'musicbrainz',
